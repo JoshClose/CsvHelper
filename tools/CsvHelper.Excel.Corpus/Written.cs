@@ -194,10 +194,20 @@ internal static partial class Written
 	/// <summary>Writes a workbook synchronously, into memory.</summary>
 	/// <param name="workbook">The workbook.</param>
 	/// <returns>Its bytes.</returns>
-	public static byte[] Write(WrittenWorkbook workbook)
+	public static byte[] Write(WrittenWorkbook workbook) => Write(workbook, workbook.Options.CompressionThreads);
+
+	/// <summary>
+	/// Writes a workbook synchronously, into memory, at a count of deflate threads (Phase 9's window X2): the same parts as
+	/// <see cref="Write(WrittenWorkbook)"/>, deflated in chunks at a count above 1.
+	/// </summary>
+	/// <param name="workbook">The workbook.</param>
+	/// <param name="threads">Its <see cref="ExcelWriterOptions.CompressionThreads"/>.</param>
+	/// <returns>Its bytes.</returns>
+	public static byte[] Write(WrittenWorkbook workbook, int threads)
 	{
+		var options = threads == workbook.Options.CompressionThreads ? workbook.Options : workbook.Options with { CompressionThreads = threads };
 		using var stream = new MemoryStream();
-		using (var writer = ExcelWorkbookWriter.Create(stream, workbook.Options, leaveOpen: true))
+		using (var writer = ExcelWorkbookWriter.Create(stream, options, leaveOpen: true))
 		{
 			Prepare(writer, workbook);
 			foreach (var sheet in workbook.Sheets)

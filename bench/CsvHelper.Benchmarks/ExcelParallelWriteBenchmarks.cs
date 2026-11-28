@@ -10,7 +10,9 @@ namespace CsvHelper.Benchmarks;
 /// <see cref="CsvWriter.WriteRecords{T}(IEnumerable{T})"/> (the baseline) and with
 /// <see cref="CsvWriter.ParallelWriteRecords{T}(IEnumerable{T}, int)"/> at 2, 4, 8 and 16 workers, at the defaults; and
 /// with shared strings, which a parallel write writes serially (its decision 37), each way, so that the parallel methods'
-/// serial path is timed against <c>WriteRecords</c>'. On CCD0.
+/// serial path is timed against <c>WriteRecords</c>'; and with shared strings at
+/// <see cref="ExcelWriterOptions.CompressionThreads"/> 8, each way, so that both deflate every part on the same threads and
+/// only the parallel call differs: core's prefix loop, timed apart from the spread deflate (Phase 9's window W4). On CCD0.
 /// </summary>
 /// <remarks>
 /// The workers make the sheet's XML, and the sheet's entry deflates it in 1 MB chunks on threads of its own, as many as the
@@ -22,6 +24,9 @@ public abstract class ExcelParallelWriteBase<T> : ExcelWriteBenchmarkBase
 {
 	/// <summary>The shared strings' options.</summary>
 	private ExcelWriterOptions shared = null!;
+
+	/// <summary>The shared strings' options at <see cref="ExcelWriterOptions.CompressionThreads"/> 8.</summary>
+	private ExcelWriterOptions sharedThreads = null!;
 
 	/// <summary>The records.</summary>
 	protected T[] Records { get; private set; } = [];
@@ -38,6 +43,7 @@ public abstract class ExcelParallelWriteBase<T> : ExcelWriteBenchmarkBase
 	{
 		Records = Create();
 		shared = Options with { Strings = ExcelStrings.Shared };
+		sharedThreads = shared with { CompressionThreads = 8 };
 		var counting = new CountingStream(keep: false);
 		using (var writer = CsvWriter.Create(counting, leaveOpen: true))
 		{
@@ -88,6 +94,24 @@ public abstract class ExcelParallelWriteBase<T> : ExcelWriteBenchmarkBase
 	[Benchmark]
 	[BenchmarkCategory("Shared")]
 	public long ParallelWriteRecords_Shared_8() => Write(shared, 8);
+
+	/// <summary>
+	/// <c>WriteRecords</c> with shared strings at <see cref="ExcelWriterOptions.CompressionThreads"/> 8: every chunked part
+	/// deflated on 8 threads, as <see cref="ParallelWriteRecords_Shared_8"/> deflates them, with the same bytes.
+	/// </summary>
+	/// <returns>The bytes written.</returns>
+	[Benchmark]
+	[BenchmarkCategory("Shared")]
+	public long WriteRecords_SharedThreads_8() => Write(sharedThreads, 0);
+
+	/// <summary>
+	/// <c>ParallelWriteRecords</c> at 8 workers with shared strings at <see cref="ExcelWriterOptions.CompressionThreads"/>
+	/// 8: the same threads and bytes as <see cref="WriteRecords_SharedThreads_8"/>, so that only the parallel call differs.
+	/// </summary>
+	/// <returns>The bytes written.</returns>
+	[Benchmark]
+	[BenchmarkCategory("Shared")]
+	public long ParallelWriteRecords_SharedThreads_8() => Write(sharedThreads, 8);
 
 	/// <summary>Makes the records.</summary>
 	/// <returns>The records.</returns>

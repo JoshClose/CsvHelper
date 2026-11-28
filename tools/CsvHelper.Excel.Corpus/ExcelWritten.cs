@@ -78,11 +78,19 @@ internal static class ExcelWritten
 	/// <summary><c>DPI_AWARENESS_CONTEXT_SYSTEM_AWARE</c>, for the system's DPI rather than the 96 an unaware thread is told.</summary>
 	private static readonly IntPtr SystemAware = new(-2);
 
-	/// <summary>Writes the answers for every workbook of the set.</summary>
+	/// <summary>
+	/// Writes the answers for every workbook of the set: written serially, at a count of deflate threads, or with the
+	/// parallel write methods (Phase 9's window X2), whose answers must be the serial write's.
+	/// </summary>
 	/// <param name="files">The corpus folder.</param>
-	public static void Write(string files)
+	/// <param name="output">The folder the answers go to, or <see langword="null"/> for <c>excel-written/</c>.</param>
+	/// <param name="threads">
+	/// Each workbook's <see cref="ExcelWriterOptions.CompressionThreads"/>, or <see langword="null"/> for the workbook's own.
+	/// </param>
+	/// <param name="parallel">The parallel write methods' degree, or <see langword="null"/> to write serially.</param>
+	public static void Write(string files, string? output = null, int? threads = null, int? parallel = null)
 	{
-		var folder = Path.Combine(files, "excel-written");
+		var folder = output ?? Path.Combine(files, "excel-written");
 		if (Directory.Exists(folder))
 		{
 			Directory.Delete(folder, true);
@@ -94,7 +102,7 @@ internal static class ExcelWritten
 		try
 		{
 			var dpi = SystemDpi();
-			var written = Written.Workbooks.Select(w => (Workbook: w, Bytes: Written.Write(w))).ToList();
+			var written = Written.Workbooks.Select(w => (Workbook: w, Bytes: WriteOne(w, threads, parallel))).ToList();
 			foreach (var (workbook, bytes) in written)
 			{
 				File.WriteAllBytes(Path.Combine(temp, workbook.Name), bytes);
@@ -126,6 +134,21 @@ internal static class ExcelWritten
 		{
 			Directory.Delete(temp, true);
 		}
+	}
+
+	/// <summary>Writes one workbook of the set: serially, at a count of deflate threads, or with the parallel write methods.</summary>
+	/// <param name="workbook">The workbook.</param>
+	/// <param name="threads">Its <see cref="ExcelWriterOptions.CompressionThreads"/>, or <see langword="null"/> for its own.</param>
+	/// <param name="parallel">The parallel write methods' degree, or <see langword="null"/> to write serially.</param>
+	/// <returns>Its bytes.</returns>
+	private static byte[] WriteOne(WrittenWorkbook workbook, int? threads, int? parallel)
+	{
+		if (parallel is { } degree)
+		{
+			return Written.Write(workbook, new WrittenParallel(degree));
+		}
+
+		return threads is { } count ? Written.Write(workbook, count) : Written.Write(workbook);
 	}
 
 	/// <summary>Excel's answers for one workbook, as indented JSON.</summary>

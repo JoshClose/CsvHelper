@@ -18,6 +18,7 @@ internal static class Program
 		"""
 		Usage: CsvHelper.Excel.Corpus <command> [--files <folder>] [--csv <PackageAssets.csv>] [--java <java.exe or JDK>]
 		       CsvHelper.Excel.Corpus exports [--set <all|corpus|written>] [--files <folder>]
+		       CsvHelper.Excel.Corpus written [--threads <n> | --parallel <n>] [--out <folder>] [--files <folder>]
 		       CsvHelper.Excel.Corpus fuzzed <folder>
 		       CsvHelper.Excel.Corpus fuzzed-text <folder>
 
@@ -36,7 +37,10 @@ internal static class Program
 		  formats        Excel through COM: excel-formats.json, which number formats Excel takes for dates
 		  oracle         Excel through COM: excel-oracle/, what every corpus workbook's cells hold as Excel reads them
 		  written        Excel through COM: excel-written/, what Excel reads in each workbook CsvHelper.Excel writes
-		                 (Written.cs), with each workbook's SHA-256
+		                 (Written.cs), with each workbook's SHA-256; --threads writes each workbook at that
+		                 CompressionThreads and --parallel with the parallel write methods at that degree (Phase 9's window
+		                 X2: their answers must be the serial write's), and --out answers into another folder than
+		                 excel-written/
 		  display        Python and Excel through COM: display/, the workbooks of Phase 8's probes of number formats
 		                 (python/display.py), and excel-display.json, the text Excel shows in each case and its CSV export's
 		  exports        Excel through COM: excel-csv/, Excel's own CSV UTF-8 export of every worksheet of the corpus workbooks
@@ -139,7 +143,7 @@ internal static class Program
 
 				break;
 			case "written":
-				ExcelWritten.Write(files);
+				ExcelWritten.Write(files, Option(args, "--out"), Count(args, "--threads"), Count(args, "--parallel"));
 
 				break;
 			case "display":
@@ -355,6 +359,17 @@ internal static class Program
 		var index = Array.IndexOf(args, name);
 
 		return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+	}
+
+	/// <summary>The value of a count option, such as <c>--threads 4</c>.</summary>
+	/// <param name="args">The arguments.</param>
+	/// <param name="name">The option.</param>
+	/// <returns>The count, or <see langword="null"/> when the option isn't given.</returns>
+	private static int? Count(string[] args, string name)
+	{
+		var value = Option(args, name);
+
+		return value is null ? null : int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
 	}
 
 	/// <summary>The repository's root: the folder of <c>CsvHelper.sln</c>, above the tool.</summary>
