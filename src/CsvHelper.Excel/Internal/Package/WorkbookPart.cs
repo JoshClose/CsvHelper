@@ -79,16 +79,52 @@ internal sealed class WorkbookName
 }
 
 /// <summary>
+/// A package's main part as <see cref="WorkbookPart.FindMainAsync"/> finds it, before it is read: its name, the workbook's
+/// format it tells, and the content types and package relationships read to find it, which the load is handed, so that
+/// no part is read twice.
+/// </summary>
+internal readonly struct MainPart
+{
+	/// <summary>Creates the main part.</summary>
+	/// <param name="partName">The main part's name, normalized.</param>
+	/// <param name="format">The workbook's format, from the part's content type or, without one, its name.</param>
+	/// <param name="contentTypes">The package's content types, or <see langword="null"/> when it has none.</param>
+	/// <param name="packageRelationships">The package's relationships, or <see langword="null"/> when it has none.</param>
+	public MainPart(string partName, ExcelFileFormat format, ContentTypes? contentTypes, Relationships? packageRelationships)
+	{
+		PartName = partName;
+		Format = format;
+		ContentTypes = contentTypes;
+		PackageRelationships = packageRelationships;
+	}
+
+	/// <summary>The main part's name, normalized, such as <c>xl/workbook.xml</c>.</summary>
+	public string PartName { get; }
+
+	/// <summary>The workbook's format: <see cref="ExcelFileFormat.Xlsx"/> or <see cref="ExcelFileFormat.Xlsb"/>.</summary>
+	public ExcelFileFormat Format { get; }
+
+	/// <summary>The package's content types (<c>[Content_Types].xml</c>), or <see langword="null"/> when it has none.</summary>
+	public ContentTypes? ContentTypes { get; }
+
+	/// <summary>The package's relationships (<c>_rels/.rels</c>), or <see langword="null"/> when it has none.</summary>
+	public Relationships? PackageRelationships { get; }
+}
+
+/// <summary>
 /// The workbook part of a package and what it names: the sheets in tab order, the 1904 date system, the defined names, the
 /// styles and shared strings parts, and each worksheet's tables. Loading it reads the content types, the package's
 /// relationships, the workbook part and its relationships, and each worksheet's relationships and table parts.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The workbook part is the target of the package's officeDocument relationship, or <c>xl/workbook.xml</c> when the
-/// package has no relationships part. When the package has content types, the workbook part's must be a workbook's
-/// (<see cref="ContentTypes.IsWorkbook"/>): an <c>.xlsb</c>'s throws <see cref="NotSupportedException"/>, and another
-/// package's, such as a <c>.docx</c>'s, <see cref="InvalidDataException"/>.
+/// The workbook part is the package's main part (<see cref="FindMainAsync"/>): the target of its officeDocument
+/// relationship, or <c>xl/workbook.xml</c> when the package has no relationships part. The main part's content type
+/// tells the workbook's format (<see cref="ContentTypes.FormatOf"/>): a workbook's (<see cref="ContentTypes.IsWorkbook"/>)
+/// is an <c>.xlsx</c>, whose workbook part this reads, and an <c>.xlsb</c>'s throws <see cref="NotSupportedException"/>;
+/// another package's, such as a <c>.docx</c>'s, throws <see cref="InvalidDataException"/>. Without a content type, a main
+/// part whose extension is <c>.bin</c> (ignoring case), as an <c>.xlsb</c>'s is, is an <c>.xlsb</c>'s, and any other an
+/// <c>.xlsx</c>'s.
 /// </para>
 /// <para>
 /// Relationship types are matched by their last segment (<see cref="Relationship.TypeName"/>), so the transitional and the
@@ -103,6 +139,9 @@ internal sealed class WorkbookName
 /// </remarks>
 internal sealed class WorkbookPart
 {
+	/// <summary>The message of the <see cref="NotSupportedException"/> an <c>.xlsb</c> throws.</summary>
+	public const string XlsbNotRead = "The workbook is an Excel binary workbook (.xlsb), which CsvHelper.Excel doesn't read.";
+
 	private readonly List<WorkbookSheet> sheets = [];
 	private readonly List<WorkbookName> names = [];
 
@@ -128,7 +167,7 @@ internal sealed class WorkbookPart
 	/// <summary>The shared strings part, or <see langword="null"/> when the workbook names none.</summary>
 	public string? SharedStringsPart { get; private set; }
 
-	/// <summary>Loads the workbook part of a package.</summary>
+	/// <summary>Loads the workbook part of a package: finds its main part (<see cref="FindMainAsync"/>), and loads it when it is an <c>.xlsx</c>'s.</summary>
 	/// <param name="archive">The package.</param>
 	/// <param name="limits">The limits of the call.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
@@ -140,6 +179,32 @@ internal sealed class WorkbookPart
 	/// <exception cref="NotSupportedException">The workbook is an <c>.xlsb</c>.</exception>
 	public static async ValueTask<WorkbookPart> LoadAsync(PackageArchive archive, PartLimits limits, bool async, CancellationToken cancellationToken)
 	{
+		var main = await FindMainAsync(archive, limits, async, cancellationToken).ConfigureAwait(false);
+		if (main.Format != ExcelFileFormat.Xlsx)
+		{
+			throw new NotSupportedException(XlsbNotRead);
+		}
+
+		return await LoadAsync(archive, main, limits, async, cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// Finds a package's main part and the workbook's format, reading the content types and the package's relationships,
+	/// before anything else: the target of the officeDocument relationship, or <c>xl/workbook.xml</c> without
+	/// relationships; its content type tells the format, and without one, its extension (<c>.bin</c> is an <c>.xlsb</c>'s).
+	/// Nothing is read of the main part, nor is it checked to be there.
+	/// </summary>
+	/// <param name="archive">The package.</param>
+	/// <param name="limits">The limits of the call.</param>
+	/// <param name="async">Whether to read asynchronously.</param>
+	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
+	/// <returns>A task whose result is the main part, with the content types and relationships read to find it.</returns>
+	/// <exception cref="InvalidDataException">
+	/// The package's relationships name no main part, its main part's content type is not a workbook's, or a part can't be
+	/// read or passes a limit.
+	/// </exception>
+	public static async ValueTask<MainPart> FindMainAsync(PackageArchive archive, PartLimits limits, bool async, CancellationToken cancellationToken)
+	{
 		var contentTypes = await ContentTypes.LoadAsync(archive, limits, async, cancellationToken).ConfigureAwait(false);
 		var packageRelationships = await Relationships.LoadAsync(archive, "", limits, async, cancellationToken).ConfigureAwait(false);
 		var partName = Excel.PartName.DefaultWorkbook;
@@ -149,17 +214,27 @@ internal sealed class WorkbookPart
 				throw new InvalidDataException($"The package has no workbook: {packageRelationships.Name} has no officeDocument relationship.");
 		}
 
+		// The content type decides; without one, the name does, as Excel names an .xlsb's main part xl/workbook.bin.
 		var contentType = contentTypes?.Of(partName);
-		if (contentType is not null && !ContentTypes.IsWorkbook(contentType))
-		{
-			if (ContentTypes.Is(contentType, ContentTypes.BinaryWorkbook))
-			{
-				throw new NotSupportedException("The workbook is an Excel binary workbook (.xlsb), which CsvHelper.Excel doesn't read.");
-			}
+		var format = contentType is not null
+			? ContentTypes.FormatOf(contentType) ??
+				throw new InvalidDataException($"The package is not a spreadsheet: its main part, {partName}, has the content type {contentType}.")
+			: Excel.PartName.HasExtension(partName, "bin") ? ExcelFileFormat.Xlsb : ExcelFileFormat.Xlsx;
 
-			throw new InvalidDataException($"The package is not a spreadsheet: its main part, {partName}, has the content type {contentType}.");
-		}
+		return new MainPart(partName, format, contentTypes, packageRelationships);
+	}
 
+	/// <summary>Loads the workbook part of an <c>.xlsx</c> package, once its main part is found (<see cref="FindMainAsync"/>).</summary>
+	/// <param name="archive">The package.</param>
+	/// <param name="main">The package's main part, an <c>.xlsx</c>'s workbook part.</param>
+	/// <param name="limits">The limits of the call.</param>
+	/// <param name="async">Whether to read asynchronously.</param>
+	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
+	/// <returns>A task whose result is the workbook part.</returns>
+	/// <exception cref="InvalidDataException">The workbook part is missing, or a part can't be read or passes a limit.</exception>
+	public static async ValueTask<WorkbookPart> LoadAsync(PackageArchive archive, MainPart main, PartLimits limits, bool async, CancellationToken cancellationToken)
+	{
+		var partName = main.PartName;
 		if (!archive.Contains(partName))
 		{
 			throw new InvalidDataException($"The package has no workbook: its workbook part, {partName}, is missing.");

@@ -125,7 +125,7 @@ namespace CsvHelper.Excel;
 /// Nothing of segment mode is on a cell's path: its branches are in <see cref="SetRow"/> and in the worker's own code.
 /// </para>
 /// </remarks>
-internal sealed class SheetScanner : IDisposable, IAsyncDisposable
+internal sealed class SheetScanner : ISheetScanner
 {
 	/// <summary>The depth of a row's element: worksheet, sheetData, row.</summary>
 	private const int RowDepth = 3;
@@ -321,7 +321,7 @@ internal sealed class SheetScanner : IDisposable, IAsyncDisposable
 	/// The number of times the tokenizer's path began reading a cell: with the fast path on, the cells it declined (a cell
 	/// the window cut counts again each time it is read); off, every cell read. For tests.
 	/// </summary>
-	internal long FallbackCells => fallbackCells;
+	public long FallbackCells => fallbackCells;
 
 	/// <summary>Writes the next records into <paramref name="target"/>, reading the part synchronously.</summary>
 	/// <typeparam name="TTarget">The target's type: a struct, so that the scanner is specialized for it.</typeparam>

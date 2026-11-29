@@ -5,9 +5,10 @@ using System.Threading.Tasks;
 namespace CsvHelper.Excel;
 
 /// <summary>
-/// The records of a worksheet as a <see cref="CsvReader"/> reads them: its <see cref="SheetScanner"/>'s fills, and the
-/// locations of its records and fields (<c>Orders!C14</c>). The reader owns the source, and disposing it disposes the
-/// sheet's stream, and the workbook when the reader came from <see cref="ExcelReader"/>.
+/// The records of a worksheet as a <see cref="CsvReader"/> reads them: its scanner's fills (<see cref="ISheetScanner"/>,
+/// of the workbook's format), and the locations of its records and fields (<c>Orders!C14</c>). The reader owns the
+/// source, and disposing it disposes the sheet's stream, and the workbook when the reader came from
+/// <see cref="ExcelReader"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,12 +18,13 @@ namespace CsvHelper.Excel;
 /// <para>
 /// Under <see cref="CsvReader.ParallelEnumerate{T}(Func{CsvReader, T}, int)"/>, between <see cref="BeginParallel"/> and
 /// <see cref="EndParallel"/>, its fills are <see cref="ParallelSheet"/>'s: they deliver a failing fill's whole records
-/// before its error, and read the sheet's rows in segments on threads of their own once the sheet is large enough.
+/// before its error, and read an <c>.xlsx</c> sheet's rows (<see cref="SheetScanner"/>'s) in segments on threads of
+/// their own once the sheet is large enough.
 /// </para>
 /// </remarks>
 internal sealed class SheetRecordSource : CsvRecordSource
 {
-	private readonly SheetScanner scanner;
+	private readonly ISheetScanner scanner;
 	private readonly ExcelWorkbook workbook;
 	private readonly bool ownsWorkbook;
 	private readonly long maxPartSize;
@@ -44,7 +46,7 @@ internal sealed class SheetRecordSource : CsvRecordSource
 	/// <param name="ownsWorkbook">Whether disposing the source disposes the workbook.</param>
 	/// <param name="cellOptions">How the reader converts the sheet's typed cells: the workbook's date system and the reader's options.</param>
 	/// <param name="maxPartSize">The reader's <see cref="ExcelReaderOptions.MaxPartSize"/>, which bounds a segment.</param>
-	public SheetRecordSource(SheetScanner scanner, ExcelWorkbook workbook, bool ownsWorkbook, CsvCellOptions cellOptions, long maxPartSize)
+	public SheetRecordSource(ISheetScanner scanner, ExcelWorkbook workbook, bool ownsWorkbook, CsvCellOptions cellOptions, long maxPartSize)
 	{
 		this.scanner = scanner;
 		this.workbook = workbook;

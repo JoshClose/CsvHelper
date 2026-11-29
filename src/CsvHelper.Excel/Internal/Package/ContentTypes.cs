@@ -27,7 +27,10 @@ internal sealed class ContentTypes
 	/// <summary>The main part of an <c>.xlam</c> add-in, a macro-enabled workbook too.</summary>
 	public const string AddIn = "application/vnd.ms-excel.addin.macroEnabled.main+xml";
 
-	/// <summary>The main part of an <c>.xlsb</c> binary workbook, which is not XML.</summary>
+	/// <summary>
+	/// The main part of an <c>.xlsb</c> binary workbook, which is not XML: what tells an <c>.xlsb</c> from an <c>.xlsx</c>
+	/// (<see cref="FormatOf"/>). Excel gives it by a <c>Default</c> for the <c>bin</c> extension, not an <c>Override</c>.
+	/// </summary>
 	public const string BinaryWorkbook = "application/vnd.ms-excel.sheet.binary.macroEnabled.main";
 
 	private readonly Dictionary<string, string> defaults = new(StringComparer.OrdinalIgnoreCase);
@@ -39,6 +42,15 @@ internal sealed class ContentTypes
 	public static bool IsWorkbook(string contentType) =>
 		Is(contentType, Workbook) || Is(contentType, Template) || Is(contentType, MacroEnabledWorkbook) ||
 		Is(contentType, MacroEnabledTemplate) || Is(contentType, AddIn);
+
+	/// <summary>The format of the workbook whose main part has a content type.</summary>
+	/// <param name="contentType">The main part's content type, without parameters.</param>
+	/// <returns>
+	/// <see cref="ExcelFileFormat.Xlsx"/> for a workbook's (<see cref="IsWorkbook"/>), <see cref="ExcelFileFormat.Xlsb"/>
+	/// for <see cref="BinaryWorkbook"/>, or <see langword="null"/> for any other, which is not a workbook's.
+	/// </returns>
+	public static ExcelFileFormat? FormatOf(string contentType) =>
+		IsWorkbook(contentType) ? ExcelFileFormat.Xlsx : Is(contentType, BinaryWorkbook) ? ExcelFileFormat.Xlsb : null;
 
 	/// <summary>Whether two content types are the same, ignoring case.</summary>
 	/// <param name="contentType">A content type.</param>

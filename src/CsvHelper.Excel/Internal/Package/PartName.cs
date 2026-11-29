@@ -100,4 +100,15 @@ internal static class PartName
 
 		return dot < 0 || dot < partName.LastIndexOf('/') ? "" : partName.Substring(dot + 1);
 	}
+
+	/// <summary>
+	/// Whether a part's name has an extension, ignoring case, as <see cref="Extension"/> gives it: <c>xl/workbook.bin</c>
+	/// and <c>xl/Workbook.BIN</c> have <c>bin</c>.
+	/// </summary>
+	/// <param name="partName">The part, normalized.</param>
+	/// <param name="extension">The extension, without the dot.</param>
+	/// <returns>Whether the part's extension is <paramref name="extension"/>.</returns>
+	public static bool HasExtension(string partName, string extension) =>
+		partName.Length > extension.Length && partName[partName.Length - extension.Length - 1] == '.' &&
+		partName.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
 }

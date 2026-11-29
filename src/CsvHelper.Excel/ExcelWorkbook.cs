@@ -43,8 +43,7 @@ namespace CsvHelper.Excel;
 /// </remarks>
 public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 {
-	private readonly PackageArchive archive;
-	private readonly WorkbookPart part;
+	private readonly WorkbookSource source;
 	private readonly ExcelReaderOptions options;
 	private readonly bool fromStream;
 	private StyleTable? styles;
@@ -75,18 +74,16 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	internal long segmentFallbacks;
 	internal long segmentStarts;
 
-	/// <summary>Creates the workbook.</summary>
-	/// <param name="archive">The package.</param>
-	/// <param name="part">The workbook part.</param>
+	/// <summary>Creates the workbook over its source, which it owns: the open's, or a test's.</summary>
+	/// <param name="source">The source, of the workbook's format.</param>
 	/// <param name="options">The workbook's options.</param>
-	/// <param name="fromStream">Whether the package reads the caller's stream.</param>
-	private ExcelWorkbook(PackageArchive archive, WorkbookPart part, ExcelReaderOptions options, bool fromStream)
+	/// <param name="fromStream">Whether the source reads the caller's stream.</param>
+	internal ExcelWorkbook(WorkbookSource source, ExcelReaderOptions options, bool fromStream)
 	{
-		this.archive = archive;
-		this.part = part;
+		this.source = source;
 		this.options = options;
 		this.fromStream = fromStream;
-		Sheets = new ReadOnlyCollection<ExcelSheet>([.. part.Sheets.Select(s => new ExcelSheet(this, s))]);
+		Sheets = new ReadOnlyCollection<ExcelSheet>([.. source.Sheets.Select(s => new ExcelSheet(this, s))]);
 		Tables = new ReadOnlyCollection<ExcelTable>([.. Sheets.SelectMany(s => s.Tables)]);
 
 		// Each name finds its block's sheet in one lookup, not a search of every sheet: a million names in a workbook of
@@ -101,8 +98,15 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 			}
 		}
 
-		DefinedNames = new ReadOnlyCollection<ExcelDefinedName>([.. part.DefinedNames.Select(n => new ExcelDefinedName(Sheets, worksheets, n))]);
+		DefinedNames = new ReadOnlyCollection<ExcelDefinedName>([.. source.DefinedNames.Select(n => new ExcelDefinedName(Sheets, worksheets, n))]);
 	}
+
+	/// <summary>The workbook's file format, told by its bytes, not its file's name: the format read, inside any encryption.</summary>
+	/// <remarks>
+	/// For now only <see cref="ExcelFileFormat.Xlsx"/> opens: an <c>.xlsx</c>, <c>.xlsm</c>, <c>.xltx</c>, <c>.xltm</c> or
+	/// <c>.xlam</c>. Opening an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c> throws <see cref="NotSupportedException"/>.
+	/// </remarks>
+	public ExcelFileFormat Format => source.Format;
 
 	/// <summary>
 	/// The sheets, in tab order: worksheets, chartsheets and the legacy kinds, hidden ones included. A sheet's
@@ -123,10 +127,10 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// Whether the workbook uses the 1904 date system, whose serial date 0 is January 1, 1904 rather than the end of 1899:
 	/// Excel for Mac used it by default before 2011.
 	/// </summary>
-	public bool Date1904 => part.Date1904;
+	public bool Date1904 => source.Date1904;
 
 	/// <summary>Whether the workbook is disposed.</summary>
-	internal bool IsDisposed => archive.IsDisposed;
+	internal bool IsDisposed => source.IsDisposed;
 
 	/// <summary>Opens the workbook at a path.</summary>
 	/// <param name="path">The path of the workbook.</param>
@@ -335,11 +339,11 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	}
 
 	/// <summary>Disposes the workbook: its file, or its stream unless it was opened to leave it open. Its readers' next fills throw.</summary>
-	public void Dispose() => archive.Dispose();
+	public void Dispose() => source.Dispose();
 
 	/// <summary>Asynchronously disposes the workbook. See <see cref="Dispose"/>.</summary>
 	/// <returns>A task that completes when the workbook is disposed.</returns>
-	public ValueTask DisposeAsync() => archive.DisposeAsync();
+	public ValueTask DisposeAsync() => source.DisposeAsync();
 
 	/// <summary>Opens the workbook at a path, synchronously or not.</summary>
 	/// <param name="path">The path of the workbook.</param>
@@ -392,10 +396,10 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 		{
 			if (fromStream)
 			{
-				archive.LeaveInputOpen();
+				source.LeaveInputOpen();
 			}
 
-			archive.Dispose();
+			source.Dispose();
 
 			throw;
 		}
@@ -422,7 +426,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 
 		try
 		{
-			return SyncOrAsync.Result(SheetDimension.ReadAsync(archive, sheet.PartName, options.Limits, false, CancellationToken.None));
+			return SyncOrAsync.Result(source.ReadDimensionAsync(sheet, options.Limits, false, CancellationToken.None));
 		}
 		catch (Exception e) when (e is InvalidDataException or IOException)
 		{
@@ -443,7 +447,10 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 		return settings;
 	}
 
-	/// <summary>Loads the workbook part of an open package; when that fails, disposes the package, leaving the caller's stream open.</summary>
+	/// <summary>
+	/// Loads the workbook of an open package, by its format (<see cref="WorkbookSource.OpenPackageAsync"/>); when that fails,
+	/// disposes the package, leaving the caller's stream open.
+	/// </summary>
 	/// <param name="archive">The package.</param>
 	/// <param name="options">The workbook's options.</param>
 	/// <param name="fromStream">Whether the package reads the caller's stream.</param>
@@ -454,9 +461,9 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	{
 		try
 		{
-			var part = await WorkbookPart.LoadAsync(archive, options.Limits, async, cancellationToken).ConfigureAwait(false);
+			var source = await WorkbookSource.OpenPackageAsync(archive, options.Limits, async, cancellationToken).ConfigureAwait(false);
 
-			return new ExcelWorkbook(archive, part, options, fromStream);
+			return new ExcelWorkbook(source, options, fromStream);
 		}
 		catch
 		{
@@ -510,14 +517,18 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 		// The rows a header search reads, checked before anything is read: a row given must be in the area.
 		var headerRow = settings.HeaderRow;
 		var searchArea = headerRow is null ? null : HeaderSearch.SearchArea(headerRow, layout ?? SheetLayout.Sheet);
-		var partName = chosen.Part.PartName ?? throw new InvalidDataException($"The sheet \"{chosen.Name}\" can't be read: {chosen.Part.Problem}.");
+		if (chosen.Part.PartName is null)
+		{
+			throw new InvalidDataException($"The sheet \"{chosen.Name}\" can't be read: {chosen.Part.Problem}.");
+		}
+
 		var limits = settings.Limits;
-		styles ??= await StyleTable.LoadAsync(archive, part.StylesPart, limits, async, cancellationToken).ConfigureAwait(false);
-		strings ??= await SharedStrings.LoadAsync(archive, part.SharedStringsPart, limits, async, cancellationToken).ConfigureAwait(false);
+		styles ??= await source.LoadStylesAsync(limits, async, cancellationToken).ConfigureAwait(false);
+		strings ??= await source.LoadSharedStringsAsync(limits, async, cancellationToken).ConfigureAwait(false);
 
 		// Merged ranges come after the rows: a read of the part through finds them, before the reader reads it again.
 		var mergedCells = settings.FillMergedCells
-			? await MergedCells.LoadAsync(archive, partName, chosen.Name, limits, async, cancellationToken, rawSkips).ConfigureAwait(false)
+			? await source.LoadMergedCellsAsync(chosen.Part, limits, rawSkips, async, cancellationToken).ConfigureAwait(false)
 			: null;
 
 		// A reader's culture is built once, as a culture given can be a writable one changed later.
@@ -526,12 +537,12 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 		if (headerRow is not null)
 		{
 			(layout, header) = await FindHeaderAsync(
-				partName, chosen.Name, settings, formatter, headerRow, searchArea!, layout ?? SheetLayout.Sheet, mergedCells, async, cancellationToken)
+				chosen.Part, settings, formatter, headerRow, searchArea!, layout ?? SheetLayout.Sheet, mergedCells, async, cancellationToken)
 				.ConfigureAwait(false);
 		}
 
 		var scanner = await OpenScannerAsync(
-			partName, chosen.Name, settings, layout, settings.Csv.SkipEmptyLines, settings.SkipHiddenRows, mergedCells, formatter, async, cancellationToken)
+			chosen.Part, settings, layout, settings.Csv.SkipEmptyLines, settings.SkipHiddenRows, mergedCells, formatter, async, cancellationToken)
 			.ConfigureAwait(false);
 		if (header is not null)
 		{
@@ -551,9 +562,11 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 		}
 	}
 
-	/// <summary>Opens a scanner of a worksheet's part, with a reader's options; when that fails, the part's stream is disposed.</summary>
-	/// <param name="partName">The sheet's part.</param>
-	/// <param name="sheetName">The sheet's name, for locations.</param>
+	/// <summary>
+	/// Opens a scanner of a worksheet, with a reader's options, the styles and shared strings loaded, and the workbook's
+	/// switches as they are now; when that fails, the sheet's stream is disposed.
+	/// </summary>
+	/// <param name="sheet">The worksheet, with its part.</param>
 	/// <param name="options">The reader's options.</param>
 	/// <param name="layout">The area read, or <see langword="null"/> for the whole sheet.</param>
 	/// <param name="skipEmptyRows">Whether rows without a value are dropped.</param>
@@ -562,35 +575,36 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <param name="formatter">The formatter of the cells' styles under <see cref="ExcelText.Formatted"/>; <see langword="null"/> under <see cref="ExcelText.Raw"/>.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
-	/// <returns>A task whose result is the scanner, which owns the part's stream.</returns>
-	private async ValueTask<SheetScanner> OpenScannerAsync(
-		string partName, string sheetName, ExcelReaderOptions options, SheetLayout? layout, bool skipEmptyRows, bool skipHiddenRows, MergedCells? mergedCells,
-		CellFormatter? formatter, bool async, CancellationToken cancellationToken)
+	/// <returns>A task whose result is the scanner, which owns the sheet's stream.</returns>
+	private ValueTask<ISheetScanner> OpenScannerAsync(
+		WorkbookSheet sheet, ExcelReaderOptions options, SheetLayout? layout, bool skipEmptyRows, bool skipHiddenRows, MergedCells? mergedCells, CellFormatter? formatter,
+		bool async, CancellationToken cancellationToken)
 	{
-		var limits = options.Limits;
-		var stream = await archive.OpenPartAsync(partName, false, limits, async, cancellationToken).ConfigureAwait(false);
-		try
+		var scan = new SheetScanOptions
 		{
-			var xml = new XmlScanner(new XmlWindow(stream, partName, limits.MaxPartSize)) { RawSkips = rawSkips };
+			Limits = options.Limits,
+			ErrorCells = options.ErrorCells,
+			Formulas = options.Formulas,
+			SkipHiddenColumns = options.SkipHiddenColumns,
+			Layout = layout,
+			SkipEmptyRows = skipEmptyRows,
+			SkipHiddenRows = skipHiddenRows,
+			MergedCells = mergedCells,
+			Formatter = formatter,
+			Strings = strings!,
+			Styles = styles!,
+			RawSkips = rawSkips,
+			FastCells = fastCells,
+		};
 
-			return new SheetScanner(
-				xml, sheetName, strings!, styles!, skipEmptyRows, stream, Date1904, options.ErrorCells, options.Formulas, layout, skipHiddenRows, options.SkipHiddenColumns,
-				mergedCells, formatter, fastCells);
-		}
-		catch
-		{
-			stream.Dispose();
-
-			throw;
-		}
+		return source.OpenScannerAsync(sheet, scan, async, cancellationToken);
 	}
 
 	/// <summary>
 	/// Finds the header row that the options ask for (<see cref="ExcelReaderOptions.HeaderRow"/>), with a scanner of its own
 	/// over the rows it can be in, which reads the sheet's part from its start again (<see cref="HeaderSearch"/>).
 	/// </summary>
-	/// <param name="partName">The sheet's part.</param>
-	/// <param name="sheetName">The sheet's name, for locations.</param>
+	/// <param name="sheet">The worksheet, with its part.</param>
 	/// <param name="options">The reader's options.</param>
 	/// <param name="formatter">The formatter of the cells' styles under <see cref="ExcelText.Formatted"/>; <see langword="null"/> under <see cref="ExcelText.Raw"/>.</param>
 	/// <param name="headerRow">The header row asked for.</param>
@@ -604,12 +618,12 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="CsvFormatException">The row given has no value, or the sheet's content up to the header row can't be read.</exception>
 	/// <exception cref="InvalidOperationException">The search's record type has no mapper.</exception>
 	private async ValueTask<(SheetLayout Layout, HeldRecord Header)> FindHeaderAsync(
-		string partName, string sheetName, ExcelReaderOptions options, CellFormatter? formatter, ExcelHeaderRow headerRow, SheetLayout searchArea, SheetLayout area,
+		WorkbookSheet sheet, ExcelReaderOptions options, CellFormatter? formatter, ExcelHeaderRow headerRow, SheetLayout searchArea, SheetLayout area,
 		MergedCells? mergedCells, bool async, CancellationToken cancellationToken)
 	{
 		// Rows without a value are no candidates; a row given is the header even when hidden, as it is named.
 		var search = await OpenScannerAsync(
-			partName, sheetName, options, searchArea, true, options.SkipHiddenRows && headerRow.Row == 0, mergedCells, formatter, async, cancellationToken)
+			sheet, options, searchArea, true, options.SkipHiddenRows && headerRow.Row == 0, mergedCells, formatter, async, cancellationToken)
 			.ConfigureAwait(false);
 		try
 		{

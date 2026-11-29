@@ -83,7 +83,7 @@ internal static class HeaderSearch
 	/// </exception>
 	/// <exception cref="InvalidOperationException">The search's record type has no mapper.</exception>
 	public static async ValueTask<(SheetLayout Layout, HeldRecord Header)> RunAsync(
-		SheetScanner search, ExcelHeaderRow headerRow, SheetLayout area, ExcelReaderOptions options, bool date1904, CellFormatter? formatter, bool async,
+		ISheetScanner search, ExcelHeaderRow headerRow, SheetLayout area, ExcelReaderOptions options, bool date1904, CellFormatter? formatter, bool async,
 		CancellationToken cancellationToken)
 	{
 		var cellOptions = options.CellOptions(date1904, formatter);

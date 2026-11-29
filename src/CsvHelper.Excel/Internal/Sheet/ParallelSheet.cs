@@ -22,12 +22,15 @@ namespace CsvHelper.Excel;
 /// <b>Segments</b> begin at the end of a fill that leaves the serial scanner between rows past the part's first
 /// <c>segmentMinimum</c> bytes, once a record with a value is written (<see cref="SheetScanner.CanStartSegments"/>), and
 /// only when the enumeration has at least two workers. They are used once: after a fallback, or after the enumeration
-/// ends, the sheet reads serially.
+/// ends, the sheet reads serially. Only an <c>.xlsx</c> sheet's scanner, a <see cref="SheetScanner"/>, reads in
+/// segments; any other <see cref="ISheetScanner"/> reads serially, its errors delivered as above (Phase 10's decision 42).
 /// </para>
 /// </remarks>
 internal sealed class ParallelSheet
 {
-	private readonly SheetScanner scanner;
+	private readonly ISheetScanner scanner;
+	// The serial scanner when it can read in segments, an .xlsx sheet's; null for any other, which reads serially.
+	private readonly SheetScanner? segments;
 	private readonly ExcelWorkbook workbook;
 	private readonly int degree;
 	private readonly long maxPartSize;
@@ -49,14 +52,15 @@ internal sealed class ParallelSheet
 	/// <param name="workbook">The workbook, for its switches.</param>
 	/// <param name="degree">The enumeration's number of workers.</param>
 	/// <param name="maxPartSize">The reader's <see cref="ExcelReaderOptions.MaxPartSize"/>, which bounds a segment (<see cref="SegmentSizes.SegmentCap"/>).</param>
-	/// <param name="segmentsAllowed">Whether this source may still read in segments: they run at most once a source.</param>
-	public ParallelSheet(SheetScanner scanner, ExcelWorkbook workbook, int degree, long maxPartSize, bool segmentsAllowed)
+	/// <param name="segmentsAllowed">Whether this source may still read in segments: they run at most once a source, and only over a <see cref="SheetScanner"/>.</param>
+	public ParallelSheet(ISheetScanner scanner, ExcelWorkbook workbook, int degree, long maxPartSize, bool segmentsAllowed)
 	{
 		this.scanner = scanner;
+		segments = scanner as SheetScanner;
 		this.workbook = workbook;
 		this.degree = degree;
 		this.maxPartSize = maxPartSize;
-		this.segmentsAllowed = segmentsAllowed && workbook.segmentScans && degree >= 2;
+		this.segmentsAllowed = segmentsAllowed && segments is not null && workbook.segmentScans && degree >= 2;
 	}
 
 	/// <summary>Whether segments began in this enumeration.</summary>
@@ -101,7 +105,7 @@ internal sealed class ParallelSheet
 		}
 
 		var result = FillSerially(batch);
-		if (result && segmentsAllowed && scanner.CanStartSegments && scanner.Position >= workbook.segmentMinimum)
+		if (result && segmentsAllowed && segments!.CanStartSegments && segments.Position >= workbook.segmentMinimum)
 		{
 			Start();
 		}
@@ -131,7 +135,7 @@ internal sealed class ParallelSheet
 			var stream = pending is not null ? pipeline.FallbackFrom(pending) : pipeline.FallbackAfterDelivered();
 			if (stream is not null)
 			{
-				scanner.ResumeAt(stream, stream.Offset, stitcher!.LastRow, stitcher.NextMissingRow);
+				segments!.ResumeAt(stream, stream.Offset, stitcher!.LastRow, stitcher.NextMissingRow);
 			}
 		}
 
@@ -170,25 +174,26 @@ internal sealed class ParallelSheet
 		}
 	}
 
-	/// <summary>Starts the pipeline from the serial scanner's position.</summary>
+	/// <summary>Starts the pipeline from the serial scanner's position, an <c>.xlsx</c> sheet's scanner's (<c>segments</c>).</summary>
 	private void Start()
 	{
 		segmentsAllowed = false;
-		var budget = scanner.Budget!;
+		var serial = segments!;
+		var budget = serial.Budget!;
 		var threads = workbook.segmentThreads > 0 ? workbook.segmentThreads : Math.Min(degree, Environment.ProcessorCount);
 		var extrasLimit = budget.Remaining;
 		var scanners = new ISegmentScanner[threads];
 		for (var i = 0; i < threads; i++)
 		{
-			scanners[i] = scanner.CreateSegmentScanner(extrasLimit);
+			scanners[i] = serial.CreateSegmentScanner(extrasLimit);
 		}
 
 		// The cut target below the cap, so that a small MaxPartSize still cuts segments, if smaller ones.
 		var cap = SegmentSizes.SegmentCap(maxPartSize);
 		var size = Math.Max(Math.Min(workbook.segmentSize, cap / 2), 1);
-		stitcher = new SegmentStitcher(scanner.LastRow, scanner.KeepsMissingRows, scanner.Layout, budget);
-		pipeline = new SegmentPipeline(budget, scanners, scanner.RowStart!, size, cap, workbook.segmentPool);
-		pipeline.Start(scanner.Unread, scanner.Position);
+		stitcher = new SegmentStitcher(serial.LastRow, serial.KeepsMissingRows, serial.Layout, budget);
+		pipeline = new SegmentPipeline(budget, scanners, serial.RowStart!, size, cap, workbook.segmentPool);
+		pipeline.Start(serial.Unread, serial.Position);
 		SegmentsStarted = true;
 	}
 
@@ -255,7 +260,7 @@ internal sealed class ParallelSheet
 		var stream = slot is not null ? pipeline.FallbackFrom(slot) : pipeline.FallbackAfterDelivered();
 		if (stream is not null)
 		{
-			scanner.ResumeAt(stream, stream.Offset, stitcher!.LastRow, stitcher.NextMissingRow);
+			segments!.ResumeAt(stream, stream.Offset, stitcher!.LastRow, stitcher.NextMissingRow);
 		}
 
 		Release();
