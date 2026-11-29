@@ -3,7 +3,10 @@ using System.Text;
 
 namespace CsvHelper.Excel.Tests.Package;
 
-/// <summary>The zip archive of a workbook: its input, signature, temporary copy, entries by part name and limits.</summary>
+/// <summary>
+/// The zip archive of a workbook: its open through its input's first bytes, its entries by part name, its limits and its
+/// disposal. The input itself, its copy and its rejections are <see cref="WorkbookInputTests"/>'.
+/// </summary>
 public class PackageArchiveTests
 {
 	private static readonly byte[] CompoundFile = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -42,117 +45,17 @@ public class PackageArchiveTests
 		Assert.Equal("The input is an empty zip archive, which has no workbook.", e.Message);
 
 		var notSupported = await Assert.ThrowsAsync<NotSupportedException>(() => Open(CompoundFile, seekable, async));
-		Assert.StartsWith("The input is a compound file, as password-protected workbooks and Excel 97-2003 workbooks (.xls) are.", notSupported.Message);
+		Assert.StartsWith("The input is a compound file, which CsvHelper.Excel doesn't read: a password-protected workbook (.xlsx, .xlsb or .xls),", notSupported.Message);
 
-		foreach (var bytes in new[] { Encoding.ASCII.GetBytes("<?xml version=\"1.0\"?><workbook/>"), [], [0x50, 0x4B], [0x50, 0x4B, 0x07, 0x08, 1, 2, 3, 4] })
+		// Markup, which Excel opens: XML that isn't SpreadsheetML is told as HTML is.
+		notSupported = await Assert.ThrowsAsync<NotSupportedException>(() => Open(Encoding.ASCII.GetBytes("<?xml version=\"1.0\"?><workbook/>"), seekable, async));
+		Assert.StartsWith("The input is HTML or other markup, not a workbook,", notSupported.Message);
+
+		foreach (var bytes in new byte[][] { [], [0x50, 0x4B], [0x50, 0x4B, 0x07, 0x08, 1, 2, 3, 4] })
 		{
 			e = await Assert.ThrowsAsync<InvalidDataException>(() => Open(bytes, seekable, async));
 			Assert.Equal("The input is not a workbook: an .xlsx workbook is a zip archive, which starts with 'PK'.", e.Message);
 		}
-	}
-
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task ReadsASeekableStreamFromItsStartAndLeavesItOpenIfAsked(bool async)
-	{
-		var stream = TestPackage.Workbook("Data").ToStream();
-		stream.Position = stream.Length;
-
-		var archive = await Packages.Run(async, a => PackageArchive.OpenAsync(stream, true, Packages.Limits, a, CancellationToken.None));
-		archive.Dispose();
-		Assert.True(stream.CanRead);
-
-		archive = await Packages.Run(async, a => PackageArchive.OpenAsync(stream, false, Packages.Limits, a, CancellationToken.None));
-		await archive.DisposeAsync();
-		Assert.False(stream.CanRead);
-	}
-
-	[Theory]
-	[InlineData(false, false)]
-	[InlineData(false, true)]
-	[InlineData(true, false)]
-	[InlineData(true, true)]
-	public async Task CopiesANonSeekableStreamToATemporaryFile(bool async, bool leaveOpen)
-	{
-		var bytes = TestPackage.Workbook("Data").ToArray();
-		using var temp = new TempDirectory();
-		var input = new TrickleStream(bytes, 1000);
-
-		var archive = await Packages.Run(async, a => PackageArchive.OpenAsync(input, leaveOpen, Packages.Limits, a, CancellationToken.None, temp.Path));
-
-		Assert.Equal(bytes.Length, input.Delivered);
-		Assert.Equal(!leaveOpen, input.Disposed);
-		Assert.Equal(bytes.Length, archive.Guard.Total);
-		// Windows deletes the file when it closes; elsewhere it is deleted at once.
-		Assert.Equal(Path.DirectorySeparatorChar == '\\' ? 1 : 0, temp.Files.Length);
-		Assert.Contains("<sheetData/>", await ReadPartTextAsync(archive, "xl/worksheets/sheet1.xml", async));
-		if (async)
-		{
-			await archive.DisposeAsync();
-		}
-		else
-		{
-			archive.Dispose();
-		}
-
-		Assert.Empty(temp.Files);
-	}
-
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task StopsCopyingAtTheLimitAndDeletesTheCopy(bool async)
-	{
-		var bytes = TestPackage.Workbook("Data").ToArray();
-		using var temp = new TempDirectory();
-		var input = new TrickleStream(bytes, 100);
-
-		var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-			Packages.Run(async, a => PackageArchive.OpenAsync(input, false, new PartLimits(1000, 500), a, CancellationToken.None, temp.Path)));
-
-		Assert.Equal("The input stream is longer than ExcelReaderOptions.MaxUncompressedSize (500 bytes), which bounds its copy to a temporary file too.", e.Message);
-		// The copy stops at the read that passes the limit: the 8 bytes of the signature, then five reads of 100.
-		Assert.Equal(508, input.Delivered);
-		Assert.Empty(temp.Files);
-	}
-
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task OpensAPathThatOthersCanReadWriteAndReplace(bool async)
-	{
-		using var temp = new TempDirectory();
-		var path = Path.Combine(temp.Path, "book.xlsx");
-		File.WriteAllBytes(path, TestPackage.Workbook("Data").ToArray());
-
-		using var archive = await Packages.Run(async, a => PackageArchive.OpenAsync(path, Packages.Limits, a, CancellationToken.None));
-
-		// What Excel does: open the file for writing, and save by replacing it with a new file.
-		using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
-		{
-		}
-
-		var saved = Path.Combine(temp.Path, "saved.xlsx");
-		var backup = Path.Combine(temp.Path, "backup.xlsx");
-		File.WriteAllBytes(saved, TestPackage.Workbook("Other").ToArray());
-		File.Move(path, backup);
-		File.Move(saved, path);
-		File.Delete(backup);
-
-		// The archive goes on reading the file it opened.
-		Assert.Contains("name=\"Data\"", await ReadPartTextAsync(archive, "xl/workbook.xml", async));
-	}
-
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task AMissingPathThrows(bool async)
-	{
-		using var temp = new TempDirectory();
-
-		await Assert.ThrowsAsync<FileNotFoundException>(() =>
-			Packages.Run(async, a => PackageArchive.OpenAsync(Path.Combine(temp.Path, "none.xlsx"), Packages.Limits, a, CancellationToken.None)));
 	}
 
 	[Theory]
@@ -288,21 +191,6 @@ public class PackageArchiveTests
 		await Assert.ThrowsAsync<ObjectDisposedException>(() => Packages.Run(async, a => archive.OpenPartAsync("xl/workbook.xml", true, Packages.Limits, a, CancellationToken.None)));
 	}
 
-	[Fact]
-	public async Task ChecksItsArguments()
-	{
-		await Assert.ThrowsAsync<ArgumentNullException>(() => PackageArchive.OpenAsync((Stream)null!, false, Packages.Limits, false, CancellationToken.None).AsTask());
-		await Assert.ThrowsAsync<ArgumentNullException>(() => PackageArchive.OpenAsync((string)null!, Packages.Limits, false, CancellationToken.None).AsTask());
-		var writeOnly = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.DeleteOnClose);
-		using (writeOnly)
-		{
-			await Assert.ThrowsAsync<ArgumentException>(() => PackageArchive.OpenAsync(writeOnly, false, Packages.Limits, false, CancellationToken.None).AsTask());
-		}
-
-		Assert.Throws<ArgumentOutOfRangeException>(() => new PartLimits(0, 1));
-		Assert.Throws<ArgumentOutOfRangeException>(() => new PartLimits(1, -1));
-	}
-
 	/// <summary>Opens a package from bytes.</summary>
 	/// <param name="bytes">The bytes.</param>
 	/// <param name="seekable">Whether to read them from a seekable stream, rather than one that needs a temporary copy.</param>
@@ -343,21 +231,5 @@ public class PackageArchiveTests
 		}
 
 		return Encoding.UTF8.GetString(output.ToArray());
-	}
-
-	/// <summary>A new, empty folder for temporary files, deleted with whatever is in it when disposed.</summary>
-	private sealed class TempDirectory : IDisposable
-	{
-		/// <summary>Creates the folder.</summary>
-		public TempDirectory() => Directory.CreateDirectory(Path);
-
-		/// <summary>The folder's path.</summary>
-		public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "CsvHelper.Excel.Tests." + Guid.NewGuid().ToString("N"));
-
-		/// <summary>The files in the folder.</summary>
-		public string[] Files => Directory.GetFiles(Path);
-
-		/// <inheritdoc/>
-		public void Dispose() => Directory.Delete(Path, true);
 	}
 }

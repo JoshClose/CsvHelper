@@ -122,9 +122,10 @@ text cells only, since Excel stores numbers and booleans in one form for every c
 quotes, comments, fixed widths) doesn't apply.
 
 The file can be an `.xlsx`, `.xlsm`, `.xltx`, `.xltm` or `.xlam`. An `.xlsb`, an `.xls` or an encrypted workbook throws
-`NotSupportedException`, and a file that isn't a workbook `InvalidDataException`. A stream that can seek is read from
-its start; one that can't, such as a request body, is copied to a temporary file first. A file is opened so that Excel
-can still save it while it is read.
+`NotSupportedException`, as do the older and look-alike files Excel opens: Excel 2.x-4.0 files, XML Spreadsheet 2003
+files, and HTML, which web applications' Excel exports often are. Any other file that isn't a workbook throws
+`InvalidDataException`. A stream that can seek is read from its start; one that can't, such as a request body, is
+copied to a temporary file first. A file is opened so that Excel can still save it while it is read.
 
 ### Cells and types
 

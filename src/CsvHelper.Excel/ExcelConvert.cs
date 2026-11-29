@@ -68,7 +68,7 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentException">The options are not valid or name no sheet of the workbook, or <paramref name="csvPath"/> is the workbook's.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range, or the options' sheet index is.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>, or the sheet is not a worksheet.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">No row has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -86,7 +86,7 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentException">The options are not valid or name no sheet of the workbook, <paramref name="excel"/> can't be read, or <paramref name="csv"/> can't be written.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range, or the options' sheet index is.</exception>
 	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>, or the sheet is not a worksheet.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">No row has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -105,7 +105,7 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentException">The options are not valid or name no sheet of the workbook, or <paramref name="csvPath"/> is the workbook's.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range, or the options' sheet index is.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>, or the sheet is not a worksheet.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">No row has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -126,7 +126,7 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentException">The options are not valid or name no sheet of the workbook, <paramref name="excel"/> can't be read, or <paramref name="csv"/> can't be written.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range, or the options' sheet index is.</exception>
 	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>, or the sheet is not a worksheet.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">No row has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -212,7 +212,7 @@ public static class ExcelConvert
 	/// </exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">A sheet has no row with the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -232,7 +232,7 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentException">The options are not valid, or choose a sheet or an area, or a sheet's file would be the workbook.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">A sheet has no row with the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>

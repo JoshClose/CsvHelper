@@ -136,7 +136,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentException">The options are not valid: both a sheet name and an index, or no <see cref="ExcelReaderOptions.Csv"/>.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
 	public static ExcelWorkbook Open(string path, ExcelReaderOptions? options = null) =>
@@ -154,7 +154,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentException">The stream can't be read, or the options are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less.</exception>
 	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	public static ExcelWorkbook Open(Stream stream, ExcelReaderOptions? options = null, bool leaveOpen = false) =>
 		SyncOrAsync.Result(OpenCoreAsync(stream, options, leaveOpen, false, CancellationToken.None));
@@ -168,7 +168,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentException">The options are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
 	public static ValueTask<ExcelWorkbook> OpenAsync(string path, ExcelReaderOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -184,7 +184,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentException">The stream can't be read, or the options are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less.</exception>
 	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook or an <c>.xls</c>.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	public static ValueTask<ExcelWorkbook> OpenAsync(Stream stream, ExcelReaderOptions? options = null, bool leaveOpen = false, CancellationToken cancellationToken = default) =>
 		OpenCoreAsync(stream, options, leaveOpen, true, cancellationToken);
@@ -351,7 +351,8 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	{
 		ArgumentNullException.ThrowIfNull(path);
 		var settings = Prepare(options);
-		var archive = await PackageArchive.OpenAsync(path, settings.Limits, async, cancellationToken).ConfigureAwait(false);
+		var input = await WorkbookInput.OpenAsync(path, settings.Limits, async, cancellationToken).ConfigureAwait(false);
+		var archive = await PackageArchive.OpenAsync(input, async, cancellationToken).ConfigureAwait(false);
 
 		return await LoadAsync(archive, settings, false, async, cancellationToken).ConfigureAwait(false);
 	}
@@ -367,7 +368,8 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	{
 		ArgumentNullException.ThrowIfNull(stream);
 		var settings = Prepare(options);
-		var archive = await PackageArchive.OpenAsync(stream, leaveOpen, settings.Limits, async, cancellationToken).ConfigureAwait(false);
+		var input = await WorkbookInput.OpenAsync(stream, leaveOpen, settings.Limits, async, cancellationToken).ConfigureAwait(false);
+		var archive = await PackageArchive.OpenAsync(input, async, cancellationToken).ConfigureAwait(false);
 
 		return await LoadAsync(archive, settings, true, async, cancellationToken).ConfigureAwait(false);
 	}
