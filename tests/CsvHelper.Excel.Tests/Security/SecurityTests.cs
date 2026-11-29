@@ -16,8 +16,11 @@ namespace CsvHelper.Excel.Tests.Security;
 /// step 2), and trip at the same places; the cases whose cells the sheet scanner's fast path can take (white space in a
 /// row, gaps, a huge value, references, a repeated shared string, hidden columns) run with the workbook's fast cells on
 /// and off (<c>fastCells</c>, Phase 9's step 3), and trip at the same places, with the same exception, message and records
-/// before it; those that skip rows too pair the two switches, on together and off together. Each parser's own tests check
-/// the same rules part by part.
+/// before it; those that skip rows too pair the two switches, on together and off together. The shared-formula and ISO-date
+/// cases, whose cells the fast path leaves to the fallback or reads, run with the fast cells on and off too (Phase 9's step
+/// 11), and the repeated shared string with strings pooled and not (<see cref="ExcelReaderOptions.PoolStrings"/>, step 4).
+/// <see cref="SegmentSecurityTests"/> reads the sheet-level cases in segments. Each parser's own tests check the same rules
+/// part by part.
 /// </summary>
 public class SecurityTests
 {
@@ -436,48 +439,64 @@ public class SecurityTests
 	{
 		// A million cells that each define a shared formula group of their own. Read as text, the store counts each group's
 		// formula and 64 bytes, 66 MB in all, toward a 4 MB part limit, which stops the reader at about the 63,000th group.
-		// Read as their values, the formulas aren't held, and every row reads.
+		// Read as their values, the formulas aren't held, and every row reads. The same with the fast path, which leaves a
+		// cell with a formula to the fallback, and without, each in a workbook of its own.
 		var zip = MillionGroups.Value;
 		var options = NoHeader(maxPartSize: 4L * MiB, formulas: formulas);
 
-		using var workbook = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(zip), options) : ExcelWorkbook.Open(new MemoryStream(zip), options);
-		using var reader = await workbook.OpenReaderAsync(async);
-		var rows = 0;
-		var e = await Record.ExceptionAsync(async () =>
+		var stops = new List<(int Rows, string? Message)>();
+		foreach (var fastCells in new[] { true, false })
 		{
-			while (async ? await reader.ReadAsync() : reader.Read())
+			using var workbook = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(zip), options) : ExcelWorkbook.Open(new MemoryStream(zip), options);
+			workbook.fastCells = fastCells;
+			using var reader = await workbook.OpenReaderAsync(async);
+			var rows = 0;
+			var e = await Record.ExceptionAsync(async () =>
 			{
-				rows++;
-			}
-		});
+				while (async ? await reader.ReadAsync() : reader.Read())
+				{
+					rows++;
+				}
+			});
 
-		if (formulas == ExcelFormulas.CachedValue)
-		{
-			Assert.Null(e);
-			Assert.Equal(1_000_000, rows);
+			if (formulas == ExcelFormulas.CachedValue)
+			{
+				Assert.Null(e);
+				Assert.Equal(1_000_000, rows);
+			}
+			else
+			{
+				Assert.Equal($"The shared formulas of {Sheets.PartName} take more than ExcelReaderOptions.MaxPartSize ({4L * MiB} bytes).", Assert.IsType<InvalidDataException>(e).Message);
+				Assert.InRange(rows, 1, (int)(4L * MiB / 66));
+			}
+
+			stops.Add((rows, e?.Message));
 		}
-		else
-		{
-			Assert.Equal($"The shared formulas of {Sheets.PartName} take more than ExcelReaderOptions.MaxPartSize ({4L * MiB} bytes).", Assert.IsType<InvalidDataException>(e).Message);
-			Assert.InRange(rows, 1, (int)(4L * MiB / 66));
-		}
+
+		Assert.Equal(stops[0], stops[1]);
 	}
 
 	[Theory]
-	[InlineData(ExcelFormulas.FormulaText, false)]
-	[InlineData(ExcelFormulas.FormulaText, true)]
-	[InlineData(ExcelFormulas.CachedValue, false)]
-	[InlineData(ExcelFormulas.CachedValue, true)]
-	public async Task StopsALongFormulaAtThePartLimit(ExcelFormulas formulas, bool async)
+	[InlineData(ExcelFormulas.FormulaText, false, true)]
+	[InlineData(ExcelFormulas.FormulaText, true, true)]
+	[InlineData(ExcelFormulas.CachedValue, false, true)]
+	[InlineData(ExcelFormulas.CachedValue, true, true)]
+	[InlineData(ExcelFormulas.FormulaText, false, false)]
+	[InlineData(ExcelFormulas.FormulaText, true, false)]
+	[InlineData(ExcelFormulas.CachedValue, false, false)]
+	[InlineData(ExcelFormulas.CachedValue, true, false)]
+	public async Task StopsALongFormulaAtThePartLimit(ExcelFormulas formulas, bool async, bool fastCells)
 	{
 		// A formula of 64 MB under a 4 MB part limit. A cell is read whole, its f with it, whether the formula is read or
-		// skipped, so the window stops growing at the limit either way.
+		// skipped, so the window stops growing at the limit either way: with the fast path, which leaves a cell with a
+		// formula to the fallback, as without.
 		var package = Workbooks.Data("").SetStreamed(Sheets.PartName, stream => WriteSheet(stream, "<row r=\"1\"><c r=\"A1\"><f>", 64L * MiB, "</f><v>1</v></c></row>", (byte)'1'));
 		var zip = package.ToArray();
 		var input = new ReadTrackingStream(zip);
 		var options = NoHeader(maxPartSize: 4L * MiB, formulas: formulas);
 
 		using var workbook = async ? await ExcelWorkbook.OpenAsync(input, options) : ExcelWorkbook.Open(input, options);
+		workbook.fastCells = fastCells;
 		input.Forget();
 		using var reader = await workbook.OpenReaderAsync(async);
 		var e = await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadAllAsync(async));
@@ -501,19 +520,24 @@ public class SecurityTests
 			"<row r=\"1048576\"><c r=\"A1048576\"><f t=\"shared\" si=\"0\"/></c></row>");
 		var options = NoHeader(maxPartSize: 4L * MiB, formulas: ExcelFormulas.FormulaText);
 
-		using var workbook = await Workbooks.OpenAsync(package, async, options);
-		using var reader = await workbook.OpenReaderAsync(async);
-		var records = new List<string>();
-		var e = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+		// The same with the fast path and without, each in a workbook of its own.
+		foreach (var fastCells in new[] { true, false })
 		{
-			while (async ? await reader.ReadAsync() : reader.Read())
+			using var workbook = await Workbooks.OpenAsync(package, async, options);
+			workbook.fastCells = fastCells;
+			using var reader = await workbook.OpenReaderAsync(async);
+			var records = new List<string>();
+			var e = await Assert.ThrowsAsync<InvalidDataException>(async () =>
 			{
-				records.Add(reader.GetString(0));
-			}
-		});
+				while (async ? await reader.ReadAsync() : reader.Read())
+				{
+					records.Add(reader.GetString(0));
+				}
+			});
 
-		Assert.Equal($"The shared formulas of {Sheets.PartName} take more than ExcelReaderOptions.MaxPartSize ({4L * MiB} bytes).", e.Message);
-		Assert.Equal(["=" + formula, "=" + formula.Replace("1:1", "2:2")], records);
+			Assert.Equal($"The shared formulas of {Sheets.PartName} take more than ExcelReaderOptions.MaxPartSize ({4L * MiB} bytes).", e.Message);
+			Assert.Equal(["=" + formula, "=" + formula.Replace("1:1", "2:2")], records);
+		}
 	}
 
 	[Theory]
@@ -527,7 +551,8 @@ public class SecurityTests
 		// counts the string's bytes beyond its own XML, so a 16 MB limit stops the reader within 16 of them, rather than after
 		// a terabyte of fields, or a record of 16 GB. The cells, with r and without, are ones the fast path takes, and it
 		// counts them as the fallback does: the reader stops at the same row, each read in a workbook of its own, whose total
-		// starts at 0.
+		// starts at 0. So does a reader whose strings aren't pooled (PoolStrings off), each field's text a string of its own,
+		// read with GetString in every record.
 		var zip = Workbooks.Data("").SharedStrings($"<t>{new string('x', MiB)}</t>").SetStreamed(Sheets.PartName, stream =>
 		{
 			if (where == "rows")
@@ -544,16 +569,18 @@ public class SecurityTests
 		var options = NoHeader(maxPartSize: 4L * MiB, maxUncompressedSize: 16L * MiB);
 
 		var stops = new List<(int Rows, string Message)>();
-		foreach (var fastCells in new[] { true, false })
+		foreach (var (fastCells, pooled) in new[] { (true, true), (false, true), (true, false), (false, false) })
 		{
 			using var workbook = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(zip), options) : ExcelWorkbook.Open(new MemoryStream(zip), options);
 			workbook.fastCells = fastCells;
-			using var reader = await workbook.OpenReaderAsync(async);
+			using var reader = await workbook.OpenReaderAsync(async, options with { PoolStrings = pooled });
+			Assert.Equal(pooled, reader.Options.PoolStrings);
 			var rows = 0;
 			var e = await Assert.ThrowsAsync<InvalidDataException>(async () =>
 			{
 				while (async ? await reader.ReadAsync() : reader.Read())
 				{
+					Assert.Equal(MiB, reader.GetString(0).Length);
 					rows++;
 				}
 			});
@@ -563,7 +590,7 @@ public class SecurityTests
 			stops.Add((rows, e.Message));
 		}
 
-		Assert.Equal(stops[0], stops[1]);
+		Assert.All(stops, stop => Assert.Equal(stops[0], stop));
 	}
 
 	[Theory]
@@ -583,19 +610,28 @@ public class SecurityTests
 		});
 		var options = NoHeader(maxPartSize: 4L * MiB, maxUncompressedSize: 16L * MiB, formulas: ExcelFormulas.FormulaText);
 
-		using var workbook = await Workbooks.OpenAsync(package, async, options);
-		using var reader = await workbook.OpenReaderAsync(async);
-		var rows = 0;
-		var e = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+		// The same row and message with the fast path and without, each in a workbook of its own, whose total starts at 0.
+		var stops = new List<(int Rows, string Message)>();
+		foreach (var fastCells in new[] { true, false })
 		{
-			while (async ? await reader.ReadAsync() : reader.Read())
+			using var workbook = await Workbooks.OpenAsync(package, async, options);
+			workbook.fastCells = fastCells;
+			using var reader = await workbook.OpenReaderAsync(async);
+			var rows = 0;
+			var e = await Assert.ThrowsAsync<InvalidDataException>(async () =>
 			{
-				rows++;
-			}
-		});
+				while (async ? await reader.ReadAsync() : reader.Read())
+				{
+					rows++;
+				}
+			});
 
-		Assert.StartsWith($"Reading {Sheets.PartName} takes the workbook past ExcelReaderOptions.MaxUncompressedSize", e.Message);
-		Assert.InRange(rows, 1, 16);
+			Assert.StartsWith($"Reading {Sheets.PartName} takes the workbook past ExcelReaderOptions.MaxUncompressedSize", e.Message);
+			Assert.InRange(rows, 1, 16);
+			stops.Add((rows, e.Message));
+		}
+
+		Assert.Equal(stops[0], stops[1]);
 	}
 
 	[Theory]
@@ -613,15 +649,20 @@ public class SecurityTests
 			$"<row r=\"1\"><c r=\"C1\"><f t=\"shared\" ref=\"C1:C2\" si=\"0\">{nested}</f></c><c r=\"D1\"><f t=\"shared\" ref=\"D1:D2\" si=\"1\">{unclosed}</f></c></row>" +
 			"<row r=\"2\"><c r=\"C2\"><f t=\"shared\" si=\"0\"/></c><c r=\"D2\"><f t=\"shared\" si=\"1\"/></c></row>");
 		var options = NoHeader(formulas: ExcelFormulas.FormulaText);
-
-		using var workbook = await Workbooks.OpenAsync(package, async, options);
-		using var reader = await workbook.OpenReaderAsync(async);
-		Assert.True(async ? await reader.ReadAsync() : reader.Read());
-		Assert.True(async ? await reader.ReadAsync() : reader.Read());
 		var movedNested = new string('(', Depth) + "A2" + new string(')', Depth) + "+T[" + new string('[', Depth) + "A1" + new string(']', Depth) + "]+B2";
-		Assert.True(reader.GetString(2) == "=" + movedNested, "The nested formula didn't move as expected.");
-		Assert.True(reader.GetString(3) == "=B2+T" + new string('[', Depth) + "A1", "The unclosed formula didn't move as expected.");
-		Assert.False(async ? await reader.ReadAsync() : reader.Read());
+
+		// The same with the fast path and without.
+		foreach (var fastCells in new[] { true, false })
+		{
+			using var workbook = await Workbooks.OpenAsync(package, async, options);
+			workbook.fastCells = fastCells;
+			using var reader = await workbook.OpenReaderAsync(async);
+			Assert.True(async ? await reader.ReadAsync() : reader.Read());
+			Assert.True(async ? await reader.ReadAsync() : reader.Read());
+			Assert.True(reader.GetString(2) == "=" + movedNested, "The nested formula didn't move as expected.");
+			Assert.True(reader.GetString(3) == "=B2+T" + new string('[', Depth) + "A1", "The unclosed formula didn't move as expected.");
+			Assert.False(async ? await reader.ReadAsync() : reader.Read());
+		}
 	}
 
 	[Theory]
@@ -641,16 +682,21 @@ public class SecurityTests
 		var cells = new[] { year, fraction, hours, zeros, spaced }.Select((text, i) => $"<c r=\"{(char)('A' + i)}1\" t=\"d\" s=\"1\"><v>{text}</v></c>");
 		var package = Workbooks.Data($"<row r=\"1\">{string.Concat(cells)}</row>");
 
-		using var workbook = await Workbooks.OpenAsync(package, async, NoHeader());
-		using var reader = await workbook.OpenReaderAsync(async);
-		Assert.True(async ? await reader.ReadAsync() : reader.Read());
-		Assert.True(reader.GetString(0) == year, "The year of a million digits isn't its text.");
-		Assert.Equal(new DateTime(2024, 1, 2, 3, 4, 5, 500), reader.Parse<DateTime>(1));
-		Assert.True(reader.GetString(2) == hours, "The duration of a million-digit number of hours isn't its text.");
-		Assert.True(reader.GetString(3) == zeros, "The duration of a million zeros isn't its text.");
-		Assert.Equal(new DateTime(2024, 1, 2), reader.Parse<DateTime>(4));
-		Assert.False(reader.TryParse<DateTime>(0, out _));
-		Assert.False(reader.TryParse<TimeSpan>(2, out _));
+		// The same with the fast path and without.
+		foreach (var fastCells in new[] { true, false })
+		{
+			using var workbook = await Workbooks.OpenAsync(package, async, NoHeader());
+			workbook.fastCells = fastCells;
+			using var reader = await workbook.OpenReaderAsync(async);
+			Assert.True(async ? await reader.ReadAsync() : reader.Read());
+			Assert.True(reader.GetString(0) == year, "The year of a million digits isn't its text.");
+			Assert.Equal(new DateTime(2024, 1, 2, 3, 4, 5, 500), reader.Parse<DateTime>(1));
+			Assert.True(reader.GetString(2) == hours, "The duration of a million-digit number of hours isn't its text.");
+			Assert.True(reader.GetString(3) == zeros, "The duration of a million zeros isn't its text.");
+			Assert.Equal(new DateTime(2024, 1, 2), reader.Parse<DateTime>(4));
+			Assert.False(reader.TryParse<DateTime>(0, out _));
+			Assert.False(reader.TryParse<TimeSpan>(2, out _));
+		}
 	}
 
 	[Theory]

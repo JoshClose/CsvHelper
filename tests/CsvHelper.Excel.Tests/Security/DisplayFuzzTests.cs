@@ -16,8 +16,9 @@ namespace CsvHelper.Excel.Tests.Security;
 /// invariant culture, German and Japanese, in either date system; a text it shows has at most 255 characters (but text
 /// through <c>@</c> alone, which shows as it is), is valid UTF-8, and needs the same room whatever room it is given. A
 /// reader under <see cref="ExcelText.Formatted"/> reads workbooks of the codes without throwing, every field its shown text
-/// within 255 characters or <see cref="ExcelText.Raw"/>'s, and converts them to CSV. On .NET 10 in Release, rendering
-/// through the reader's formatter allocates nothing per cell. <c>CSVHELPER_EXCEL_FUZZ_CODES</c> sets the number of codes,
+/// within 255 characters or <see cref="ExcelText.Raw"/>'s, and converts them to CSV. On .NET 10 in Release, the renderer
+/// allocates nothing; and converting a workbook of the codes allocates nothing per cell (<c>DisplayAllocationTests</c>, which
+/// runs alone, in <see cref="TimedCollection"/>). <c>CSVHELPER_EXCEL_FUZZ_CODES</c> sets the number of codes,
 /// and <c>CSVHELPER_EXCEL_FUZZ_SEED</c> the first seed. Excel judges the codes' text on demand through the corpus tool's
 /// <c>fuzzed-text</c> command, over the workbooks <see cref="FormatCodeFuzzTests"/> saves.
 /// </summary>
@@ -30,8 +31,8 @@ public class DisplayFuzzTests(ITestOutputHelper output)
 	/// <summary>The number of codes the reader's run checks, unless <c>CSVHELPER_EXCEL_FUZZ_CODES</c> says otherwise.</summary>
 	private const int DefaultReaderCodes = 400;
 
-	/// <summary>The codes of each workbook the reader's run reads, a column each.</summary>
-	private const int CodesPerWorkbook = 50;
+	/// <summary>The codes of each workbook the reader's run reads, a column each, and of the conversion's allocation test's (<c>DisplayAllocationTests</c>).</summary>
+	internal const int CodesPerWorkbook = 50;
 
 	/// <summary>The room a text is rendered into first: more than 255 characters of three bytes, and four bytes a surrogate pair.</summary>
 	private const int Room = 1024;
@@ -48,7 +49,7 @@ public class DisplayFuzzTests(ITestOutputHelper output)
 	];
 
 	/// <summary>Texts every code with a text section shows: empty, short, around 255 characters, the most a cell holds, surrogate pairs and other scripts.</summary>
-	private static readonly string[] Texts =
+	internal static readonly string[] Texts =
 	[
 		"", "abc", " a ", "TRUE", new string('x', 254), new string('x', 255), new string('y', 256), new string('z', 32767), Units(0xD83D, 0xDE00),
 		string.Concat(Enumerable.Repeat(Units(0xD83D, 0xDE00), 130)), Units(0x65E5, 0x672C, 0x8A9E), "=1+1", "\"q\";,",
@@ -214,66 +215,12 @@ public class DisplayFuzzTests(ITestOutputHelper output)
 			}
 		}
 	}
-
-	/// <summary>
-	/// A reader under <see cref="ExcelText.Formatted"/> of a sheet of 50 random codes, a column each, of numbers, booleans
-	/// and shared strings, converts 1,000 rows to CSV allocating within 4 KiB of what it allocates for 100: nothing for each
-	/// of the 45,000 more cells, through the reader's formatter and core's text paths.
-	/// </summary>
-	[OptimizedFact]
-	public void ConvertsRandomCodesAllocatingNothingPerCell()
-	{
-		var codes = Enumerable.Range(1, CodesPerWorkbook).Select(FormatCodeFuzzTests.Code).Select(XmlSafe).ToList();
-		var random = new Random(1);
-		var rows = new StringBuilder();
-		for (var r = 1; r <= 1000; r++)
-		{
-			rows.Append($"<row r=\"{r}\">");
-			for (var c = 0; c < codes.Count; c++)
-			{
-				var reference = CellReference.ColumnName(c) + r.ToString(CultureInfo.InvariantCulture);
-				var number = Number(random);
-				rows.Append(((r + c) % 4) switch
-				{
-					0 => $"<c r=\"{reference}\" s=\"{c}\" t=\"s\"><v>{random.Next(Texts.Length)}</v></c>",
-					1 => $"<c r=\"{reference}\" s=\"{c}\" t=\"b\"><v>{random.Next(2)}</v></c>",
-					_ => $"<c r=\"{reference}\" s=\"{c}\"><v>{(double.IsFinite(number) ? number : r).ToString("R", CultureInfo.InvariantCulture)}</v></c>",
-				});
-			}
-
-			rows.Append("</row>");
-		}
-
-		var workbook = Package(codes, rows.ToString()).ToArray();
-		var last = CellReference.ColumnName(codes.Count - 1);
-
-		long Allocated(int count)
-		{
-			var options = new ExcelReaderOptions { Text = ExcelText.Formatted, Range = $"A1:{last}{count}", Csv = new CsvReaderOptions { HasHeader = false } };
-			using var reader = ExcelReader.Create(new MemoryStream(workbook), options);
-			using var writer = CsvWriter.Create(Stream.Null);
-
-			// The first record warms the reader's and the writer's buffers, and compiles the codes.
-			Assert.True(reader.Read());
-			var before = GC.GetAllocatedBytesForCurrentThread();
-			ExcelConvert.ToCsv(reader, writer);
-
-			return GC.GetAllocatedBytesForCurrentThread() - before;
-		}
-
-		// Each size is measured twice, and the smaller kept, as ConversionCorpusTests does: the runtime allocates once on
-		// the thread at a moment the JIT's tiering sets.
-		Allocated(1000);
-		var few = Math.Min(Allocated(100), Allocated(100));
-		var many = Math.Min(Allocated(1000), Allocated(1000));
-		Assert.True(many - few < 4096, $"100 rows allocated {few:N0} bytes and 1,000 rows {many:N0}.");
-	}
 #endif
 
 	/// <summary>A random number: an integer, a fraction of any size, a date or time, a negative time, any double's bits, a rounded decimal, or a tiny or huge one.</summary>
 	/// <param name="random">The random numbers.</param>
 	/// <returns>The number, NaN and infinities among them.</returns>
-	private static double Number(Random random)
+	internal static double Number(Random random)
 	{
 		switch (random.Next(8))
 		{
@@ -518,7 +465,7 @@ public class DisplayFuzzTests(ITestOutputHelper output)
 	/// <param name="codes">The codes, which XML can hold.</param>
 	/// <param name="rows">The content of <c>sheetData</c>.</param>
 	/// <returns>The package.</returns>
-	private static TestPackage Package(List<string> codes, string rows)
+	internal static TestPackage Package(List<string> codes, string rows)
 	{
 		var custom = new StringBuilder();
 		var cells = new StringBuilder();
@@ -542,7 +489,7 @@ public class DisplayFuzzTests(ITestOutputHelper output)
 	/// <summary>A code XML 1.0 can hold: its control characters other than tab, line feed and carriage return dropped.</summary>
 	/// <param name="code">The code.</param>
 	/// <returns>The code.</returns>
-	private static string XmlSafe(string code) => new(code.Where(c => c >= ' ' || c is '\t' or '\n' or '\r').ToArray());
+	internal static string XmlSafe(string code) => new(code.Where(c => c >= ' ' || c is '\t' or '\n' or '\r').ToArray());
 
 	/// <summary>A code as an attribute's value: escaped, and tab, line feed and carriage return as references, which an attribute keeps.</summary>
 	/// <param name="code">The code.</param>

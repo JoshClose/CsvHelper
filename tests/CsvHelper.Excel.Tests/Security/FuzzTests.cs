@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using CsvHelper.Excel.Tests.Api;
 using CsvHelper.Excel.Tests.Corpus;
 using CsvHelper.Excel.Tests.Sheet;
+using CsvHelper.Excel.Tests.Writing;
 using Xunit.Abstractions;
 
 namespace CsvHelper.Excel.Tests.Security;
@@ -79,7 +80,15 @@ public partial class FuzzRecord
 /// <see cref="OverflowException"/>, and an error cell fail to read when error cells fail every read. What a seed reads
 /// comes from the workbook, so choosing it never fails: a table, a name or a sheet it has, and a header row it has. One
 /// seed in four reads every cell with the sheet scanner's fallback (<c>ExcelWorkbook.fastCells</c> off, Phase 9's step 3);
-/// the rest with its fast path, as readers read.
+/// the rest with its fast path, as readers read. Apart from that, one seed in four skips every row and <c>sheetData</c>'s
+/// content token by token (<c>ExcelWorkbook.rawSkips</c> off, step 2), the rest raw. And one seed in four also reads each
+/// worksheet in segments (step 8), forced at a cut target of 1 byte or 4 KB, under
+/// <see cref="CsvReader.ParallelEnumerate{T}(Func{CsvReader, T}, int)"/> at 4, which must end as the sequential read of
+/// the sheet ends, each in a workbook of its own under the seed's switches: the same header, records and error (its type,
+/// message and place), or, when both take the workbook past its limit, the same error after records of which the fewer are
+/// the start of the more. The sources include three workbooks CsvHelper.Excel writes (Phase 9's steps 5, 6, 9 and 10):
+/// sheets without references, the own zip writer's data descriptors, and parts deflated in chunks, whose zip bytes the
+/// mutations change as they change the others'.
 /// <c>CSVHELPER_EXCEL_FUZZ_INPUTS</c> sets the number of inputs, and <c>CSVHELPER_EXCEL_FUZZ_SEED</c> the first seed, so
 /// that a failure can be replayed alone. The test runs alone (<see cref="TimedCollection"/>), so that its limit measures
 /// the input and not the tests beside it; an input out of time says how long it waited for a thread.
@@ -260,6 +269,7 @@ public class FuzzTests(ITestOutputHelper output)
 		{
 			using var workbook = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(zip), settings.Options) : ExcelWorkbook.Open(new MemoryStream(zip), settings.Options);
 			workbook.fastCells = settings.FastCells;
+			workbook.rawSkips = settings.RawSkips;
 			var outcome = "read";
 			foreach (var sheet in workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet))
 			{
@@ -275,6 +285,11 @@ public class FuzzTests(ITestOutputHelper output)
 					}
 
 					options = await WithHeaderAsync(workbook, sheet, options, firstRow, settings, choices);
+					if (settings.SegmentSize > 0)
+					{
+						events.Add(CompareSegments(zip, sheet.Index, options, settings));
+					}
+
 					await TallyAsync(events, settings, options, ReadAreaAsync(workbook, sheet, options, settings));
 					if (settings.Mode == ReadMode.Records)
 					{
@@ -366,6 +381,62 @@ public class FuzzTests(ITestOutputHelper output)
 	/// <param name="counts">The counts.</param>
 	/// <param name="key">The key.</param>
 	private static void Count(SortedDictionary<string, int> counts, string key) => counts[key] = counts.TryGetValue(key, out var count) ? count + 1 : 1;
+
+	/// <summary>
+	/// Reads a worksheet sequentially and in segments forced at the seed's cut target, at degree 4, each in a workbook of
+	/// its own opened from the input's bytes under the seed's switches, and checks that the read in segments ends as the
+	/// sequential one does (<see cref="ParallelReads.DifferenceWithinLimit"/>): the same header, records and error, or, when
+	/// both take the workbook past its limit, the same error after records of which the fewer are the start of the more.
+	/// Both read with the seed's options but a buffer of 256 bytes, so that the first fill ends after a few records and the
+	/// segments begin there, as <see cref="ParallelReads.Small"/> lets them, and formulas read as their values, since under
+	/// <see cref="ExcelFormulas.FormulaText"/> no segment begins.
+	/// </summary>
+	/// <param name="zip">The workbook's bytes.</param>
+	/// <param name="index">The worksheet's index among the workbook's sheets.</param>
+	/// <param name="options">The options the seed reads the worksheet with: its area and header row.</param>
+	/// <param name="settings">How the seed reads.</param>
+	/// <returns>How both reads ended, for the run's tally.</returns>
+	/// <exception cref="InvalidOperationException">The read in segments ended otherwise than the sequential read.</exception>
+	private static string CompareSegments(byte[] zip, int index, ExcelReaderOptions options, Settings settings)
+	{
+		var compared = options with { Formulas = ExcelFormulas.CachedValue, Csv = options.Csv with { BufferSize = 256 } };
+		var expected = ReadAlone(zip, index, compared, settings, 0);
+		var actual = ReadAlone(zip, index, compared, settings, settings.SegmentSize);
+		if (ParallelReads.DifferenceWithinLimit(expected, actual, XmlWindow.DefaultSize + settings.SegmentSize + 2) is { } difference)
+		{
+			throw new InvalidOperationException($"The worksheet at {index}, in segments of {settings.SegmentSize} ({actual.Counts}): {difference}");
+		}
+
+		var outcome = expected.Error is null ? "the same records" : $"the same {expected.Error.GetType().Name}";
+
+		return $"Segments: {outcome}{(actual.Counts.Starts > 0 ? "" : ", none begun")}";
+	}
+
+	/// <summary>
+	/// Reads a worksheet in a workbook of its own, opened from the input's bytes under the seed's switches: sequentially, or
+	/// in segments forced at a cut target under <see cref="CsvReader.ParallelEnumerate{T}(Func{CsvReader, T}, int)"/> at 4.
+	/// </summary>
+	/// <param name="zip">The workbook's bytes.</param>
+	/// <param name="index">The worksheet's index among the workbook's sheets.</param>
+	/// <param name="options">The options the seed reads the worksheet with.</param>
+	/// <param name="settings">How the seed reads: its workbook's options and switches.</param>
+	/// <param name="segmentSize">The segments' cut target (<see cref="ParallelReads.Force"/>); 0 to read sequentially.</param>
+	/// <returns>The reading.</returns>
+	private static SheetReading ReadAlone(byte[] zip, int index, ExcelReaderOptions options, Settings settings, int segmentSize)
+	{
+		using var workbook = ExcelWorkbook.Open(new MemoryStream(zip), settings.Options);
+		workbook.fastCells = settings.FastCells;
+		workbook.rawSkips = settings.RawSkips;
+		var sheet = workbook.Sheets[index];
+		if (segmentSize == 0)
+		{
+			return ParallelReads.ReadSequentially(workbook, sheet, options);
+		}
+
+		ParallelReads.Force(workbook, segmentSize);
+
+		return ParallelReads.ReadInParallel(workbook, sheet, options, 4);
+	}
 
 	/// <summary>
 	/// The options that read one of the workbook's own tables, defined names or blocks of a sheet, as the seed's area says:
@@ -1177,7 +1248,8 @@ public class FuzzTests(ITestOutputHelper output)
 
 	/// <summary>
 	/// The workbooks the inputs start from: four synthetic packages (Excel's shape with every kind of cell, the orders
-	/// workbook, numbers, and formulas with typed cells) and every corpus workbook CsvHelper.Excel reads.
+	/// workbook, numbers, and formulas with typed cells), every corpus workbook CsvHelper.Excel reads, and three that
+	/// CsvHelper.Excel writes (<see cref="WriteOrders"/>).
 	/// </summary>
 	/// <returns>The sources.</returns>
 	private static List<Source> LoadSources()
@@ -1209,7 +1281,53 @@ public class FuzzTests(ITestOutputHelper output)
 		var sources = packages.Select(p => Source.Of(p.Item1, p.Item2.ToArray())).ToList();
 		sources.AddRange(CorpusFiles.Workbooks.Select(file => Source.Of(file, File.ReadAllBytes(CorpusFiles.PathOf(file)))));
 
+		// Sheets without references, through the own zip writer: serially and stored, to a stream that can't seek, so that
+		// the sheet, past one of the writer's buffers (64 KB), ends in a data descriptor; at CompressionThreads 4, whose sheet
+		// deflates in chunks; and through ParallelWriteRecords at 4, with shared strings, to a stream that can't seek, whose
+		// sheet the workers write in chunks, deflated on the write's threads and past a buffer deflated, so that it ends in a
+		// descriptor too.
+		sources.Add(Source.Of("written/serial", WriteOrders(new ExcelWriterOptions { CompressionLevel = CompressionLevel.NoCompression }, 300, 0, false)));
+		sources.Add(Source.Of("written/chunked", WriteOrders(new ExcelWriterOptions { CompressionThreads = 4 }, 300, 0, true)));
+		sources.Add(Source.Of("written/parallel", WriteOrders(new ExcelWriterOptions { CompressionThreads = 4, Strings = ExcelStrings.Shared }, 2000, 4, false)));
+
 		return sources;
+	}
+
+	/// <summary>
+	/// A workbook CsvHelper.Excel writes through its public API: a sheet of orders (<see cref="ParallelWrites.Orders"/>:
+	/// every kind of cell, links, and empty and missing fields), written by <see cref="CsvWriter.WriteRecords{T}(IEnumerable{T})"/>
+	/// or <see cref="CsvWriter.ParallelWriteRecords{T}(IEnumerable{T}, int)"/>. Parts deflated in chunks take 4 KB a chunk
+	/// (<see cref="ExcelWorkbookWriter.ChunkSize"/>, 1 MB by default), so that the sheet's part has many; chunks are deflated
+	/// on .NET, and serially on .NET Framework. The package is checked against the zip writer's rules
+	/// (<see cref="Written.Checked"/>) before the fuzzer mutates it.
+	/// </summary>
+	/// <param name="options">The writer's options.</param>
+	/// <param name="count">The number of orders.</param>
+	/// <param name="degree">The degree of the parallel write; 0 to write serially.</param>
+	/// <param name="seekable">
+	/// Whether the stream seeks; one that doesn't is written forward only, the sizes of its entries past one of the writer's
+	/// buffers in data descriptors.
+	/// </param>
+	/// <returns>The workbook's bytes.</returns>
+	private static byte[] WriteOrders(ExcelWriterOptions options, int count, int degree, bool seekable)
+	{
+		var orders = ParallelWrites.Orders(count);
+		using var memory = new MemoryStream();
+		using (var book = ExcelWorkbookWriter.Create(seekable ? memory : new ForwardOnlyStream(memory), options, leaveOpen: true))
+		{
+			book.ChunkSize = 4096;
+			using var sheet = book.AddSheet<ParallelOrder>("Orders");
+			if (degree == 0)
+			{
+				sheet.WriteRecords(orders);
+			}
+			else
+			{
+				sheet.ParallelWriteRecords(orders, degree);
+			}
+		}
+
+		return Written.Checked(memory.ToArray());
 	}
 
 	/// <summary>The value of an integer environment variable.</summary>
@@ -1329,10 +1447,11 @@ public class FuzzTests(ITestOutputHelper output)
 	}
 
 	/// <summary>
-	/// How a seed reads its input: synchronously or not, and with the scanner's fast cells or its fallback, with which CSV
-	/// options (alternating with the seed, as before), and with which formulas, error cells, significant digits and reading
-	/// (chosen by numbers of the seed's own); and, two seeds in three, which area, header row and switches, with a seed for
-	/// the choices that depend on the workbook.
+	/// How a seed reads its input: synchronously or not, with the scanner's fast cells or its fallback, and with raw skips or
+	/// token by token, with which CSV options (alternating with the seed, as before), and with which formulas, error cells,
+	/// significant digits and reading (chosen by numbers of the seed's own); two seeds in three, which area, header row and
+	/// switches, with a seed for the choices that depend on the workbook; and one seed in four, the cut target of the reads
+	/// in segments that each worksheet's sequential read is compared with.
 	/// </summary>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="options">The options, under small limits.</param>
@@ -1341,13 +1460,24 @@ public class FuzzTests(ITestOutputHelper output)
 	/// <param name="header">How to give the header row.</param>
 	/// <param name="choices">The seed of the choices made once the workbook is open.</param>
 	/// <param name="fastCells">Whether the workbook's readers read the cells they can through the fast path (<c>ExcelWorkbook.fastCells</c>).</param>
-	private sealed class Settings(bool async, ExcelReaderOptions options, ReadMode mode, AreaMode area, HeaderMode header, int choices, bool fastCells)
+	/// <param name="rawSkips">Whether the workbook's readers skip rows and <c>sheetData</c>'s content raw (<c>ExcelWorkbook.rawSkips</c>).</param>
+	/// <param name="segmentSize">The cut target of the reads of each worksheet in segments, compared with its sequential read; 0 for none.</param>
+	private sealed class Settings(bool async, ExcelReaderOptions options, ReadMode mode, AreaMode area, HeaderMode header, int choices, bool fastCells, bool rawSkips, int segmentSize)
 	{
 		/// <summary>Whether to read asynchronously.</summary>
 		public bool Async { get; } = async;
 
 		/// <summary>Whether the workbook's readers read the cells they can through the fast path, rather than all of them by the fallback.</summary>
 		public bool FastCells { get; } = fastCells;
+
+		/// <summary>Whether the workbook's readers skip the rows and <c>sheetData</c>'s content they don't need by a raw search, rather than token by token.</summary>
+		public bool RawSkips { get; } = rawSkips;
+
+		/// <summary>
+		/// The cut target of the reads of each worksheet in segments, forced (<see cref="ParallelReads.Force"/>), whose
+		/// outcome is compared with the worksheet's sequential read: 1 or 4096 bytes, or 0 for none.
+		/// </summary>
+		public int SegmentSize { get; } = segmentSize;
 
 		/// <summary>The options.</summary>
 		public ExcelReaderOptions Options { get; } = options;
@@ -1391,9 +1521,15 @@ public class FuzzTests(ITestOutputHelper output)
 				options = options with { SkipHiddenRows = random.Next(2) == 0, SkipHiddenColumns = random.Next(2) == 0, FillMergedCells = random.Next(2) == 0 };
 			}
 
+			// The choices' seed, then the segments' cut target, drawn last, so that the other settings stay as they were for a
+			// seed: one seed in four reads each worksheet in segments too.
+			var choices = random.Next();
+			var segmentSize = random.Next(4) == 0 ? ParallelReads.Sizes[random.Next(ParallelReads.Sizes.Length)] : 0;
+
 			// From the seed alone, so that the other settings stay as they were for a seed: one pair of seeds in four, one sync
-			// and one async, reads with the fallback.
-			return new Settings(seed % 2 == 1, options, mode, area, header, random.Next(), seed / 2 % 4 != 1);
+			// and one async, reads with the fallback; and one run of eight seeds in 32 skips token by token, the fallback among
+			// them as often as among the rest.
+			return new Settings(seed % 2 == 1, options, mode, area, header, choices, seed / 2 % 4 != 1, seed / 8 % 4 != 1, segmentSize);
 		}
 
 		/// <summary>
@@ -1417,7 +1553,8 @@ public class FuzzTests(ITestOutputHelper output)
 
 		/// <inheritdoc/>
 		public override string ToString() =>
-			$"{(Async ? "async" : "sync")}, fast cells {(FastCells ? "on" : "off")}, {Mode}, formulas {Options.Formulas}, error cells {Options.ErrorCells}, digits {Options.SignificantDigits?.ToString() ?? "null"}, " +
+			$"{(Async ? "async" : "sync")}, fast cells {(FastCells ? "on" : "off")}, raw skips {(RawSkips ? "on" : "off")}, " +
+			$"{(SegmentSize > 0 ? $"segments of {SegmentSize}" : "no segments")}, {Mode}, formulas {Options.Formulas}, error cells {Options.ErrorCells}, digits {Options.SignificantDigits?.ToString() ?? "null"}, " +
 			$"header {Options.Csv.HasHeader}, skip empty {Options.Csv.SkipEmptyLines}, trim {Options.Csv.TrimWhitespace}, area {Area}, header row {Header}, " +
 			$"hidden rows {(Options.SkipHiddenRows ? "skipped" : "read")}, hidden columns {(Options.SkipHiddenColumns ? "skipped" : "read")}, " +
 			$"merged cells {(Options.FillMergedCells ? "filled" : "not filled")}";

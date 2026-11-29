@@ -142,10 +142,11 @@ internal sealed class CheckingSegmentPool : ArrayPool<byte>
 }
 
 /// <summary>
-/// Reading sheets in segments (Phase 9's step 8) for the tests: the workbook's switches that force segments, a record as
-/// the differential compares it, a sheet read sequentially and under
-/// <see cref="CsvReader.ParallelEnumerate{T}(Func{CsvReader, T}, int)"/>, how two readings differ, and a time limit that
-/// tells a stalled read from a slow one.
+/// Reading sheets in segments (Phase 9's step 8) for the tests: the workbook's switches that force segments and that turn
+/// the fast paths off, a record as the differential compares it, a sheet read sequentially and under
+/// <see cref="CsvReader.ParallelEnumerate{T}(Func{CsvReader, T}, int)"/>, its reader opened synchronously or not, how two
+/// readings differ (with or without a workbook's limit between them), and a time limit that tells a stalled read from a
+/// slow one.
 /// </summary>
 internal static class ParallelReads
 {
@@ -192,6 +193,19 @@ internal static class ParallelReads
 	}
 
 	/// <summary>
+	/// Sets a workbook's fast paths, on together or off together, before its readers are opened: the raw skips of
+	/// <c>sheetData</c>'s and rows' content (<c>ExcelWorkbook.rawSkips</c>, Phase 9's step 2) and the sheet scanner's fast
+	/// cells (<c>ExcelWorkbook.fastCells</c>, step 3), which the segments' workers take from the sheet's scanner.
+	/// </summary>
+	/// <param name="workbook">The workbook.</param>
+	/// <param name="on">Whether both are on, as readers read; off, every skip is token by token and every cell the fallback's.</param>
+	public static void FastPaths(ExcelWorkbook workbook, bool on)
+	{
+		workbook.rawSkips = on;
+		workbook.fastCells = on;
+	}
+
+	/// <summary>
 	/// Describes a reader's current record as the differential compares it: its line, and for each field its stored bytes,
 	/// its text (the shown text under <see cref="ExcelText.Formatted"/>), whether it reads as null, and what it parses to as
 	/// a number, a date, a duration and a boolean, which together tell its kind. A read that throws is described by its
@@ -224,14 +238,28 @@ internal static class ParallelReads
 	/// <param name="options">The reader's options.</param>
 	/// <param name="describe">Describes a record; <see langword="null"/> for <see cref="Describe"/>.</param>
 	/// <returns>The reading.</returns>
-	public static SheetReading ReadSequentially(ExcelWorkbook workbook, ExcelSheet? sheet, ExcelReaderOptions options, Func<CsvReader, string>? describe = null)
+	public static SheetReading ReadSequentially(ExcelWorkbook workbook, ExcelSheet? sheet, ExcelReaderOptions options, Func<CsvReader, string>? describe = null) =>
+		ReadSequentiallyAsync(workbook, sheet, options, false, describe).GetAwaiter().GetResult();
+
+	/// <summary>
+	/// Reads a sheet sequentially, as <see cref="ReadSequentially"/> does: the reader opened, its header read and its records
+	/// read synchronously, or each asynchronously (<c>OpenReaderAsync</c>, <c>ReadHeaderAsync</c>, <c>ReadAsync</c>).
+	/// Synchronously, the task is complete when it is returned.
+	/// </summary>
+	/// <param name="workbook">The workbook.</param>
+	/// <param name="sheet">The sheet, or <see langword="null"/> for the one the options choose.</param>
+	/// <param name="options">The reader's options.</param>
+	/// <param name="async">Whether to open the reader and read asynchronously.</param>
+	/// <param name="describe">Describes a record; <see langword="null"/> for <see cref="Describe"/>.</param>
+	/// <returns>A task whose result is the reading.</returns>
+	public static async Task<SheetReading> ReadSequentiallyAsync(ExcelWorkbook workbook, ExcelSheet? sheet, ExcelReaderOptions options, bool async, Func<CsvReader, string>? describe = null)
 	{
 		describe ??= Describe;
 		var records = new List<string>();
 		CsvReader reader;
 		try
 		{
-			reader = Open(workbook, sheet, options);
+			reader = await OpenAsync(workbook, sheet, options, async);
 		}
 		catch (Exception e) when (IsOpenError(e))
 		{
@@ -245,7 +273,14 @@ internal static class ParallelReads
 			{
 				try
 				{
-					reader.ReadHeader();
+					if (async)
+					{
+						await reader.ReadHeaderAsync();
+					}
+					else
+					{
+						reader.ReadHeader();
+					}
 				}
 				catch (Exception e) when (FuzzTests.IsExpected(e))
 				{
@@ -261,7 +296,7 @@ internal static class ParallelReads
 				bool read;
 				try
 				{
-					read = reader.Read();
+					read = async ? await reader.ReadAsync() : reader.Read();
 				}
 				catch (Exception e) when (FuzzTests.IsExpected(e))
 				{
@@ -305,7 +340,22 @@ internal static class ParallelReads
 	/// <param name="degree">The enumeration's degree of parallelism.</param>
 	/// <param name="describe">Describes a record on a worker; <see langword="null"/> for <see cref="Describe"/>.</param>
 	/// <returns>The reading.</returns>
-	public static SheetReading ReadInParallel(ExcelWorkbook workbook, ExcelSheet? sheet, ExcelReaderOptions options, int degree, Func<CsvReader, string>? describe = null)
+	public static SheetReading ReadInParallel(ExcelWorkbook workbook, ExcelSheet? sheet, ExcelReaderOptions options, int degree, Func<CsvReader, string>? describe = null) =>
+		ReadInParallelAsync(workbook, sheet, options, degree, false, describe).GetAwaiter().GetResult();
+
+	/// <summary>
+	/// Reads a sheet with <see cref="CsvReader.ParallelEnumerate{T}(Func{CsvReader, T}, int)"/>, as
+	/// <see cref="ReadInParallel"/> does, the reader opened synchronously or asynchronously (<c>OpenReaderAsync</c>): the
+	/// enumeration's fills are synchronous either way. Synchronously, the task is complete when it is returned.
+	/// </summary>
+	/// <param name="workbook">The workbook.</param>
+	/// <param name="sheet">The sheet, or <see langword="null"/> for the one the options choose.</param>
+	/// <param name="options">The reader's options.</param>
+	/// <param name="degree">The enumeration's degree of parallelism.</param>
+	/// <param name="async">Whether to open the reader asynchronously.</param>
+	/// <param name="describe">Describes a record on a worker; <see langword="null"/> for <see cref="Describe"/>.</param>
+	/// <returns>A task whose result is the reading.</returns>
+	public static async Task<SheetReading> ReadInParallelAsync(ExcelWorkbook workbook, ExcelSheet? sheet, ExcelReaderOptions options, int degree, bool async, Func<CsvReader, string>? describe = null)
 	{
 		describe ??= Describe;
 		var before = SegmentCounts.Of(workbook);
@@ -313,7 +363,7 @@ internal static class ParallelReads
 		CsvReader reader;
 		try
 		{
-			reader = Open(workbook, sheet, options);
+			reader = await OpenAsync(workbook, sheet, options, async);
 		}
 		catch (Exception e) when (IsOpenError(e))
 		{
@@ -456,6 +506,83 @@ internal static class ParallelReads
 		return await run;
 	}
 
+	/// <summary>
+	/// Waits for an asynchronous read, as <see cref="WithinAsync{T}(Func{T}, string, TimeSpan?)"/> waits for a synchronous
+	/// one: started on a thread of the pool, and failing when it takes longer than a limit.
+	/// </summary>
+	/// <typeparam name="T">The read's result.</typeparam>
+	/// <param name="read">The read, started on a thread of the pool.</param>
+	/// <param name="what">What is read, for the failure.</param>
+	/// <param name="limit">The limit, or <see langword="null"/> for <see cref="TimeLimit"/>.</param>
+	/// <returns>A task whose result is the read's.</returns>
+	public static async Task<T> WithinAsync<T>(Func<Task<T>> read, string what, TimeSpan? limit = null)
+	{
+		var time = limit ?? TimeLimit;
+		var run = Task.Run(read);
+		using (var stop = new CancellationTokenSource())
+		{
+			var finished = await Task.WhenAny(run, Task.Delay(time, stop.Token));
+			stop.Cancel();
+			Assert.True(finished == run, $"{what}: still running after {time.TotalSeconds} s.");
+		}
+
+		return await run;
+	}
+
+	/// <summary>
+	/// Whether an exception is the one a read that takes its workbook past <see cref="ExcelReaderOptions.MaxUncompressedSize"/>
+	/// throws: the one limit whose place a read in segments may move, by as many records as a window's and a segment's bytes
+	/// hold, since the pipeline inflates ahead uncounted and the stitcher charges a segment whole.
+	/// </summary>
+	/// <param name="e">The exception, or <see langword="null"/>.</param>
+	/// <returns>Whether it is.</returns>
+	public static bool IsWorkbookLimit(Exception? e) =>
+		e is InvalidDataException && e.Message.IndexOf(" takes the workbook past ExcelReaderOptions.MaxUncompressedSize", StringComparison.Ordinal) >= 0;
+
+	/// <summary>
+	/// The first difference between the sequential read and a read in segments, as <see cref="Difference"/> finds it, but
+	/// for reads that both took the workbook past its limit (<see cref="IsWorkbookLimit"/>): those must end in the same
+	/// error, with the same header, after records of which the fewer are the start of the more, and as many within a
+	/// tolerance.
+	/// </summary>
+	/// <param name="expected">The sequential read.</param>
+	/// <param name="actual">The read in segments.</param>
+	/// <param name="tolerance">The most the counts of records may differ by, when both reads took the workbook past its limit.</param>
+	/// <returns>The difference, described; <see langword="null"/> when there is none.</returns>
+	public static string? DifferenceWithinLimit(SheetReading expected, SheetReading actual, long tolerance)
+	{
+		if (!IsWorkbookLimit(expected.Error) || !IsWorkbookLimit(actual.Error))
+		{
+			return Difference(expected, actual);
+		}
+
+		if (ErrorDifference(expected.Error, actual.Error) is { } error)
+		{
+			return error;
+		}
+
+		if (expected.Headers is not null && actual.Headers is not null && expected.Headers != actual.Headers)
+		{
+			return $"the header: sequentially {CellValue.Show(expected.Headers)}, in parallel {CellValue.Show(actual.Headers)}";
+		}
+
+		var common = Math.Min(expected.Records.Count, actual.Records.Count);
+		for (var i = 0; i < common; i++)
+		{
+			if (expected.Records[i] != actual.Records[i])
+			{
+				return $"record {i + 1} before the limit: sequentially {CellValue.Show(expected.Records[i])}, in parallel {CellValue.Show(actual.Records[i])}";
+			}
+		}
+
+		if (Math.Abs(expected.Records.Count - actual.Records.Count) > tolerance)
+		{
+			return $"{actual.Records.Count} records before the limit in parallel, and {expected.Records.Count} sequentially, more than {tolerance} apart";
+		}
+
+		return null;
+	}
+
 	/// <summary>Opens a reader of a sheet, or of the one the options choose.</summary>
 	/// <param name="workbook">The workbook.</param>
 	/// <param name="sheet">The sheet, or <see langword="null"/>.</param>
@@ -463,6 +590,15 @@ internal static class ParallelReads
 	/// <returns>The reader.</returns>
 	public static CsvReader Open(ExcelWorkbook workbook, ExcelSheet? sheet, ExcelReaderOptions options) =>
 		sheet is null ? workbook.OpenReader(options) : workbook.OpenReader(sheet, options);
+
+	/// <summary>Opens a reader of a sheet, or of the one the options choose, synchronously or asynchronously.</summary>
+	/// <param name="workbook">The workbook.</param>
+	/// <param name="sheet">The sheet, or <see langword="null"/>.</param>
+	/// <param name="options">The reader's options.</param>
+	/// <param name="async">Whether to open it asynchronously.</param>
+	/// <returns>A task whose result is the reader; complete when it is returned, synchronously.</returns>
+	public static async Task<CsvReader> OpenAsync(ExcelWorkbook workbook, ExcelSheet? sheet, ExcelReaderOptions options, bool async) =>
+		sheet is null ? await workbook.OpenReaderAsync(async, options) : await workbook.OpenReaderAsync(async, sheet, options);
 
 	/// <summary>An exception for a failure message: its type and message.</summary>
 	/// <param name="e">The exception, or <see langword="null"/>.</param>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using CsvHelper.Excel.Tests.Api;
+using CsvHelper.Excel.Tests.Package;
 using CsvHelper.Excel.Tests.Writing;
 using Xunit.Abstractions;
 using static CsvHelper.Excel.Tests.Security.WriterFuzz;
@@ -90,7 +91,12 @@ public partial class ParallelFuzzRecord
 /// two must agree: the same exception, if one ended the write, by its type and message; the same record count; the same
 /// parts, inflated; on net8.0 and net10.0, when both deflated their streamed parts on threads, the same bytes; and no
 /// buffer or segment held after the writer is disposed. One input in five plants an error at a random record: a text
-/// too long, a long number or an early date where the options throw, a field past XFD, or an exception of user code.
+/// too long, a long number or an early date where the options throw, a field past XFD, or an exception of user code. One
+/// input in five, independently, is written in parallel again to a stream that fails at a random write, which seeks or
+/// not (<see cref="ZipTestStream.FailAt"/>, of the writes a stream that doesn't fail counted): the stream's exception
+/// surfaces once, from the call or from the sheet's or the workbook's dispose, after a call that ended as the serial write
+/// did; the writer is faulted and writes nothing after it; the stream is disposed; and nothing is held: no pooled buffer
+/// or segment, no stage's gather buffer, and no stage thread alive (<see cref="CheckFailingStreamAsync"/>).
 /// <c>CSVHELPER_EXCEL_FUZZ_PARALLEL</c> sets the number of inputs, and <c>CSVHELPER_EXCEL_FUZZ_SEED</c> the first seed,
 /// so that a failure can be replayed alone. The test runs alone (<see cref="TimedCollection"/>), so that its workers have
 /// the processor, and an input that takes more than a minute, which only a write that waits forever would, ends it.
@@ -100,7 +106,16 @@ public partial class ParallelFuzzRecord
 public class ParallelWriteFuzzTests(ITestOutputHelper output)
 {
 	/// <summary>The number of inputs a run writes, unless <c>CSVHELPER_EXCEL_FUZZ_PARALLEL</c> says otherwise.</summary>
-	private const int DefaultInputs = 50;
+	private const int DefaultInputs = 200;
+
+	/// <summary>Where <see cref="WriteToAsync"/> notes the write's call threw.</summary>
+	private const string InCall = "the call";
+
+	/// <summary>Where <see cref="WriteToAsync"/> notes the sheet's writer's dispose threw.</summary>
+	private const string InSheetDispose = "the sheet's dispose";
+
+	/// <summary>Where <see cref="WriteToAsync"/> notes the workbook's writer's dispose threw.</summary>
+	private const string InWorkbookDispose = "the workbook's dispose";
 
 	/// <summary>The columns of Excel's widest sheet: a field after them is past XFD.</summary>
 	private const int MaxColumns = 16_384;
@@ -200,6 +215,11 @@ public class ParallelWriteFuzzTests(ITestOutputHelper output)
 			{
 				return $"the {which} write's zip holds {book.RentedBuffers} buffers and {book.HeldSegments} segments after it was disposed";
 			}
+		}
+
+		if (input.FailsStream && await CheckFailingStreamAsync(input, serial.Error, tally) is { } failing)
+		{
+			return failing;
 		}
 
 		Count(tally, input.Records ? "records" : "rows by hand");
@@ -351,11 +371,221 @@ public class ParallelWriteFuzzTests(ITestOutputHelper output)
 	/// <returns>The description.</returns>
 	private static string Shown(Exception? error) => error is null ? "wrote every record" : $"threw {error.GetType().FullName}: {error.Message}";
 
+	/// <summary>
+	/// Writes an input's sheet in parallel to a stream that fails at a random write, as <see cref="ZipTestStream"/> counts
+	/// them: first to a stream that doesn't fail, which counts the writes and must end as the serial write did, then to one
+	/// that fails at the input's point among them (<see cref="Input.FailPoint"/>). The stream's exception, itself, surfaces
+	/// once: from the call, and then nothing else is thrown; or from the sheet's or the workbook's dispose, after a call
+	/// that ended as the serial write did. The writer is faulted and tries no write after the one that failed, the stream is
+	/// disposed, and nothing is held (<see cref="Held"/>). A stream that never reached its point, as a parallel write that
+	/// cut its parts' writes otherwise can on .NET Framework, must have seen the serial write's outcome.
+	/// </summary>
+	/// <param name="input">The input.</param>
+	/// <param name="serial">The exception that ended the serial write, or <see langword="null"/>.</param>
+	/// <param name="tally">Takes what the failing write did.</param>
+	/// <returns>A task whose result is what went wrong, or <see langword="null"/>.</returns>
+	private static async Task<string?> CheckFailingStreamAsync(Input input, Exception? serial, SortedDictionary<string, int> tally)
+	{
+		var plain = new ZipTestStream(input.Seekable);
+		var counted = await WriteToAsync(input, plain);
+		if (Unlike(counted, serial) is { } unlike)
+		{
+			return "to a stream that doesn't fail, the parallel write " + unlike;
+		}
+
+		if (Held(counted) is { } plainHeld)
+		{
+			return "to a stream that doesn't fail, " + plainHeld;
+		}
+
+		var failAt = 1 + (int)(input.FailPoint * plain.Attempts);
+		var stream = new ZipTestStream(input.Seekable) { FailAt = failAt };
+		var failed = await WriteToAsync(input, stream);
+		var at = $"to a stream failing at write {failAt} of {plain.Attempts}, ";
+		if (Held(failed) is { } held)
+		{
+			return at + held;
+		}
+
+		if (!stream.Disposed)
+		{
+			return at + "the stream wasn't disposed";
+		}
+
+		if (stream.Attempts < failAt)
+		{
+			if (Unlike(failed, serial) is { } unreached)
+			{
+				return at + $"which it didn't reach ({stream.Attempts} writes), the parallel write " + unreached;
+			}
+
+			Count(tally, "a failing stream outlived the write");
+
+			return null;
+		}
+
+		if (!failed.Book.Package.Zip.Faulted)
+		{
+			return at + "the zip writer isn't faulted";
+		}
+
+		if (stream.Attempts != failAt)
+		{
+			return at + $"the zip writer tried {stream.Attempts - failAt} writes after the one that failed";
+		}
+
+		var failures = failed.Thrown.Where(t => ReferenceEquals(t.Error, stream.Failure)).ToList();
+		if (failures.Count != 1)
+		{
+			return at + $"the stream's exception surfaced {failures.Count} times: {Thrown(failed)}";
+		}
+
+		// From the call, the stream's exception is all that is thrown; from a dispose, the call before it ended as the serial
+		// write did, since the stream hadn't failed yet.
+		var where = failures[0].Where;
+		var others = failed.Thrown.Where(t => !ReferenceEquals(t.Error, stream.Failure)).ToList();
+		var expected = where == InCall ? others.Count == 0 : SameEnd(others, serial);
+		if (!expected)
+		{
+			return at + $"the stream's exception surfaced from {where}, and the serial write {Shown(serial)}: {Thrown(failed)}";
+		}
+
+		Count(tally, "a failing stream, surfaced from " + where);
+
+		return null;
+	}
+
+	/// <summary>
+	/// Writes an input's sheet in parallel to a stream, as <see cref="WriteAsync"/> writes it but for the package checked,
+	/// catching, in order, what the call, the sheet's writer's dispose and the workbook's writer's dispose throw.
+	/// </summary>
+	/// <param name="input">The input.</param>
+	/// <param name="stream">The stream, which the workbook's writer disposes.</param>
+	/// <returns>A task whose result is the workbook's writer, its stages and what was thrown.</returns>
+	private static async Task<StreamWrite> WriteToAsync(Input input, ZipTestStream stream)
+	{
+		var thrown = new List<(string Where, Exception Error)>();
+		var stages = new List<DeflateStage>();
+		var book = ExcelWorkbookWriter.Create(stream, input.Options);
+		book.Package.Zip.StageCreated = stage =>
+		{
+			lock (stages)
+			{
+				stages.Add(stage);
+			}
+		};
+		book.ChunkSize = input.ChunkSize;
+		book.ParallelChunkLength = input.ChunkLength;
+		if (input.MaxRows > 0)
+		{
+			book.MaxRows = input.MaxRows;
+		}
+
+		CsvWriter? sheet = null;
+		try
+		{
+			sheet = input.Records ? book.AddSheet<ParallelFuzzRecord>("Data", input.Look) : book.AddSheet("Data", input.Look);
+			await WriteSheetAsync(sheet, input, input.Degree);
+		}
+		catch (Exception e)
+		{
+			thrown.Add((InCall, e));
+		}
+
+		if (sheet is not null)
+		{
+			try
+			{
+				await Written.DisposeAsync(sheet, input.Async);
+			}
+			catch (Exception e)
+			{
+				thrown.Add((InSheetDispose, e));
+			}
+		}
+
+		try
+		{
+			if (input.Async)
+			{
+				await book.DisposeAsync();
+			}
+			else
+			{
+				book.Dispose();
+			}
+		}
+		catch (Exception e)
+		{
+			thrown.Add((InWorkbookDispose, e));
+		}
+
+		return new StreamWrite(book, stages, thrown);
+	}
+
+	/// <summary>How a write to a stream that didn't fail differs from the serial write: its call must have thrown what that threw, and nothing else anything.</summary>
+	/// <param name="write">The write.</param>
+	/// <param name="serial">The exception that ended the serial write, or <see langword="null"/>.</param>
+	/// <returns>The difference, or <see langword="null"/>.</returns>
+	private static string? Unlike(StreamWrite write, Exception? serial) =>
+		SameEnd(write.Thrown, serial) ? null : $"{Thrown(write)}, and the serial write {Shown(serial)}";
+
+	/// <summary>Whether exceptions caught are those of a write that ended as the serial write did: its exception from the call, or none.</summary>
+	/// <param name="thrown">The exceptions, in order, with where they were thrown.</param>
+	/// <param name="serial">The exception that ended the serial write, or <see langword="null"/>.</param>
+	/// <returns>Whether they are.</returns>
+	private static bool SameEnd(List<(string Where, Exception Error)> thrown, Exception? serial) =>
+		serial is null ? thrown.Count == 0 : thrown.Count == 1 && thrown[0].Where == InCall && Shown(thrown[0].Error) == Shown(serial);
+
+	/// <summary>
+	/// What a write's workbook still holds once its writer is disposed: the zip's pooled buffers and segments, a stage's
+	/// gather buffers on net8.0 and net10.0, or a stage thread alive.
+	/// </summary>
+	/// <param name="write">The write.</param>
+	/// <returns>What is held, or <see langword="null"/>.</returns>
+	private static string? Held(StreamWrite write)
+	{
+		var zip = write.Book.Package.Zip;
+		if (zip.RentedBuffers != 0 || zip.HeldSegments != 0)
+		{
+			return $"the zip holds {zip.RentedBuffers} buffers and {zip.HeldSegments} segments after the workbook was disposed";
+		}
+
+		foreach (var stage in write.Stages)
+		{
+			if (stage is ThreadedDeflateStage threaded && threaded.StartedThreads().FirstOrDefault(t => t.IsAlive) is { } alive)
+			{
+				return $"the stage's thread {alive.Name} is alive after the workbook was disposed";
+			}
+
+#if NET
+			if (stage is ChunkedDeflateStage chunked && chunked.GatherBuffers != 0)
+			{
+				return $"a stage holds {chunked.GatherBuffers} gather buffers after the workbook was disposed";
+			}
+#endif
+		}
+
+		return null;
+	}
+
+	/// <summary>What a write threw, for a failure: each exception and where, with the first lines of its stack, or that nothing was thrown.</summary>
+	/// <param name="write">The write.</param>
+	/// <returns>The description.</returns>
+	private static string Thrown(StreamWrite write) =>
+		write.Thrown.Count == 0 ? "nothing was thrown" : string.Join("\n", write.Thrown.Select(t => $"{t.Where} threw {Describe(t.Error)}"));
+
 	/// <summary>A write's outcome.</summary>
 	/// <param name="Book">The workbook.</param>
 	/// <param name="Error">The exception that ended the write, or <see langword="null"/>.</param>
 	/// <param name="RecordCount">The sheet's writer's record count after the write.</param>
 	private sealed record Outcome(ParallelBook Book, Exception? Error, long RecordCount);
+
+	/// <summary>A write to a test stream (<see cref="WriteToAsync"/>).</summary>
+	/// <param name="Book">The workbook's writer, disposed.</param>
+	/// <param name="Stages">The deflate stages its chunked parts made.</param>
+	/// <param name="Thrown">What the call and the disposes threw, in order, with where.</param>
+	private sealed record StreamWrite(ExcelWorkbookWriter Book, List<DeflateStage> Stages, List<(string Where, Exception Error)> Thrown);
 
 	/// <summary>A row the callback writes: its fields, and the message of the exception it throws halfway through them, if any.</summary>
 	/// <param name="fields">The fields: values for <see cref="CsvWriter.WriteField(object)"/>, or UTF-8 bytes.</param>
@@ -411,6 +641,15 @@ public class ParallelWriteFuzzTests(ITestOutputHelper output)
 		/// <summary>The error planted, and at which record, or <see langword="null"/>.</summary>
 		public string? Planted { get; private init; }
 
+		/// <summary>Whether the sheet is written in parallel again to a stream that fails at one of its writes (<see cref="FailPoint"/>).</summary>
+		public bool FailsStream { get; private init; }
+
+		/// <summary>Where among the writes a parallel write makes the failing stream fails: from 0, the first, to below 1, the last.</summary>
+		public double FailPoint { get; private init; }
+
+		/// <summary>Whether the failing stream, and the one that counts the writes, seek.</summary>
+		public bool Seekable { get; private init; }
+
 		/// <summary>Makes a seed's input.</summary>
 		/// <param name="seed">The seed.</param>
 		/// <returns>The input.</returns>
@@ -465,6 +704,16 @@ public class ParallelWriteFuzzTests(ITestOutputHelper output)
 			}
 
 			var async = random.Next(2) == 0;
+			var degree = Pick(random, 1, 2, 3, 4, 8, -1);
+			var chunkLength = Pick(random, 0, 0, 1, 1 << 20, random.Next(1, 200_000));
+			var chunkSize = count < 120 && random.Next(2) == 0 ? 64 : Pick(random, 4096, 65_536, 1 << 20);
+			var maxRows = random.Next(4) == 0 ? random.Next(20, 600) : 0;
+			var sequence = async && random.Next(2) == 0;
+
+			// Drawn after the rest, so that a seed's input is the one it was before the failing streams.
+			var failsStream = random.Next(5) == 0;
+			var failPoint = random.NextDouble();
+			var seekable = random.Next(2) == 0;
 
 			return new Input
 			{
@@ -472,15 +721,18 @@ public class ParallelWriteFuzzTests(ITestOutputHelper output)
 				Records = records,
 				Items = items,
 				Rows = rows,
-				Degree = Pick(random, 1, 2, 3, 4, 8, -1),
-				ChunkLength = Pick(random, 0, 0, 1, 1 << 20, random.Next(1, 200_000)),
-				ChunkSize = count < 120 && random.Next(2) == 0 ? 64 : Pick(random, 4096, 65_536, 1 << 20),
-				MaxRows = random.Next(4) == 0 ? random.Next(20, 600) : 0,
+				Degree = degree,
+				ChunkLength = chunkLength,
+				ChunkSize = chunkSize,
+				MaxRows = maxRows,
 				Async = async,
-				Sequence = async && random.Next(2) == 0,
+				Sequence = sequence,
 				Options = options,
 				Look = look,
 				Planted = plant is null ? null : $"{plant} at {at.ToString(CultureInfo.InvariantCulture)}",
+				FailsStream = failsStream,
+				FailPoint = failPoint,
+				Seekable = seekable,
 			};
 		}
 
@@ -497,6 +749,11 @@ public class ParallelWriteFuzzTests(ITestOutputHelper output)
 			if (Planted is not null)
 			{
 				text.Append(", planted ").Append(Planted);
+			}
+
+			if (FailsStream)
+			{
+				text.Append(FormattableString.Invariant($", again to a stream that {(Seekable ? "seeks and " : "")}fails {FailPoint:P0} into its writes"));
 			}
 
 			return text.ToString();

@@ -2358,6 +2358,13 @@ internal sealed class SheetSink : CsvCellSink
 		await output.WriteToAsync(entry, count, async, cancellationToken).ConfigureAwait(false);
 		output.RemoveFirst(count);
 		recordStart -= count;
+
+		// As the chunked path's: a full sheet's end moves with the bytes written, so that a close that fails after them
+		// leaves the dispose's flush the bytes still held, not the sheet's whole end again.
+		if (sheetEnd >= 0)
+		{
+			sheetEnd -= count;
+		}
 	}
 
 	/// <summary>

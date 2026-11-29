@@ -214,23 +214,26 @@ internal sealed class ZipEntryStream : Stream
 	/// <inheritdoc/>
 	public override void SetLength(long value) => throw new NotSupportedException();
 
-	/// <summary>Writes bytes to the entry, writing the package's stream synchronously.</summary>
+	/// <summary>
+	/// Writes bytes to the entry, writing the package's stream synchronously. Once the writer is faulted, it writes nothing
+	/// and throws nothing, whether or not the entry is closed.
+	/// </summary>
 	/// <param name="buffer">The bytes.</param>
 	/// <param name="offset">The first.</param>
 	/// <param name="count">How many.</param>
-	/// <exception cref="ObjectDisposedException">The entry has been closed.</exception>
+	/// <exception cref="ObjectDisposedException">The entry has been closed, and the writer isn't faulted.</exception>
 	public override void Write(byte[] buffer, int offset, int count)
 	{
 #if NET || NETSTANDARD2_1_OR_GREATER
 		Write(new ReadOnlySpan<byte>(buffer, offset, count));
 #else
 		var bytes = new ArraySegment<byte>(buffer, offset, count);
-		CheckOpen();
 		if (writer.Faulted)
 		{
 			return;
 		}
 
+		CheckOpen();
 		if (chunking)
 		{
 			WriteChunked(new ReadOnlySpan<byte>(buffer, offset, count));
@@ -253,28 +256,34 @@ internal sealed class ZipEntryStream : Stream
 #endif
 	}
 
-	/// <summary>Writes bytes to the entry, writing the package's stream asynchronously.</summary>
+	/// <summary>
+	/// Writes bytes to the entry, writing the package's stream asynchronously. Once the writer is faulted, it writes nothing
+	/// and throws nothing, whether or not the entry is closed.
+	/// </summary>
 	/// <param name="buffer">The bytes.</param>
 	/// <param name="offset">The first.</param>
 	/// <param name="count">How many.</param>
 	/// <param name="cancellationToken">Cancels the write: before any of it, the bytes aren't taken; while a chunked entry waits for a chunk's deflate, after they are taken, the wait ends and the entry goes on.</param>
 	/// <returns>A task that completes when the bytes are taken.</returns>
-	/// <exception cref="ObjectDisposedException">The entry has been closed.</exception>
+	/// <exception cref="ObjectDisposedException">The entry has been closed, and the writer isn't faulted.</exception>
 	public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
 		WriteMemoryAsync(new ReadOnlyMemory<byte>(buffer, offset, count), cancellationToken).AsTask();
 
 #if NET || NETSTANDARD2_1_OR_GREATER
-	/// <summary>Writes bytes to the entry, writing the package's stream synchronously.</summary>
+	/// <summary>
+	/// Writes bytes to the entry, writing the package's stream synchronously. Once the writer is faulted, it writes nothing
+	/// and throws nothing, whether or not the entry is closed.
+	/// </summary>
 	/// <param name="buffer">The bytes.</param>
-	/// <exception cref="ObjectDisposedException">The entry has been closed.</exception>
+	/// <exception cref="ObjectDisposedException">The entry has been closed, and the writer isn't faulted.</exception>
 	public override void Write(ReadOnlySpan<byte> buffer)
 	{
-		CheckOpen();
 		if (writer.Faulted)
 		{
 			return;
 		}
 
+		CheckOpen();
 		if (chunking)
 		{
 			WriteChunked(buffer);
@@ -298,11 +307,14 @@ internal sealed class ZipEntryStream : Stream
 		}
 	}
 
-	/// <summary>Writes bytes to the entry, writing the package's stream asynchronously.</summary>
+	/// <summary>
+	/// Writes bytes to the entry, writing the package's stream asynchronously. Once the writer is faulted, it writes nothing
+	/// and throws nothing, whether or not the entry is closed.
+	/// </summary>
 	/// <param name="buffer">The bytes.</param>
 	/// <param name="cancellationToken">Cancels the write: before any of it, the bytes aren't taken; while a chunked entry waits for a chunk's deflate, after they are taken, the wait ends and the entry goes on.</param>
 	/// <returns>A task that completes when the bytes are taken.</returns>
-	/// <exception cref="ObjectDisposedException">The entry has been closed.</exception>
+	/// <exception cref="ObjectDisposedException">The entry has been closed, and the writer isn't faulted.</exception>
 	public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => WriteMemoryAsync(buffer, cancellationToken);
 
 	/// <summary>Closes the entry, writing the package's stream asynchronously. Calling it again does nothing.</summary>
@@ -330,7 +342,8 @@ internal sealed class ZipEntryStream : Stream
 	/// do. The segment is the entry's from the call on, whatever happens: handed to its deflate stage uncopied when the
 	/// entry is chunked (<see cref="TakesSegments"/>), else written or deflated as a write is and returned at once
 	/// (<see cref="ZipWriter.Return(OwnedSegment)"/>); returned as well when the call throws before the bytes are taken,
-	/// the entry is closed or the writer faulted. The empty segment writes nothing.
+	/// the entry is closed or the writer faulted. The empty segment writes nothing. Once the writer is faulted, it writes
+	/// nothing and throws nothing, whether or not the entry is closed.
 	/// </summary>
 	/// <param name="segment">The bytes.</param>
 	/// <param name="async">Whether to write asynchronously.</param>
@@ -340,7 +353,7 @@ internal sealed class ZipEntryStream : Stream
 	/// a wait for a chunk's deflate, leaving the entry as it was, with the bytes.
 	/// </param>
 	/// <returns>A task that completes when the bytes are taken.</returns>
-	/// <exception cref="ObjectDisposedException">The entry has been closed.</exception>
+	/// <exception cref="ObjectDisposedException">The entry has been closed, and the writer isn't faulted.</exception>
 	internal async ValueTask AppendAsync(OwnedSegment segment, bool async, CancellationToken cancellationToken)
 	{
 		writer.Hold(segment);
@@ -350,7 +363,10 @@ internal sealed class ZipEntryStream : Stream
 			{
 				if (segment.IsEmpty)
 				{
-					CheckOpen();
+					if (!writer.Faulted)
+					{
+						CheckOpen();
+					}
 
 					return;
 				}
@@ -375,8 +391,13 @@ internal sealed class ZipEntryStream : Stream
 		var held = true;
 		try
 		{
+			if (writer.Faulted)
+			{
+				return;
+			}
+
 			CheckOpen();
-			if (segment.IsEmpty || writer.Faulted)
+			if (segment.IsEmpty)
 			{
 				return;
 			}
@@ -587,26 +608,32 @@ internal sealed class ZipEntryStream : Stream
 		}
 	}
 
-	/// <summary>Throws if the entry has been closed.</summary>
+	/// <summary>
+	/// Throws if the entry has been closed: called by a write once the writer is known not to be faulted, since a faulted
+	/// writer's writes do nothing and throw nothing, so that a sink still holding an entry that a failed close closed (a
+	/// sheet's, as a new sheet of <see cref="ExcelRowLimit.NewSheet"/> starts) doesn't replace the stream's exception.
+	/// </summary>
 	/// <exception cref="ObjectDisposedException">The entry has been closed.</exception>
 	private void CheckOpen() => ObjectDisposedException.ThrowIf(closed, this);
 
 	/// <summary>
 	/// Writes bytes to the entry, writing the package's stream asynchronously: a buffer's worth at a time into the
 	/// buffers, and once a stored entry is streamed, the rest straight through in one write; a chunked entry's as one
-	/// copy to its stage.
+	/// copy to its stage. Once the writer is faulted, it writes nothing and throws nothing, whether or not the entry is
+	/// closed.
 	/// </summary>
 	/// <param name="buffer">The bytes.</param>
 	/// <param name="cancellationToken">Cancels the write: before any of it, the bytes aren't taken; while a chunked entry waits for a chunk's deflate, after they are taken, the wait ends and the entry goes on.</param>
 	/// <returns>A task that completes when the bytes are taken.</returns>
+	/// <exception cref="ObjectDisposedException">The entry has been closed, and the writer isn't faulted.</exception>
 	private async ValueTask WriteMemoryAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
 	{
-		CheckOpen();
 		if (writer.Faulted)
 		{
 			return;
 		}
 
+		CheckOpen();
 		cancellationToken.ThrowIfCancellationRequested();
 		if (chunking)
 		{

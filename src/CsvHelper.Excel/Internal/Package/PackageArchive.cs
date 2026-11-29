@@ -24,8 +24,10 @@ namespace CsvHelper.Excel;
 /// operating system even if the process ends first; elsewhere, as soon as it is open).
 /// </para>
 /// <para>
-/// Before net10.0 the async open reads the zip's central directory synchronously, and parts open synchronously:
-/// <see cref="ZipArchive"/> has no async API there. A non-seekable input is still copied asynchronously.
+/// The async open reads the zip's central directory synchronously on every target: on net10.0
+/// <c>ZipArchive.CreateAsync</c> leaves it to <see cref="ZipArchive.Entries"/>, which has no async form, and before net10.0
+/// <see cref="ZipArchive"/> has no async API. On net10.0 the async open's parts then open asynchronously
+/// (<c>ZipArchiveEntry.OpenAsync</c>), and before it synchronously. A non-seekable input is still copied asynchronously.
 /// </para>
 /// </remarks>
 internal sealed class PackageArchive : IDisposable, IAsyncDisposable

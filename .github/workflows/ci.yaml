@@ -39,6 +39,13 @@ jobs:
         # passing tests say things worth keeping, such as a written workbook's culture that isn't compared, or the fuzzers'
         # tallies.
         run: dotnet test --configuration Release --no-restore --no-build --logger trx --results-directory TestResults
+      - name: Test CsvHelper.Excel's Writers Chunked
+        # CsvHelper.Excel's Security and Writing tests again on .NET 10, every workbook writer's sheets, lists sheet and
+        # shared strings deflated in chunks on 4 threads (tests/CsvHelper.Excel.Tests/TestThreads.cs), so that the writer
+        # fuzzers and bombs run chunked on every push. Its TRX files go in the artifact too.
+        env:
+          CSVHELPER_EXCEL_TEST_THREADS: 4
+        run: dotnet test tests/CsvHelper.Excel.Tests/CsvHelper.Excel.Tests.csproj --configuration Release --no-restore --no-build --framework net10.0 --filter "FullyQualifiedName~CsvHelper.Excel.Tests.Security|FullyQualifiedName~CsvHelper.Excel.Tests.Writing" --logger trx --results-directory TestResults/Chunked
       - name: Upload Test Results
         if: always()
         uses: actions/upload-artifact@v7

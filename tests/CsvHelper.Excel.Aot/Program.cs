@@ -6,6 +6,8 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace CsvHelper.Excel.Aot;
 
@@ -18,10 +20,23 @@ namespace CsvHelper.Excel.Aot;
 /// <see cref="Order"/>, and each sheet back to CSV. And Phase 9's segment scanning: a sheet read under
 /// <c>ParallelEnumerate</c>, its rows past the first megabyte in segments on threads of their own; and its parallel deflate
 /// and parallel writing: the same sheet written with <see cref="ExcelWriterOptions.CompressionThreads"/>, and by
-/// <c>ParallelWriteRecords</c> and <c>ParallelWrite</c>.
+/// <c>ParallelWriteRecords</c> and <c>ParallelWrite</c>. And Phase 9's step 11: the sheet read asynchronously, and written by
+/// <c>ParallelWriteRecordsAsync</c> and <c>ParallelWriteAsync</c> to a stream that forbids synchronous writes; written with
+/// <see cref="ExcelStrings.Shared"/> and read back through the reader's chunks of shared strings; with hidden rows, which
+/// <see cref="ExcelReaderOptions.SkipHiddenRows"/> skips by a raw search; stored (<see cref="CompressionLevel.NoCompression"/>);
+/// and read under a <see cref="ExcelReaderOptions.MaxUncompressedSize"/> that trips in a worker of <c>ParallelEnumerate</c>.
 /// </summary>
 internal static class Program
 {
+	/// <summary>The start of the message of the exception a read past <see cref="ExcelReaderOptions.MaxUncompressedSize"/> throws in the sheet of lines.</summary>
+	private const string PastTheLimit = "Reading xl/worksheets/sheet1.xml takes the workbook past ExcelReaderOptions.MaxUncompressedSize";
+
+	/// <summary>
+	/// The bytes a read under <c>ParallelEnumerate</c> may stop short of, or past, the sequential read's records when a limit
+	/// trips: a window's (64 KB, the reader's initial size) and a segment's (256 KB, its cut target).
+	/// </summary>
+	private const int TripTolerance = (64 + 256) * 1024;
+
 	/// <summary>A row's element: its start tag's attributes, and its cells unless it is empty.</summary>
 	private static readonly Regex RowElement = new("<row(?<start>(?: [^>]*?)?)(?:/>|>(?<cells>.*?)</row>)", RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
@@ -29,8 +44,8 @@ internal static class Program
 	private static readonly Regex CellElement = new("<c(?<start>(?: [^>]*?)?)(?:/>|>.*?</c>)", RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
 	/// <summary>Writes, checks and reads back the orders.</summary>
-	/// <returns>0 when everything is as written, else 1.</returns>
-	private static int Main()
+	/// <returns>A task whose result is 0 when everything is as written, else 1.</returns>
+	private static async Task<int> Main()
 	{
 		Order[] orders =
 		[
@@ -80,14 +95,28 @@ internal static class Program
 		Template(problems);
 		Shown(problems);
 		var lines = Lines();
-		ReadInParallel(problems, lines);
-		WriteInParallel(problems, lines);
+		var serial = WriteLines(lines, new ExcelWriterOptions(), 0, false);
+		var chunked = WriteLines(lines, new ExcelWriterOptions { CompressionThreads = 4 }, 0, false);
+		var sequential = ReadSequentially(serial, null);
+		if (sequential.Error is not null)
+		{
+			problems.Add($"The sheet of lines read sequentially threw {sequential.Error}");
+		}
+
+		ReadInParallel(problems, lines, serial, sequential.Records);
+		WriteInParallel(problems, lines, serial, chunked);
+		await ReadAsynchronously(problems, lines, serial, sequential.Records);
+		await WriteInParallelAsynchronously(problems, lines, serial, chunked);
+		WriteShared(problems, lines);
+		SkipHidden(problems, serial, sequential.Records);
+		WriteStored(problems, lines, serial, sequential.Records);
+		TripInParallel(problems, lines, serial);
 		foreach (var problem in problems)
 		{
 			Console.Error.WriteLine(problem);
 		}
 
-		Console.WriteLine(problems.Count == 0 ? $"Wrote and read back {orders.Length} orders, with their look, in {bytes.Length:N0} bytes, converted them from CSV and back, wrote a template and imported a sheet of it, read and converted a sheet's shown text, and read a sheet of {lines.Length:N0} rows in parallel and wrote it in chunks and in parallel." : $"{problems.Count} problems.");
+		Console.WriteLine(problems.Count == 0 ? $"Wrote and read back {orders.Length} orders, with their look, in {bytes.Length:N0} bytes, converted them from CSV and back, wrote a template and imported a sheet of it, read and converted a sheet's shown text, read a sheet of {lines.Length:N0} rows in parallel and asynchronously, wrote it in chunks, in parallel, in parallel asynchronously, stored and with shared strings, skipped its hidden rows, and tripped a limit in a worker." : $"{problems.Count} problems.");
 
 		return problems.Count == 0 ? 0 : 1;
 	}
@@ -281,29 +310,14 @@ internal static class Program
 	/// </summary>
 	/// <param name="problems">Takes what isn't as read sequentially.</param>
 	/// <param name="lines">The lines.</param>
-	private static void ReadInParallel(List<string> problems, Line[] lines)
+	/// <param name="bytes">The workbook of the lines, written serially.</param>
+	/// <param name="sequential">Its records read sequentially, each its line and fields (<see cref="Fields"/>).</param>
+	private static void ReadInParallel(List<string> problems, Line[] lines, byte[] bytes, List<string> sequential)
 	{
-		using var stream = new MemoryStream();
-		using (var workbook = ExcelWorkbookWriter.Create(stream, leaveOpen: true))
-		{
-			workbook.WriteSheet("Lines", lines);
-		}
-
-		var bytes = stream.ToArray();
 		var size = Encoding.UTF8.GetByteCount(Entry(bytes, "xl/worksheets/sheet1.xml"));
 		if (size < 3 * 1024 * 1024)
 		{
 			problems.Add($"The sheet of lines is {size:N0} bytes, too few for segments past its first megabyte.");
-		}
-
-		var sequential = new List<string>();
-		using (var book = ExcelWorkbook.Open(new MemoryStream(bytes)))
-		{
-			using var reader = book.OpenReader();
-			while (reader.Read())
-			{
-				sequential.Add(Fields(reader));
-			}
 		}
 
 		using (var book = ExcelWorkbook.Open(new MemoryStream(bytes)))
@@ -320,10 +334,70 @@ internal static class Program
 		{
 			using var reader = book.OpenReader();
 			var read = reader.ParallelEnumerate<Line>(4).ToList();
-			var wrong = read.Count != lines.Length ? lines.Length : Enumerable.Range(0, lines.Length).Count(i => read[i].Id != lines[i].Id || read[i].Name != lines[i].Name || read[i].Amount != lines[i].Amount);
-			if (wrong > 0)
+			if (WrongLines(read, lines) is var wrong && wrong > 0)
 			{
 				problems.Add($"Read in parallel as records, {read.Count:N0} lines of {lines.Length:N0}, {wrong:N0} of them not as written.");
+			}
+		}
+	}
+
+	/// <summary>
+	/// Phase 9's step 11: the sheet of lines read asynchronously, as NativeAOT compiles the asynchronous paths, from a stream
+	/// whose reads complete asynchronously (<see cref="YieldingStream"/>): opened by <see cref="ExcelWorkbook.OpenAsync(Stream, ExcelReaderOptions?, bool, CancellationToken)"/>
+	/// and <see cref="ExcelWorkbook.OpenReaderAsync(ExcelReaderOptions?, CancellationToken)"/>, and read by
+	/// <see cref="CsvReader.ReadAsync(CancellationToken)"/> as text and by <see cref="CsvReader.GetRecordsAsync{T}(CancellationToken)"/>
+	/// as records, it gives the sequential read's records. Past the open, it reaches the stream by asynchronous reads only:
+	/// the open reads the zip's central directory synchronously, through <see cref="ZipArchive.Entries"/> (3 reads, found on
+	/// 2026-11-28), which <see cref="ZipArchive"/> on .NET 10 doesn't read in its asynchronous open.
+	/// </summary>
+	/// <param name="problems">Takes what isn't as read sequentially.</param>
+	/// <param name="lines">The lines.</param>
+	/// <param name="bytes">The workbook of the lines, written serially.</param>
+	/// <param name="sequential">Its records read sequentially, each its line and fields (<see cref="Fields"/>).</param>
+	/// <returns>A task.</returns>
+	private static async Task ReadAsynchronously(List<string> problems, Line[] lines, byte[] bytes, List<string> sequential)
+	{
+		var text = new YieldingStream(bytes);
+		var textOpened = 0;
+		await using (var book = await ExcelWorkbook.OpenAsync(text))
+		{
+			textOpened = text.SyncReads;
+			await using var reader = await book.OpenReaderAsync();
+			var read = new List<string>();
+			while (await reader.ReadAsync())
+			{
+				read.Add(Fields(reader));
+			}
+
+			if (FirstDifference(sequential, read) is { } difference)
+			{
+				problems.Add($"Read asynchronously, the sheet of lines differs from the sequential read: {difference}.");
+			}
+		}
+
+		var records = new YieldingStream(bytes);
+		var recordsOpened = 0;
+		await using (var book = await ExcelWorkbook.OpenAsync(records))
+		{
+			recordsOpened = records.SyncReads;
+			await using var reader = await book.OpenReaderAsync();
+			var read = new List<Line>();
+			await foreach (var line in reader.GetRecordsAsync<Line>())
+			{
+				read.Add(line);
+			}
+
+			if (WrongLines(read, lines) is var wrong && wrong > 0)
+			{
+				problems.Add($"Read asynchronously as records, {read.Count:N0} lines of {lines.Length:N0}, {wrong:N0} of them not as written.");
+			}
+		}
+
+		foreach (var (how, stream, open) in new[] { ("as text", text, textOpened), ("as records", records, recordsOpened) })
+		{
+			if (stream.AsyncCalls == 0 || stream.SyncReads > open)
+			{
+				problems.Add($"Read asynchronously {how}, the sheet of lines took {stream.AsyncCalls:N0} asynchronous reads, and {stream.SyncReads - open:N0} synchronous ones past the open's {open:N0}.");
 			}
 		}
 	}
@@ -337,14 +411,14 @@ internal static class Program
 	/// </summary>
 	/// <param name="problems">Takes what isn't as written serially.</param>
 	/// <param name="lines">The lines.</param>
-	private static void WriteInParallel(List<string> problems, Line[] lines)
+	/// <param name="serial">The workbook of the lines, written serially.</param>
+	/// <param name="chunked">The workbook of the lines, written serially with <see cref="ExcelWriterOptions.CompressionThreads"/> 4.</param>
+	private static void WriteInParallel(List<string> problems, Line[] lines, byte[] serial, byte[] chunked)
 	{
-		var serial = WriteLines(lines, 1, 0, false);
-		var chunked = WriteLines(lines, 4, 0, false);
 		var parts = Parts(serial);
 		foreach (var (how, callback) in new[] { ("by ParallelWriteRecords", false), ("by ParallelWrite", true) })
 		{
-			var parallel = WriteLines(lines, 4, 4, callback);
+			var parallel = WriteLines(lines, new ExcelWriterOptions { CompressionThreads = 4 }, 4, callback);
 			if (Parts(parallel) != parts)
 			{
 				problems.Add($"The sheet of lines written {how} has other parts than the serial write's.");
@@ -367,16 +441,363 @@ internal static class Program
 		}
 	}
 
+	/// <summary>
+	/// Phase 9's step 11: the parallel writes' asynchronous forms, as NativeAOT compiles them, at degree 4 with
+	/// <see cref="ExcelWriterOptions.CompressionThreads"/> 4, to a stream whose writes complete asynchronously and which throws
+	/// on a synchronous write or flush (<see cref="YieldingStream"/>), as the writer promises of its asynchronous calls:
+	/// <c>ParallelWriteRecordsAsync</c> over the array, and <c>ParallelWriteAsync</c>'s callbacks, after the header, over an
+	/// asynchronous sequence. Each package has the serial write's parts and the bytes of the one written serially in chunks.
+	/// </summary>
+	/// <param name="problems">Takes what isn't as written serially.</param>
+	/// <param name="lines">The lines.</param>
+	/// <param name="serial">The workbook of the lines, written serially.</param>
+	/// <param name="chunked">The workbook of the lines, written serially with <see cref="ExcelWriterOptions.CompressionThreads"/> 4.</param>
+	/// <returns>A task.</returns>
+	private static async Task WriteInParallelAsynchronously(List<string> problems, Line[] lines, byte[] serial, byte[] chunked)
+	{
+		var parts = Parts(serial);
+		foreach (var (how, callback) in new[] { ("by ParallelWriteRecordsAsync", false), ("by ParallelWriteAsync", true) })
+		{
+			using var stream = new YieldingStream { ForbidSync = true };
+			try
+			{
+				var workbook = ExcelWorkbookWriter.Create(stream, new ExcelWriterOptions { CompressionThreads = 4 }, leaveOpen: true);
+				await using (workbook)
+				{
+					var sheet = workbook.AddSheet<Line>("Lines");
+					await using (sheet)
+					{
+						if (callback)
+						{
+							sheet.WriteHeader<Line>();
+							await sheet.ParallelWriteAsync(Yield(lines), (writer, line) => writer.WriteRecord(line), 4);
+						}
+						else
+						{
+							await sheet.ParallelWriteRecordsAsync(lines, 4);
+						}
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				problems.Add($"The sheet of lines written {how} threw {e}");
+
+				continue;
+			}
+
+			var parallel = stream.ToArray();
+			if (stream.AsyncCalls == 0)
+			{
+				problems.Add($"The sheet of lines written {how} took no asynchronous write.");
+			}
+
+			if (Parts(parallel) != parts)
+			{
+				problems.Add($"The sheet of lines written {how} has other parts than the serial write's.");
+			}
+
+			if (!parallel.AsSpan().SequenceEqual(chunked))
+			{
+				problems.Add($"The sheet of lines written {how} has other bytes than the one written serially in chunks.");
+			}
+		}
+	}
+
+	/// <summary>
+	/// Phase 9's step 11: shared strings, as NativeAOT writes and reads them. Lines whose names are each about 100 bytes and
+	/// distinct are written with <see cref="ExcelStrings.Shared"/>, serially and with
+	/// <see cref="ExcelWriterOptions.CompressionThreads"/> 4, which deflates the shared strings in chunks of 1 MB: both have
+	/// the same parts, and cells of type <c>s</c>. Their 6 MB of text is more than the 4 MiB a chunk of the reader's table of
+	/// strings holds, so the table takes several; read back sequentially and under <c>ParallelEnumerate</c> at degree 4, whose
+	/// segments read the one table from threads of their own, the lines are as written.
+	/// </summary>
+	/// <param name="problems">Takes what isn't as written.</param>
+	/// <param name="lines">The lines.</param>
+	private static void WriteShared(List<string> problems, Line[] lines)
+	{
+		var named = lines.Select(l => new Line { Id = l.Id, Name = l.Name + " " + new string((char)('a' + (l.Id % 26)), 90), Amount = l.Amount }).ToArray();
+		var serial = WriteLines(named, new ExcelWriterOptions { Strings = ExcelStrings.Shared }, 0, false);
+		var chunked = WriteLines(named, new ExcelWriterOptions { Strings = ExcelStrings.Shared, CompressionThreads = 4 }, 0, false);
+		var strings = Encoding.UTF8.GetByteCount(Entry(chunked, "xl/sharedStrings.xml"));
+		if (strings < 5 * 1024 * 1024)
+		{
+			problems.Add($"The shared strings of the named lines are {strings:N0} bytes, too few for more than one chunk of the reader's table.");
+		}
+
+		Expect(problems, Entry(chunked, "xl/worksheets/sheet1.xml"), "<c t=\"s\">", "the named lines' cells of shared strings");
+		if (Parts(chunked) != Parts(serial))
+		{
+			problems.Add("The named lines written with shared strings and CompressionThreads 4 have other parts than the serial write's.");
+		}
+
+		using (var book = ExcelWorkbook.Open(new MemoryStream(chunked)))
+		{
+			using var reader = book.OpenReader();
+			var read = reader.GetRecords<Line>().ToList();
+			if (WrongLines(read, named) is var wrong && wrong > 0)
+			{
+				problems.Add($"Read with shared strings, {read.Count:N0} named lines of {named.Length:N0}, {wrong:N0} of them not as written.");
+			}
+		}
+
+		using (var book = ExcelWorkbook.Open(new MemoryStream(chunked)))
+		{
+			using var reader = book.OpenReader();
+			var read = reader.ParallelEnumerate<Line>(4).ToList();
+			if (WrongLines(read, named) is var wrong && wrong > 0)
+			{
+				problems.Add($"Read in parallel with shared strings, {read.Count:N0} named lines of {named.Length:N0}, {wrong:N0} of them not as written.");
+			}
+		}
+	}
+
+	/// <summary>
+	/// Phase 9's raw skips, as NativeAOT runs them: the sheet of lines with every third row hidden, two of which, row 3 in the
+	/// first megabyte and row 45,000 past it, also hold a cell of 200 KB and a comment of 100 KB with a row's end tag in it,
+	/// which the raw search for the row's end passes over as XML does. Read with
+	/// <see cref="ExcelReaderOptions.SkipHiddenRows"/>, sequentially and under <c>ParallelEnumerate</c> at degree 4, whose
+	/// segments skip their hidden rows on threads of their own, the sheet gives the sequential read's records of the rows it
+	/// shows, each at its row.
+	/// </summary>
+	/// <param name="problems">Takes what isn't as shown.</param>
+	/// <param name="bytes">The workbook of the lines, written serially.</param>
+	/// <param name="sequential">Its records read sequentially, each its line and fields (<see cref="Fields"/>).</param>
+	private static void SkipHidden(List<string> problems, byte[] bytes, List<string> sequential)
+	{
+		var large = $"<c t=\"inlineStr\"><is><t>{new string('x', 200 * 1024)}</t></is></c><!-- {new string('y', 50 * 1024)}</row>{new string('y', 50 * 1024)} -->";
+		var row = 0;
+		var sheet = RowElement.Replace(Entry(bytes, "xl/worksheets/sheet1.xml"), match =>
+		{
+			row++;
+			if (row % 3 != 0)
+			{
+				return match.Value;
+			}
+
+			return $"<row{match.Groups["start"].Value} hidden=\"1\">{match.Groups["cells"].Value}{(row is 3 or 45_000 ? large : "")}</row>";
+		});
+
+		var hidden = WithEntry(bytes, "xl/worksheets/sheet1.xml", sheet);
+
+		// Record i of the sequential read is row i + 2, below the header.
+		var shown = sequential.Where((_, i) => (i + 2) % 3 != 0).ToList();
+		var options = new ExcelReaderOptions { SkipHiddenRows = true };
+		var read = ReadSequentially(hidden, options);
+		if (read.Error is not null)
+		{
+			problems.Add($"Read skipping its hidden rows, the sheet of lines threw {read.Error}");
+		}
+		else if (FirstDifference(shown, read.Records) is { } difference)
+		{
+			problems.Add($"Read skipping its hidden rows, the sheet of lines differs from its shown rows: {difference}.");
+		}
+
+		using var book = ExcelWorkbook.Open(new MemoryStream(hidden), options);
+		using var reader = book.OpenReader();
+		var parallel = reader.ParallelEnumerate(r => Fields(r), 4).ToList();
+		if (FirstDifference(shown, parallel) is { } other)
+		{
+			problems.Add($"Read in parallel skipping its hidden rows, the sheet of lines differs from its shown rows: {other}.");
+		}
+	}
+
+	/// <summary>
+	/// Phase 9's stored writes, as NativeAOT runs them: the sheet of lines at <see cref="CompressionLevel.NoCompression"/>,
+	/// serially and by <c>ParallelWriteRecords</c> at degree 4, whose sheet goes through to the stream as its chunks end. Every
+	/// entry is stored, the parts are the serial deflated write's, and the sheet reads back as the sequential read.
+	/// </summary>
+	/// <param name="problems">Takes what isn't as written.</param>
+	/// <param name="lines">The lines.</param>
+	/// <param name="serial">The workbook of the lines, written serially and deflated.</param>
+	/// <param name="sequential">Its records read sequentially, each its line and fields (<see cref="Fields"/>).</param>
+	private static void WriteStored(List<string> problems, Line[] lines, byte[] serial, List<string> sequential)
+	{
+		var parts = Parts(serial);
+		foreach (var (how, degree) in new[] { ("serially", 0), ("by ParallelWriteRecords", 4) })
+		{
+			var stored = WriteLines(lines, new ExcelWriterOptions { CompressionLevel = CompressionLevel.NoCompression }, degree, false);
+			using (var archive = new ZipArchive(new MemoryStream(stored), ZipArchiveMode.Read))
+			{
+				var deflated = archive.Entries.Where(e => e.CompressedLength != e.Length).Select(e => e.FullName).ToList();
+				if (deflated.Count > 0)
+				{
+					problems.Add($"The sheet of lines written stored {how} has entries that aren't stored: {string.Join(", ", deflated)}.");
+				}
+			}
+
+			if (Parts(stored) != parts)
+			{
+				problems.Add($"The sheet of lines written stored {how} has other parts than the serial write's.");
+			}
+
+			var read = ReadSequentially(stored, null);
+			if (read.Error is not null)
+			{
+				problems.Add($"The sheet of lines written stored {how} threw {read.Error}");
+			}
+			else if (FirstDifference(sequential, read.Records) is { } difference)
+			{
+				problems.Add($"The sheet of lines written stored {how} reads other records: {difference}.");
+			}
+		}
+	}
+
+	/// <summary>
+	/// A limit tripping in a worker, as NativeAOT carries its exception across threads: the sheet of lines read under a
+	/// <see cref="ExcelReaderOptions.MaxUncompressedSize"/> that the workbook passes two thirds into its sheet, past its first
+	/// megabyte, where under <c>ParallelEnumerate</c> at degree 4 the rows are read in segments and each batch by one of the
+	/// enumeration's workers, on the pool's threads. The parallel read ends in the sequential read's exception, of its type
+	/// and message, after a prefix of its records within <see cref="TripTolerance"/>'s rows of it; and no record was mapped on
+	/// the enumerating thread, so that the exception came from a worker.
+	/// </summary>
+	/// <param name="problems">Takes what isn't as read sequentially.</param>
+	/// <param name="lines">The lines.</param>
+	/// <param name="bytes">The workbook of the lines, written serially.</param>
+	private static void TripInParallel(List<string> problems, Line[] lines, byte[] bytes)
+	{
+		long total;
+		long size;
+		using (var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read))
+		{
+			total = archive.Entries.Sum(e => e.Length);
+			size = archive.GetEntry("xl/worksheets/sheet1.xml")!.Length;
+		}
+
+		var options = new ExcelReaderOptions { MaxUncompressedSize = total - (size / 3) };
+		var expected = ReadSequentially(bytes, options);
+		var rowSize = size / lines.Length;
+		var firstMegabyte = 1024 * 1024 / rowSize;
+		if (expected.Error is not InvalidDataException || !expected.Error.Message.StartsWith(PastTheLimit, StringComparison.Ordinal) || expected.Records.Count < firstMegabyte + (TripTolerance / rowSize))
+		{
+			problems.Add($"Read sequentially under a limit of {options.MaxUncompressedSize:N0} bytes, the sheet of lines gave {expected.Records.Count:N0} records, past its first megabyte's {firstMegabyte:N0}, and threw {expected.Error?.ToString() ?? "nothing"}");
+
+			return;
+		}
+
+		var caller = Environment.CurrentManagedThreadId;
+		var records = new List<string>();
+		var onCaller = 0;
+		Exception? error = null;
+		try
+		{
+			using var book = ExcelWorkbook.Open(new MemoryStream(bytes), options);
+			using var reader = book.OpenReader();
+			foreach (var (record, thread) in reader.ParallelEnumerate(r => (Fields(r), Environment.CurrentManagedThreadId), 4))
+			{
+				records.Add(record);
+				if (thread == caller)
+				{
+					onCaller++;
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			error = e;
+		}
+
+		if (error is null || error.GetType() != expected.Error.GetType() || error.Message != expected.Error.Message)
+		{
+			problems.Add($"Read in parallel under a limit, the sheet of lines threw {error?.ToString() ?? "nothing"}, not the sequential read's {expected.Error.GetType()}: {expected.Error.Message}");
+		}
+
+		var common = Math.Min(records.Count, expected.Records.Count);
+		if (!records.Take(common).SequenceEqual(expected.Records.Take(common)) || Math.Abs(records.Count - expected.Records.Count) > (TripTolerance / rowSize) + 2)
+		{
+			problems.Add($"Read in parallel under a limit, the sheet of lines gave {records.Count:N0} records before the error, and sequentially {expected.Records.Count:N0}: not a prefix within {(TripTolerance / rowSize) + 2:N0} records of it.");
+		}
+
+		if (onCaller > 0)
+		{
+			problems.Add($"Read in parallel under a limit, {onCaller:N0} records of the sheet of lines were mapped on the enumerating thread.");
+		}
+	}
+
+	/// <summary>Reads a workbook's first sheet sequentially, each record as its line and fields, until it ends or throws.</summary>
+	/// <param name="bytes">The workbook's bytes.</param>
+	/// <param name="options">The workbook's options, or <see langword="null"/>.</param>
+	/// <returns>The records, and the exception the read ended with, or <see langword="null"/>.</returns>
+	private static (List<string> Records, Exception? Error) ReadSequentially(byte[] bytes, ExcelReaderOptions? options)
+	{
+		var records = new List<string>();
+		try
+		{
+			using var book = ExcelWorkbook.Open(new MemoryStream(bytes), options);
+			using var reader = book.OpenReader();
+			while (reader.Read())
+			{
+				records.Add(Fields(reader));
+			}
+		}
+		catch (Exception e)
+		{
+			return (records, e);
+		}
+
+		return (records, null);
+	}
+
+	/// <summary>How many lines a read gives other than written: all of them when it gives another number of lines.</summary>
+	/// <param name="read">The lines read.</param>
+	/// <param name="lines">The lines written.</param>
+	/// <returns>The lines whose number, name or amount differs.</returns>
+	private static int WrongLines(List<Line> read, Line[] lines) =>
+		read.Count != lines.Length ? lines.Length : Enumerable.Range(0, lines.Length).Count(i => read[i].Id != lines[i].Id || read[i].Name != lines[i].Name || read[i].Amount != lines[i].Amount);
+
+	/// <summary>The items of a sequence as an asynchronous sequence, each after a yield, so that each completes asynchronously.</summary>
+	/// <typeparam name="T">The items' type.</typeparam>
+	/// <param name="items">The items.</param>
+	/// <returns>The asynchronous sequence.</returns>
+	private static async IAsyncEnumerable<T> Yield<T>(IEnumerable<T> items)
+	{
+		foreach (var item in items)
+		{
+			await Task.Yield();
+
+			yield return item;
+		}
+	}
+
+	/// <summary>A package with one entry's text replaced, every entry deflated again.</summary>
+	/// <param name="package">The package's bytes.</param>
+	/// <param name="name">The entry's name.</param>
+	/// <param name="text">Its new text.</param>
+	/// <returns>The new package's bytes.</returns>
+	private static byte[] WithEntry(byte[] package, string name, string text)
+	{
+		using var output = new MemoryStream();
+		using (var source = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read))
+		using (var target = new ZipArchive(output, ZipArchiveMode.Create, true))
+		{
+			foreach (var entry in source.Entries)
+			{
+				using var to = target.CreateEntry(entry.FullName, CompressionLevel.Fastest).Open();
+				if (entry.FullName == name)
+				{
+					to.Write(Encoding.UTF8.GetBytes(text));
+				}
+				else
+				{
+					using var from = entry.Open();
+					from.CopyTo(to);
+				}
+			}
+		}
+
+		return output.ToArray();
+	}
+
 	/// <summary>Writes the sheet of lines.</summary>
 	/// <param name="lines">The lines.</param>
-	/// <param name="threads">The threads that deflate it (<see cref="ExcelWriterOptions.CompressionThreads"/>).</param>
+	/// <param name="options">The workbook's options.</param>
 	/// <param name="degree">The degree of a parallel write, or 0 for <see cref="ExcelWorkbookWriter.WriteSheet{T}(string, IEnumerable{T}, ExcelSheetOptions)"/>.</param>
 	/// <param name="callback">Whether the parallel write is <c>ParallelWrite</c>'s callbacks, after the header, rather than <c>ParallelWriteRecords</c>.</param>
 	/// <returns>The workbook's bytes.</returns>
-	private static byte[] WriteLines(Line[] lines, int threads, int degree, bool callback)
+	private static byte[] WriteLines(Line[] lines, ExcelWriterOptions options, int degree, bool callback)
 	{
 		using var stream = new MemoryStream();
-		using (var workbook = ExcelWorkbookWriter.Create(stream, new ExcelWriterOptions { CompressionThreads = threads }, leaveOpen: true))
+		using (var workbook = ExcelWorkbookWriter.Create(stream, options, leaveOpen: true))
 		{
 			if (degree == 0)
 			{
@@ -430,7 +851,7 @@ internal static class Program
 		return reader.LineNumber.ToString(CultureInfo.InvariantCulture) + ": " + string.Join("|", fields);
 	}
 
-	/// <summary>The first difference between two reads' records, described.</summary>
+	/// <summary>The first difference between two reads' records, described, each record within 200 characters.</summary>
 	/// <param name="expected">The sequential read's.</param>
 	/// <param name="actual">The other read's.</param>
 	/// <returns>The difference, or <see langword="null"/> when they are the same.</returns>
@@ -442,12 +863,18 @@ internal static class Program
 			var other = i < actual.Count ? actual[i] : "no record";
 			if (sequential != other)
 			{
-				return $"record {i + 1} of {expected.Count:N0} and {actual.Count:N0} is {other}, not {sequential}";
+				return $"record {i + 1} of {expected.Count:N0} and {actual.Count:N0} is {Shorten(other)}, not {Shorten(sequential)}";
 			}
 		}
 
 		return null;
 	}
+
+	/// <summary>A record's text within 200 characters, for a problem: a hidden row's cell of 200 KB, read, would fill the log.</summary>
+	/// <param name="record">The record's text.</param>
+	/// <returns>The text, or its first 200 characters and its length.</returns>
+	private static string Shorten(string record) =>
+		record.Length <= 200 ? record : $"{record.Substring(0, 200)}... ({record.Length:N0} characters)";
 
 	/// <summary>Converts CSV to a workbook, its columns' types inferred, or through <see cref="Order"/>.</summary>
 	/// <param name="csv">The CSV.</param>
@@ -571,6 +998,185 @@ internal static class Program
 	/// <returns>Its values, joined.</returns>
 	private static string Text(Order order) =>
 		string.Join("|", order.Id, order.Customer, order.Placed.ToString("O", CultureInfo.InvariantCulture), order.Total.ToString(CultureInfo.InvariantCulture), order.Paid, order.Site, order.Note);
+}
+
+/// <summary>
+/// A stream in memory whose asynchronous reads, writes and flushes yield before they run, so that they complete
+/// asynchronously, as a file's or a socket's do, and which can forbid synchronous writes and flushes, as a stream that only
+/// writes asynchronously does: <see cref="ExcelWorkbookWriter"/> promises that every write its asynchronous calls make is
+/// asynchronous. It counts the asynchronous calls and the synchronous reads.
+/// </summary>
+internal sealed class YieldingStream : Stream
+{
+	/// <summary>The bytes.</summary>
+	private readonly MemoryStream inner;
+
+	/// <summary>The asynchronous reads, writes and flushes that have run, counted with <see cref="Interlocked"/>.</summary>
+	private int asyncCalls;
+
+	/// <summary>The synchronous reads that have run, counted with <see cref="Interlocked"/>.</summary>
+	private int syncReads;
+
+	/// <summary>Creates a stream over a workbook's bytes, to read.</summary>
+	/// <param name="bytes">The bytes, which the stream doesn't change.</param>
+	public YieldingStream(byte[] bytes) => inner = new MemoryStream(bytes, false);
+
+	/// <summary>Creates an empty stream, to write.</summary>
+	public YieldingStream() => inner = new MemoryStream();
+
+	/// <summary>Whether a synchronous write or flush throws <see cref="InvalidOperationException"/>.</summary>
+	public bool ForbidSync { get; init; }
+
+	/// <summary>The asynchronous reads, writes and flushes that have run.</summary>
+	public int AsyncCalls => Volatile.Read(ref asyncCalls);
+
+	/// <summary>The synchronous reads that have run.</summary>
+	public int SyncReads => Volatile.Read(ref syncReads);
+
+	/// <inheritdoc/>
+	public override bool CanRead => inner.CanRead;
+
+	/// <inheritdoc/>
+	public override bool CanSeek => inner.CanSeek;
+
+	/// <inheritdoc/>
+	public override bool CanWrite => inner.CanWrite;
+
+	/// <inheritdoc/>
+	public override long Length => inner.Length;
+
+	/// <inheritdoc/>
+	public override long Position
+	{
+		get => inner.Position;
+		set => inner.Position = value;
+	}
+
+	/// <summary>The bytes written, which can be read after the stream is disposed.</summary>
+	/// <returns>A copy of them.</returns>
+	public byte[] ToArray() => inner.ToArray();
+
+	/// <inheritdoc/>
+	public override void Flush()
+	{
+		ThrowIfForbidden("flushed");
+		inner.Flush();
+	}
+
+	/// <inheritdoc/>
+	public override async Task FlushAsync(CancellationToken cancellationToken)
+	{
+		await Task.Yield();
+		Interlocked.Increment(ref asyncCalls);
+		inner.Flush();
+	}
+
+	/// <inheritdoc/>
+	public override int Read(byte[] buffer, int offset, int count)
+	{
+		Interlocked.Increment(ref syncReads);
+
+		return inner.Read(buffer, offset, count);
+	}
+
+	/// <inheritdoc/>
+	public override int Read(Span<byte> buffer)
+	{
+		Interlocked.Increment(ref syncReads);
+
+		return inner.Read(buffer);
+	}
+
+	/// <inheritdoc/>
+	public override int ReadByte()
+	{
+		Interlocked.Increment(ref syncReads);
+
+		return inner.ReadByte();
+	}
+
+	/// <inheritdoc/>
+	public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+	{
+		await Task.Yield();
+		Interlocked.Increment(ref asyncCalls);
+
+		return inner.Read(buffer, offset, count);
+	}
+
+	/// <inheritdoc/>
+	public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+	{
+		await Task.Yield();
+		Interlocked.Increment(ref asyncCalls);
+
+		return inner.Read(buffer.Span);
+	}
+
+	/// <inheritdoc/>
+	public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
+	/// <inheritdoc/>
+	public override void SetLength(long value) => inner.SetLength(value);
+
+	/// <inheritdoc/>
+	public override void Write(byte[] buffer, int offset, int count)
+	{
+		ThrowIfForbidden("written");
+		inner.Write(buffer, offset, count);
+	}
+
+	/// <inheritdoc/>
+	public override void Write(ReadOnlySpan<byte> buffer)
+	{
+		ThrowIfForbidden("written");
+		inner.Write(buffer);
+	}
+
+	/// <inheritdoc/>
+	public override void WriteByte(byte value)
+	{
+		ThrowIfForbidden("written");
+		inner.WriteByte(value);
+	}
+
+	/// <inheritdoc/>
+	public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+	{
+		await Task.Yield();
+		Interlocked.Increment(ref asyncCalls);
+		inner.Write(buffer, offset, count);
+	}
+
+	/// <inheritdoc/>
+	public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+	{
+		await Task.Yield();
+		Interlocked.Increment(ref asyncCalls);
+		inner.Write(buffer.Span);
+	}
+
+	/// <inheritdoc/>
+	protected override void Dispose(bool disposing)
+	{
+		if (disposing)
+		{
+			inner.Dispose();
+		}
+
+		base.Dispose(disposing);
+	}
+
+	/// <summary>Throws when synchronous writes and flushes are forbidden.</summary>
+	/// <param name="what">What was done synchronously: <c>written</c> or <c>flushed</c>.</param>
+	/// <exception cref="InvalidOperationException"><see cref="ForbidSync"/> is set.</exception>
+	private void ThrowIfForbidden(string what)
+	{
+		if (ForbidSync)
+		{
+			throw new InvalidOperationException($"The stream can only be {what} asynchronously.");
+		}
+	}
 }
 
 /// <summary>An order, with its sheet's look and its columns' in attributes.</summary>
