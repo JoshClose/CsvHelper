@@ -1,5 +1,6 @@
 #if NET
 using System.Text;
+using CsvHelper.Excel.Tests.Security;
 using CsvHelper.Excel.Tests.Xml;
 using Xunit.Abstractions;
 
@@ -9,8 +10,11 @@ namespace CsvHelper.Excel.Tests.Package;
 /// What loading the shared strings allocates (Phase 9's step 4): the chunks grow without copying the text, and are sized
 /// from the text the part's declared size says is still to come, so a part that declares its size and its strings
 /// honestly allocates about what the table holds; a declared size that is wrong costs at most a chunk of 4 MiB more.
+/// The tests run alone, in <see cref="TimedCollection"/>: a load beside other tests allocated 7,288 bytes more once,
+/// in CI's run 46214867659 (2026-11-28), and each takes the smaller of two loads.
 /// </summary>
 /// <param name="output">Shows what the tests measured.</param>
+[Collection(TimedCollection.Name)]
 public class SharedStringsAllocationTests(ITestOutputHelper output)
 {
 	/// <summary>The distinct strings of the budget's tests.</summary>
@@ -93,9 +97,10 @@ public class SharedStringsAllocationTests(ITestOutputHelper output)
 		Allocated(xml, xml.Length, out _);
 		Allocated(xml, 1L << 40, out _);
 		Allocated(empty, 1L << 40, out _);
-		var small = Allocated(xml, xml.Length, out var table);
-		var large = Allocated(xml, 1L << 40, out var declared);
-		var none = Allocated(empty, 1L << 40, out var blank);
+		// Then the smaller of two loads of each, as the tests above take.
+		var small = Math.Min(Allocated(xml, xml.Length, out _), Allocated(xml, xml.Length, out var table));
+		var large = Math.Min(Allocated(xml, 1L << 40, out _), Allocated(xml, 1L << 40, out var declared));
+		var none = Math.Min(Allocated(empty, 1L << 40, out _), Allocated(empty, 1L << 40, out var blank));
 		output.WriteLine($"Two strings allocated {small:N0} bytes for their part's size and {large:N0} for a terabyte; three empty strings allocated {none:N0}.");
 
 		Assert.Equal(["a", "b"], Packages.Strings(table));
