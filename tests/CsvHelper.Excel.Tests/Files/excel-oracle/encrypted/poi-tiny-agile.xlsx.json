@@ -1,0 +1,30 @@
+{
+  "file": "encrypted/poi-tiny-agile.xlsx",
+  "sha256": "61a91e72a68a41844546e7cac0a2a23f5cf3aeb14f1ee5337843256c7cce9361",
+  "excel": "16.0",
+  "build": "20625",
+  "password": "secret",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Data",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "tiny",
+          "type": "text",
+          "numberFormat": "General"
+        }
+      ]
+    }
+  ],
+  "names": [],
+  "tables": [],
+  "opens": {
+    "password": "opens",
+    "wrong": "refused: The password you supplied is not correct. Verify that the CAPS LOCK key is off and be sure to use the correct capitalization."
+  }
+}

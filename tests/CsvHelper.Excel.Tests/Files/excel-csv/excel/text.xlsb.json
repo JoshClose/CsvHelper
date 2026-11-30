@@ -1,0 +1,26 @@
+{
+  "file": "excel/text.xlsb",
+  "sha256": "8a0658c64c6f0e408d9baf889738893da0a22e30032d99823af738a4038b8d8d",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Text",
+      "used": "A1:L62",
+      "bom": true,
+      "csv": "1.00E+300,1E+300,SEQUENCE,1,,,,,,,1,10\r\n1.00E-300,1E-300,,2,,,,,,,2,20\r\n0.1,0.1,,,,,,,,,3,30\r\n18 digits,1.23457E+17,,,,,,,,,,\r\n1.50E-07,0.00000015,,,,,,,,,,\r\n0.000001,0.000001,FILTER,2,,,,,,,,\r\n1.00E+21,1E+21,,3,,,,,,,,\r\n3-Jan,0.333333333,,,,,,,,,,\r\npercent const,0.125,,,,,,,,,,\r\n-0.5,-0.5,,,,,,,,,,\r\n0.3,0.3,SORT,3,,,,,,,,\r\n1,1,,2,,,,,,,,\r\n65536,65536,,1,,,,,,,,\r\n1.00E+15,1E+15,,,,,,,,,,\r\nspaces,11,,,,,,,,,,\r\nline break,11,UNIQUE,1,,,,,,,,\r\nspaces in call,6,,2,,,,,,,,\r\nspaces after comma,x,,3,,,,,,,,\r\nleading space,1,,,,,,,,,,\r\nspace before paren,,,,,,,,,,,\r\nXLOOKUP,20,anchor ref,3,,,,,,,,\r\nCONCAT,ab,,,,,,,,,,\r\nIFS,1,,,,,,,,,,\r\nTEXTJOIN,\"1,2,3\",,,,,,,,,,\r\nLET,2,,,,,,,,,,\r\nLAMBDA call,3,,,,,,,,,,\r\nSTDEV.S,1,,,,,,,,,,\r\nAGGREGATE,6,,,,,,,,,,\r\nISOWEEKNUM,52,,,,,,,,,,\r\nFORMULATEXT,#N/A,,,,,,,,,,\r\nNOSUCHFUNC,#NAME?,,,,,,,,,,\r\nname,1,,,,,,,,,,\r\nquoted sheet,7,,,,,,,,,,\r\n3-D ref,21,,,,,,,,,,\r\n3-D range of sheets,#NAME?,,,,,,,,,,\r\nstructured,6,,,,,,,,,,\r\nstructured cols,13.5,,,,,,,,,,\r\nstructured headers,3,,,,,,,,,,\r\nstructured all,4,,,,,,,,,,\r\nintersection,2,,,,,,,,,,\r\nunion,4,,,,,,,,,,\r\numinus,-1,,,,,,,,,,\r\nuplus,1,,,,,,,,,,\r\npercent op,0.01,,,,,,,,,,\r\nquote,\"quo\"\"te\",,,,,,,,,,\r\narray const,10,,,,,,,,,,\r\nwhole column,6,,,,,,,,,,\r\nwhole row,2.00E+300,,,,,,,,,,\r\nmixed refs,3,,,,,,,,,,\r\nbool,TRUE,,,,,,,,,,\r\nerror const,#N/A,,,,,,,,,,\r\nge,TRUE,,,,,,,,,,\r\nne,FALSE,,,,,,,,,,\r\npower,8,,,,,,,,,,\r\nconcat op,ab,,,,,,,,,,\r\nHYPERLINK,x,,,,,,,,,,\r\nexternal-ish name,6,,,,,,,,,,\r\nIF nested,a,,,,,,,,,,\r\nCHOOSE,b,,,,,,,,,,\r\nsingle quote text,it's,,,,,,,,,,\r\nnested parens,22,,,,,,,,,,\r\ntable this row,#VALUE!,,,,,,,,,,\r\n"
+    },
+    {
+      "name": "Data",
+      "used": "A1:F4",
+      "bom": true,
+      "csv": "1,10,,Qty,Price,Total\r\n2,20,,1,1.5,1.5\r\n3,30,,2,2.5,5\r\n,,,3,3.5,10.5\r\n"
+    },
+    {
+      "name": "Other Sheet",
+      "used": "A1",
+      "bom": true,
+      "csv": "7\r\n"
+    }
+  ]
+}

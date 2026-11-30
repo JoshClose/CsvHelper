@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -22,10 +23,12 @@ namespace CsvHelper.Excel.Corpus;
 /// </summary>
 /// <remarks>
 /// Then (Phase 10) Excel saves each workbook as <c>.xlsb</c> and <c>.xls</c> beside it, whose formats it numbers its own
-/// way, and answers about every case of each copy the same way, in <c>excel-display-binary.json</c>: a case is there only
-/// where its text, its <c>NumberFormat</c> or its export differs from the <c>.xlsx</c>'s answer in
-/// <c>excel-display.json</c>. A run of the binary copies alone keeps <c>display/</c>'s workbooks and
-/// <c>excel-display.json</c>, after checking that <c>display.py</c> writes the same workbooks again.
+/// way, and answers about every case of each copy the same way, in <c>excel-display-binary.json</c>, with each copy's
+/// SHA-256: a case is there only where its text, its <c>NumberFormat</c> or its export differs from the <c>.xlsx</c>'s
+/// answer in <c>excel-display.json</c>. A copy Excel opens only by repairing it (Excel writes some codes into an
+/// <c>.xlsb</c> in a form it can't read back) is answered as repaired, with the records of its repair log under
+/// <c>repaired</c>, as the oracle answers a repaired workbook. A run of the binary copies alone keeps <c>display/</c>'s
+/// workbooks and <c>excel-display.json</c>, after checking that <c>display.py</c> writes the same workbooks again.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal static class ExcelDisplay
@@ -45,8 +48,14 @@ internal static class ExcelDisplay
 	/// <summary><c>msoAutomationSecurityForceDisable</c>: no macro runs.</summary>
 	private const int MacrosDisabled = 3;
 
+	/// <summary><c>xlRepairFile</c>, for a binary copy Excel opens only by repairing it.</summary>
+	private const int RepairFile = 1;
+
 	/// <summary>The JSON's options: compact, with text past ASCII as it is.</summary>
 	private static readonly JsonWriterOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+	/// <summary>The serializer's options for a list of texts: compact, with text past ASCII as it is.</summary>
+	private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
 	/// <summary>Writes the display set's workbooks and Excel's answers about them, then their binary copies and Excel's answers about those.</summary>
 	/// <param name="files">The corpus folder.</param>
@@ -112,7 +121,10 @@ internal static class ExcelDisplay
 
 	/// <summary>
 	/// Saves each workbook of the set as <c>.xlsb</c> and <c>.xls</c>, as Excel saves a workbook it opened, and writes
-	/// <c>excel-display-binary.json</c>: Excel's answers about each copy's cases where they differ from the <c>.xlsx</c>'s.
+	/// <c>excel-display-binary.json</c>: each copy's SHA-256, and Excel's answers about its cases where they differ from the
+	/// <c>.xlsx</c>'s in <c>excel-display.json</c>. Each <c>.xlsx</c> is read again first, in the same Excel, and the cases
+	/// whose answers under this build differ from <c>excel-display.json</c>'s are written to the output, so that a copy's
+	/// difference can be told from the build's.
 	/// </summary>
 	/// <param name="files">The corpus folder.</param>
 	/// <param name="folder">The display set's folder.</param>
@@ -128,6 +140,7 @@ internal static class ExcelDisplay
 
 		var answers = new List<string>();
 		string? head = null;
+		var changed = 0;
 		ExcelProducer.Run(excel =>
 		{
 			head = Head(excel);
@@ -141,12 +154,24 @@ internal static class ExcelDisplay
 				excel.AutomationSecurity = MacrosDisabled;
 				foreach (var (file, date1904, cases) in workbooks)
 				{
+					List<(string Text, string NumberFormat, string Export)> again = Read(excel, Path.Combine(folder, file), temp, file, cases, null);
+					for (var i = 0; i < cases.Count; i++)
+					{
+						var row = cases[i].GetProperty("row").GetInt32();
+						if (again[i] != xlsx[(file, row)])
+						{
+							changed++;
+							Console.WriteLine($"  display/{file} row {row}: under this build {BinaryCellJson(row, again[i])}, in excel-display.json {BinaryCellJson(row, xlsx[(file, row)])}");
+						}
+					}
+
 					foreach (var (format, extension) in new[] { (ExcelBinary.Xlsb, ".xlsb"), (ExcelBinary.Xls, ".xls") })
 					{
 						var name = Path.ChangeExtension(file, extension);
 						var path = Path.Combine(folder, name);
 						ExcelBinary.SaveCopy(excel, Path.Combine(folder, file), path, format, null);
-						List<(string Text, string NumberFormat, string Export)> texts = Read(excel, path, temp, name, cases);
+						var repairs = new List<string>();
+						List<(string Text, string NumberFormat, string Export)> texts = Read(excel, path, temp, name, cases, repairs);
 						var lines = new List<string>();
 						for (var i = 0; i < cases.Count; i++)
 						{
@@ -157,7 +182,10 @@ internal static class ExcelDisplay
 							}
 						}
 
-						answers.Add($"\t\t{{\"file\": {JsonSerializer.Serialize(name)}, \"date1904\": {(date1904 ? "true" : "false")}, \"cells\": [{(lines.Count > 0 ? "\n" + string.Join(",\n", lines) + "\n\t\t" : "")}]}}");
+						var sha256 = Downloads.Sha256(File.ReadAllBytes(path));
+						var repaired = repairs.Count > 0 ? $", \"repaired\": {JsonSerializer.Serialize(repairs, Relaxed)}" : "";
+						answers.Add($"\t\t{{\"file\": {JsonSerializer.Serialize(name)}, \"sha256\": \"{sha256}\", \"date1904\": {(date1904 ? "true" : "false")}{repaired}, \"cells\": [{(lines.Count > 0 ? "\n" + string.Join(",\n", lines) + "\n\t\t" : "")}]}}");
+						Console.WriteLine($"  {name}: {lines.Count} of {cases.Count} cases differ from the .xlsx's");
 					}
 				}
 			}
@@ -166,6 +194,8 @@ internal static class ExcelDisplay
 				holder.Close(false);
 			}
 		});
+
+		Console.WriteLine($"  the .xlsx under this build: {changed} cases differ from excel-display.json");
 
 		var json = new StringBuilder();
 		json.Append(head).Append(",\n\t\"workbooks\": [\n").Append(string.Join(",\n", answers)).Append("\n\t]\n}\n");
@@ -244,7 +274,7 @@ internal static class ExcelDisplay
 	/// <returns>The JSON.</returns>
 	private static string Answer(dynamic excel, string path, string temp, string file, bool date1904, List<JsonElement> cases)
 	{
-		List<(string Text, string NumberFormat, string Export)> texts = Read(excel, path, temp, file, cases);
+		List<(string Text, string NumberFormat, string Export)> texts = Read(excel, path, temp, file, cases, null);
 		var lines = new List<string>();
 		for (var i = 0; i < cases.Count; i++)
 		{
@@ -264,12 +294,30 @@ internal static class ExcelDisplay
 	/// <param name="temp">A folder for its CSV export.</param>
 	/// <param name="file">Its name.</param>
 	/// <param name="cases">Its cases.</param>
+	/// <param name="repairs">
+	/// For a binary copy, where the records of Excel's repair log go when Excel opens it only by repairing it (it writes some
+	/// codes into an <c>.xlsb</c> in a form it can't read back), as the oracle answers a repaired workbook; the answers are
+	/// then the repaired copy's. <see langword="null"/> for a workbook that must open as it is.
+	/// </param>
 	/// <returns>Each case's, in order.</returns>
-	private static List<(string Text, string NumberFormat, string Export)> Read(dynamic excel, string path, string temp, string file, List<JsonElement> cases)
+	private static List<(string Text, string NumberFormat, string Export)> Read(dynamic excel, string path, string temp, string file, List<JsonElement> cases, List<string>? repairs)
 	{
 		var texts = new List<(string Text, string NumberFormat)>();
 		var csv = Path.Combine(temp, file + ".csv");
-		dynamic workbook = excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false);
+		var started = DateTime.Now.AddSeconds(-1);
+		dynamic workbook;
+		try
+		{
+			workbook = excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false);
+		}
+		catch (COMException) when (repairs is not null)
+		{
+			workbook = excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false, CorruptLoad: RepairFile);
+			var records = ExcelOracle.RepairRecords(started);
+			repairs.AddRange(records.Count > 0 ? records : ["repaired, with no repair log found"]);
+			Console.WriteLine($"  {file}: opened only by repairing it: {string.Join("; ", repairs)}");
+		}
+
 		try
 		{
 			var sheet = workbook.Worksheets[1];

@@ -130,6 +130,10 @@ internal static class ExcelExports
 	/// <param name="temp">A folder for the CSV files.</param>
 	private static void Each(dynamic excel, int calculation, IEnumerable<(string Name, string Path, WrittenWorkbook? Written, byte[]? Bytes)> workbooks, string folder, string temp)
 	{
+		var version = (string)excel.Version;
+		var build = Convert.ToString(excel.Build, System.Globalization.CultureInfo.InvariantCulture);
+		Console.WriteLine($"  Excel {version} build {build}");
+
 		// Calculation is the application's, set by the first workbook open: a blank one, kept open throughout.
 		var blank = excel.Workbooks.Add();
 		try
@@ -145,7 +149,7 @@ internal static class ExcelExports
 			{
 				var target = Path.Combine(folder, name.Replace('/', Path.DirectorySeparatorChar) + ".json");
 				Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-				File.WriteAllBytes(target, Answer(excel, name, path, written, bytes, temp));
+				File.WriteAllBytes(target, Answer(excel, name, path, written, bytes, temp, version, build));
 				Console.WriteLine($"  {target}");
 			}
 		}
@@ -155,19 +159,26 @@ internal static class ExcelExports
 		}
 	}
 
-	/// <summary>One workbook's exports, as indented JSON.</summary>
+	/// <summary>
+	/// One workbook's exports, as indented JSON. A corpus or other formats' workbook's start with its file's SHA-256, Excel's
+	/// version and build, and the password it was opened with, as <see cref="ExcelOracle"/>'s answers do; a written
+	/// workbook's with its <see cref="Written.PartsHash"/>.
+	/// </summary>
 	/// <param name="excel">Excel.</param>
 	/// <param name="name">The workbook's name in the answers.</param>
 	/// <param name="path">Its file.</param>
 	/// <param name="written">The workbook of the written set, or <see langword="null"/> for a corpus workbook.</param>
 	/// <param name="bytes">The written workbook's bytes, or <see langword="null"/>.</param>
 	/// <param name="temp">A folder for the CSV files.</param>
+	/// <param name="version">Excel's version.</param>
+	/// <param name="build">Excel's build.</param>
 	/// <returns>The JSON's UTF-8.</returns>
-	private static byte[] Answer(dynamic excel, string name, string path, WrittenWorkbook? written, byte[]? bytes, string temp)
+	private static byte[] Answer(dynamic excel, string name, string path, WrittenWorkbook? written, byte[]? bytes, string temp, string version, string build)
 	{
 		using var stream = new MemoryStream();
 		using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
 		{
+			var encrypted = Encrypted.Find(name);
 			json.WriteStartObject();
 			json.WriteString("file", name);
 			if (written is not null)
@@ -178,9 +189,18 @@ internal static class ExcelExports
 					json.WriteString("cultureData", Written.CultureData(written.Cultures));
 				}
 			}
+			else
+			{
+				json.WriteString("sha256", Downloads.Sha256(File.ReadAllBytes(path)));
+				json.WriteString("excel", version);
+				json.WriteString("build", build);
+				if (encrypted is not null)
+				{
+					json.WriteString("password", encrypted.Password);
+				}
+			}
 
 			dynamic workbook;
-			var encrypted = Encrypted.Find(name);
 			try
 			{
 				workbook = encrypted is null

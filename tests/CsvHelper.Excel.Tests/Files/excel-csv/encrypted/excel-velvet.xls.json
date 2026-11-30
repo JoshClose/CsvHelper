@@ -1,0 +1,15 @@
+{
+  "file": "encrypted/excel-velvet.xls",
+  "sha256": "e94523820a60c9bb81148bda8b0ce5f3da5e79fb4874c090f94cd98e152c4c14",
+  "excel": "16.0",
+  "build": "20625",
+  "password": "VelvetSweatshop",
+  "sheets": [
+    {
+      "name": "Sheet1",
+      "used": "A1",
+      "bom": true,
+      "csv": "protected\r\n"
+    }
+  ]
+}

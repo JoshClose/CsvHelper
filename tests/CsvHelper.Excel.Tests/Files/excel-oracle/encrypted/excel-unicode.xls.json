@@ -1,0 +1,30 @@
+{
+  "file": "encrypted/excel-unicode.xls",
+  "sha256": "e23b252c7a05f10e4d9f34664dbd6b468d448f7a541733f79574cebacf13bf2f",
+  "excel": "16.0",
+  "build": "20625",
+  "password": "pässörd\uD83D\uDE00",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Sheet1",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "protected",
+          "type": "text",
+          "numberFormat": "General"
+        }
+      ]
+    }
+  ],
+  "names": [],
+  "tables": [],
+  "opens": {
+    "password": "opens",
+    "wrong": "refused: The password you supplied is not correct. Verify that the CAPS LOCK key is off and be sure to use the correct capitalization."
+  }
+}

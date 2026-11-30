@@ -1,0 +1,30 @@
+{
+  "file": "encrypted/excel-long.xlsx",
+  "sha256": "0a2082620ee530990c04501abeab98ddce325a3a575a42d6e7d7264da3ebb012",
+  "excel": "16.0",
+  "build": "20625",
+  "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Sheet1",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "protected",
+          "type": "text",
+          "numberFormat": "General"
+        }
+      ]
+    }
+  ],
+  "names": [],
+  "tables": [],
+  "opens": {
+    "password": "opens",
+    "wrong": "refused: The password you supplied is not correct. Verify that the CAPS LOCK key is off and be sure to use the correct capitalization."
+  }
+}

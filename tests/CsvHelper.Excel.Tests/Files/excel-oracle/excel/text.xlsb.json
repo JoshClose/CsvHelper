@@ -1,0 +1,1487 @@
+{
+  "file": "excel/text.xlsb",
+  "sha256": "8a0658c64c6f0e408d9baf889738893da0a22e30032d99823af738a4038b8d8d",
+  "excel": "16.0",
+  "build": "20625",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Text",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 1E+300,
+          "type": "number",
+          "text": "1.00E+300",
+          "numberFormat": "0.00E+00",
+          "category": "S2",
+          "elapsed": "1.50E+00"
+        },
+        {
+          "cell": "B1",
+          "value2": 1E+300,
+          "type": "number",
+          "text": "1E+300",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=1E+300"
+        },
+        {
+          "cell": "C1",
+          "value2": "SEQUENCE",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D1",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SEQUENCE(2)",
+          "hasSpill": true
+        },
+        {
+          "cell": "K1",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "L1",
+          "value2": 10,
+          "type": "number",
+          "text": "10",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": 1E-300,
+          "type": "number",
+          "text": "1.00E-300",
+          "numberFormat": "0.00E+00",
+          "category": "S2",
+          "elapsed": "1.50E+00"
+        },
+        {
+          "cell": "B2",
+          "value2": 1E-300,
+          "type": "number",
+          "text": "1E-300",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=1E-300"
+        },
+        {
+          "cell": "D2",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "hasSpill": true
+        },
+        {
+          "cell": "K2",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "L2",
+          "value2": 20,
+          "type": "number",
+          "text": "20",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A3",
+          "value2": 0.1,
+          "type": "number",
+          "text": "0.1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B3",
+          "value2": 0.1,
+          "type": "number",
+          "text": "0.1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=0.1"
+        },
+        {
+          "cell": "K3",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "L3",
+          "value2": 30,
+          "type": "number",
+          "text": "30",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A4",
+          "value2": "18 digits",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B4",
+          "value2": 1.23456789012345E+17,
+          "type": "number",
+          "text": "1.23457E+17",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=123456789012345000"
+        },
+        {
+          "cell": "A5",
+          "value2": 1.5E-07,
+          "type": "number",
+          "text": "1.50E-07",
+          "numberFormat": "0.00E+00",
+          "category": "S2",
+          "elapsed": "1.50E+00"
+        },
+        {
+          "cell": "B5",
+          "value2": 1.5E-07,
+          "type": "number",
+          "text": "0.00000015",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=0.00000015"
+        },
+        {
+          "cell": "A6",
+          "value2": 1E-06,
+          "type": "number",
+          "text": "0.000001",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B6",
+          "value2": 1E-06,
+          "type": "number",
+          "text": "0.000001",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=0.000001"
+        },
+        {
+          "cell": "C6",
+          "value2": "FILTER",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D6",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=FILTER(K1:K3,K1:K3>1)",
+          "hasSpill": true
+        },
+        {
+          "cell": "A7",
+          "value2": 1E+21,
+          "type": "number",
+          "text": "1.00E+21",
+          "numberFormat": "0.00E+00",
+          "category": "S2",
+          "elapsed": "1.50E+00"
+        },
+        {
+          "cell": "B7",
+          "value2": 1E+21,
+          "type": "number",
+          "text": "1E+21",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=1E+21"
+        },
+        {
+          "cell": "D7",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "hasSpill": true
+        },
+        {
+          "cell": "A8",
+          "value2": 46025,
+          "type": "date",
+          "text": "3-Jan",
+          "numberFormat": "d-mmm",
+          "category": "D2",
+          "elapsed": "1-Jan"
+        },
+        {
+          "cell": "B8",
+          "value2": 0.3333333333333333,
+          "type": "number",
+          "text": "0.333333333",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=1/3"
+        },
+        {
+          "cell": "A9",
+          "value2": "percent const",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B9",
+          "value2": 0.125,
+          "type": "number",
+          "text": "0.125",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=12.5%"
+        },
+        {
+          "cell": "A10",
+          "value2": -0.5,
+          "type": "number",
+          "text": "-0.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B10",
+          "value2": -0.5,
+          "type": "number",
+          "text": "-0.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=-0.5"
+        },
+        {
+          "cell": "A11",
+          "value2": 0.3,
+          "type": "number",
+          "text": "0.3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B11",
+          "value2": 0.3,
+          "type": "number",
+          "text": "0.3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=0.3"
+        },
+        {
+          "cell": "C11",
+          "value2": "SORT",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D11",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SORT(K1:K3,1,-1)",
+          "hasSpill": true
+        },
+        {
+          "cell": "A12",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B12",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=1"
+        },
+        {
+          "cell": "D12",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "hasSpill": true
+        },
+        {
+          "cell": "A13",
+          "value2": 65536,
+          "type": "number",
+          "text": "65536",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B13",
+          "value2": 65536,
+          "type": "number",
+          "text": "65536",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=65536"
+        },
+        {
+          "cell": "D13",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "hasSpill": true
+        },
+        {
+          "cell": "A14",
+          "value2": 1000000000000000,
+          "type": "number",
+          "text": "1.00E+15",
+          "numberFormat": "0.00E+00",
+          "category": "S2",
+          "elapsed": "1.50E+00"
+        },
+        {
+          "cell": "B14",
+          "value2": 1000000000000000,
+          "type": "number",
+          "text": "1E+15",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=1000000000000000"
+        },
+        {
+          "cell": "A15",
+          "value2": "spaces",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B15",
+          "value2": 11,
+          "type": "number",
+          "text": "11",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=K1  +  L1"
+        },
+        {
+          "cell": "A16",
+          "value2": "line break",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B16",
+          "value2": 11,
+          "type": "number",
+          "text": "11",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=K1+\nL1"
+        },
+        {
+          "cell": "C16",
+          "value2": "UNIQUE",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D16",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=UNIQUE(K1:K3)",
+          "hasSpill": true
+        },
+        {
+          "cell": "A17",
+          "value2": "spaces in call",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B17",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM( K1:K3 )"
+        },
+        {
+          "cell": "D17",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "hasSpill": true
+        },
+        {
+          "cell": "A18",
+          "value2": "spaces after comma",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B18",
+          "value2": "x",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=IF(K1>0,  \"x\", \"y\")"
+        },
+        {
+          "cell": "D18",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "hasSpill": true
+        },
+        {
+          "cell": "A19",
+          "value2": "leading space",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B19",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "= K1"
+        },
+        {
+          "cell": "A20",
+          "value2": "space before paren",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A21",
+          "value2": "XLOOKUP",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B21",
+          "value2": 20,
+          "type": "number",
+          "text": "20",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=XLOOKUP(2,K1:K3,L1:L3)"
+        },
+        {
+          "cell": "C21",
+          "value2": "anchor ref",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D21",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM(D1#)"
+        },
+        {
+          "cell": "A22",
+          "value2": "CONCAT",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B22",
+          "value2": "ab",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=CONCAT(\"a\",\"b\")"
+        },
+        {
+          "cell": "A23",
+          "value2": "IFS",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B23",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=IFS(TRUE,1)",
+          "formula2": "=@IFS(TRUE,1)"
+        },
+        {
+          "cell": "A24",
+          "value2": "TEXTJOIN",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B24",
+          "value2": "1,2,3",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=TEXTJOIN(\",\",TRUE,K1:K3)"
+        },
+        {
+          "cell": "A25",
+          "value2": "LET",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B25",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=LET(x,1,x+1)"
+        },
+        {
+          "cell": "A26",
+          "value2": "LAMBDA call",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B26",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=LAMBDA(x,x+1)(2)",
+          "formula2": "=@LAMBDA(x,@x+1)(2)"
+        },
+        {
+          "cell": "A27",
+          "value2": "STDEV.S",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B27",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=STDEV.S(K1:K3)"
+        },
+        {
+          "cell": "A28",
+          "value2": "AGGREGATE",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B28",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=AGGREGATE(9,6,K1:K3)"
+        },
+        {
+          "cell": "A29",
+          "value2": "ISOWEEKNUM",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B29",
+          "value2": 52,
+          "type": "number",
+          "text": "52",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=ISOWEEKNUM(1)"
+        },
+        {
+          "cell": "A30",
+          "value2": "FORMULATEXT",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B30",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General",
+          "formula": "=FORMULATEXT(K1)"
+        },
+        {
+          "cell": "A31",
+          "value2": "NOSUCHFUNC",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B31",
+          "value2": "#NAME?",
+          "type": "error",
+          "text": "#NAME?",
+          "numberFormat": "General",
+          "formula": "=NOSUCHFUNC(1)",
+          "formula2": "=@NOSUCHFUNC(1)"
+        },
+        {
+          "cell": "A32",
+          "value2": "name",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B32",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=Rate*2"
+        },
+        {
+          "cell": "A33",
+          "value2": "quoted sheet",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B33",
+          "value2": 7,
+          "type": "number",
+          "text": "7",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "='Other Sheet'!A1"
+        },
+        {
+          "cell": "A34",
+          "value2": "3-D ref",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B34",
+          "value2": 21,
+          "type": "number",
+          "text": "21",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=Data!A1+Data!$B$2"
+        },
+        {
+          "cell": "A35",
+          "value2": "3-D range of sheets",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B35",
+          "value2": "#NAME?",
+          "type": "error",
+          "text": "#NAME?",
+          "numberFormat": "General",
+          "formula": "=SUM(Data:'Other Sheet'!A1)"
+        },
+        {
+          "cell": "A36",
+          "value2": "structured",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B36",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM(Orders[Qty])"
+        },
+        {
+          "cell": "A37",
+          "value2": "structured cols",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B37",
+          "value2": 13.5,
+          "type": "number",
+          "text": "13.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM(Orders[[Qty]:[Price]])"
+        },
+        {
+          "cell": "A38",
+          "value2": "structured headers",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B38",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=COUNTA(Orders[#Headers])"
+        },
+        {
+          "cell": "A39",
+          "value2": "structured all",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B39",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=ROWS(Orders[#All])"
+        },
+        {
+          "cell": "A40",
+          "value2": "intersection",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B40",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=K1:K2 K2:L2",
+          "formula2": "=@K1:K2 K2:L2"
+        },
+        {
+          "cell": "A41",
+          "value2": "union",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B41",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM((K1,K3))"
+        },
+        {
+          "cell": "A42",
+          "value2": "uminus",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B42",
+          "value2": -1,
+          "type": "number",
+          "text": "-1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=-K1"
+        },
+        {
+          "cell": "A43",
+          "value2": "uplus",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B43",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=+K1"
+        },
+        {
+          "cell": "A44",
+          "value2": "percent op",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B44",
+          "value2": 0.01,
+          "type": "number",
+          "text": "0.01",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=K1%"
+        },
+        {
+          "cell": "A45",
+          "value2": "quote",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B45",
+          "value2": "quo\"te",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=\"quo\"\"te\""
+        },
+        {
+          "cell": "A46",
+          "value2": "array const",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B46",
+          "value2": 10,
+          "type": "number",
+          "text": "10",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM({1,2;3,4})"
+        },
+        {
+          "cell": "A47",
+          "value2": "whole column",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B47",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM(K:K)"
+        },
+        {
+          "cell": "A48",
+          "value2": "whole row",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B48",
+          "value2": 2E+300,
+          "type": "number",
+          "text": "2.00E+300",
+          "numberFormat": "0.00E+00",
+          "category": "S2",
+          "elapsed": "1.50E+00",
+          "formula": "=SUM(1:1)"
+        },
+        {
+          "cell": "A49",
+          "value2": "mixed refs",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B49",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=$K$1+K$1+$K1"
+        },
+        {
+          "cell": "A50",
+          "value2": "bool",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B50",
+          "value2": true,
+          "type": "boolean",
+          "text": "TRUE",
+          "numberFormat": "General",
+          "formula": "=TRUE"
+        },
+        {
+          "cell": "A51",
+          "value2": "error const",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B51",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General",
+          "formula": "=#N/A"
+        },
+        {
+          "cell": "A52",
+          "value2": "ge",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B52",
+          "value2": true,
+          "type": "boolean",
+          "text": "TRUE",
+          "numberFormat": "General",
+          "formula": "=K1>=1"
+        },
+        {
+          "cell": "A53",
+          "value2": "ne",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B53",
+          "value2": false,
+          "type": "boolean",
+          "text": "FALSE",
+          "numberFormat": "General",
+          "formula": "=K1<>1"
+        },
+        {
+          "cell": "A54",
+          "value2": "power",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B54",
+          "value2": 8,
+          "type": "number",
+          "text": "8",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=2^3"
+        },
+        {
+          "cell": "A55",
+          "value2": "concat op",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B55",
+          "value2": "ab",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=\"a\"&\"b\""
+        },
+        {
+          "cell": "A56",
+          "value2": "HYPERLINK",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B56",
+          "value2": "x",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=HYPERLINK(\"https://example.com\",\"x\")"
+        },
+        {
+          "cell": "A57",
+          "value2": "external-ish name",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B57",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM(Data!A1:A3)"
+        },
+        {
+          "cell": "A58",
+          "value2": "IF nested",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B58",
+          "value2": "a",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=IF(K1=1,IF(K2=2,\"a\",\"b\"),\"c\")"
+        },
+        {
+          "cell": "A59",
+          "value2": "CHOOSE",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B59",
+          "value2": "b",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=CHOOSE(2,\"a\",\"b\",\"c\")"
+        },
+        {
+          "cell": "A60",
+          "value2": "single quote text",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B60",
+          "value2": "it's",
+          "type": "text",
+          "numberFormat": "General",
+          "formula": "=\"it's\""
+        },
+        {
+          "cell": "A61",
+          "value2": "nested parens",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B61",
+          "value2": 22,
+          "type": "number",
+          "text": "22",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=((K1+L1))*2"
+        },
+        {
+          "cell": "A62",
+          "value2": "table this row",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B62",
+          "value2": "#VALUE!",
+          "type": "error",
+          "text": "#VALUE!",
+          "numberFormat": "General",
+          "formula": "=Orders[@Qty]"
+        }
+      ]
+    },
+    {
+      "name": "Data",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B1",
+          "value2": 10,
+          "type": "number",
+          "text": "10",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D1",
+          "value2": "Qty",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E1",
+          "value2": "Price",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F1",
+          "value2": "Total",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A2",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B2",
+          "value2": 20,
+          "type": "number",
+          "text": "20",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D2",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E2",
+          "value2": 1.5,
+          "type": "number",
+          "text": "1.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "F2",
+          "value2": 1.5,
+          "type": "number",
+          "text": "1.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=[@Qty]*[@Price]"
+        },
+        {
+          "cell": "A3",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B3",
+          "value2": 30,
+          "type": "number",
+          "text": "30",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D3",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E3",
+          "value2": 2.5,
+          "type": "number",
+          "text": "2.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "F3",
+          "value2": 5,
+          "type": "number",
+          "text": "5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=[@Qty]*[@Price]"
+        },
+        {
+          "cell": "D4",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E4",
+          "value2": 3.5,
+          "type": "number",
+          "text": "3.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "F4",
+          "value2": 10.5,
+          "type": "number",
+          "text": "10.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=[@Qty]*[@Price]"
+        }
+      ]
+    },
+    {
+      "name": "Other Sheet",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 7,
+          "type": "number",
+          "text": "7",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    }
+  ],
+  "names": [
+    {
+      "name": "_xleta.SUM",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn._xlws.FILTER",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn._xlws.SORT",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.AGGREGATE",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.ANCHORARRAY",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.CONCAT",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.FORMULATEXT",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.IFS",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.ISOWEEKNUM",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.LAMBDA",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.LET",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.SEQUENCE",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.SINGLE",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.STDEV.S",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.TEXTJOIN",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.UNIQUE",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.XLOOKUP",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlpm.x",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "Rate",
+      "refersTo": "=0.5",
+      "visible": true
+    }
+  ],
+  "tables": [
+    {
+      "sheet": "Data",
+      "name": "Orders",
+      "displayName": "Orders",
+      "range": "D1:F4",
+      "showHeaders": true,
+      "showTotals": false,
+      "columns": [
+        "Qty",
+        "Price",
+        "Total"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "file": "excel/dialog.xls",
+  "sha256": "08a04ef1170a3c4439f78070049eaad566d27513f2f0ee208b862972c69be615",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Plain",
+      "used": "A1",
+      "bom": true,
+      "csv": "plain\r\n"
+    }
+  ]
+}

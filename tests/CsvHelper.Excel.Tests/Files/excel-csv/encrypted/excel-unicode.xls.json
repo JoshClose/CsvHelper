@@ -1,0 +1,15 @@
+{
+  "file": "encrypted/excel-unicode.xls",
+  "sha256": "e23b252c7a05f10e4d9f34664dbd6b468d448f7a541733f79574cebacf13bf2f",
+  "excel": "16.0",
+  "build": "20625",
+  "password": "pässörd\uD83D\uDE00",
+  "sheets": [
+    {
+      "name": "Sheet1",
+      "used": "A1",
+      "bom": true,
+      "csv": "protected\r\n"
+    }
+  ]
+}

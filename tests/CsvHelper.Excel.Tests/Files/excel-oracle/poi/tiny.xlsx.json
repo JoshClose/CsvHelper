@@ -1,0 +1,25 @@
+{
+  "file": "poi/tiny.xlsx",
+  "sha256": "be14e270cc1e5341e249958795cef9d989d10d94743be453763ee5d935397b42",
+  "excel": "16.0",
+  "build": "20625",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Data",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "tiny",
+          "type": "text",
+          "numberFormat": "General"
+        }
+      ]
+    }
+  ],
+  "names": [],
+  "tables": []
+}

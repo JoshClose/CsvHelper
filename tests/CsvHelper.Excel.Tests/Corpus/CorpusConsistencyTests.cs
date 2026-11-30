@@ -1,18 +1,47 @@
+using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using CsvHelper.Excel.Corpus;
 
 namespace CsvHelper.Excel.Tests.Corpus;
 
 /// <summary>
-/// The corpus's consistency with its README and with the corpus tool's sets (<c>CorpusSets.cs</c>, which this project
-/// links): the README's "Files" table names every workbook and nothing else, each SHA-256 the README records is its
-/// file's, every workbook is in one of the tool's sets, Excel's answers and exports are about the workbooks of the sets
-/// the tool asks it about, and <c>compound.json</c> and <c>excel-encrypted.json</c> record every compound file and every
-/// encrypted workbook by its SHA-256, so that a file added to the corpus is described and answered for.
+/// The corpus's consistency with its README and with the corpus tool's sets (<c>CorpusSets.cs</c> and <c>Encrypted.cs</c>,
+/// which this project links): the README's "Files" table names every workbook and nothing else, each SHA-256 the README
+/// records is its file's, every workbook is in one of the tool's sets, Excel's answers and exports are about the workbooks
+/// of the sets the tool asks it about (the other formats' about their files' bytes, with the password the tool gives and
+/// the verdicts it asks for), Excel's verdicts are the ones it gave on 2026-11-30, Excel reads each encrypted workbook it
+/// opens as its twin, <c>excel-encrypted.json</c> agrees with <c>Encrypted.cs</c>, <c>excel-display-binary.json</c>
+/// answers about each binary copy of the display set by its SHA-256 and lists only cases that differ from the
+/// <c>.xlsx</c>'s, and <c>compound.json</c> and <c>excel-encrypted.json</c> record every compound file and every encrypted
+/// workbook by its SHA-256, so that a file added to the corpus is described and answered for.
 /// </summary>
 public class CorpusConsistencyTests
 {
+	/// <summary>
+	/// The head of an answer of Excel's about one of the other formats: the workbook, its SHA-256, Excel's version and build,
+	/// the password, and the verdicts. An encrypted workbook's answers less these are its twin's.
+	/// </summary>
+	private static readonly string[] Head = ["file", "sha256", "excel", "build", "password", "opens"];
+
+	/// <summary>
+	/// The encrypted workbooks Excel refuses with their own password, as it answered on 2026-11-30 (build 20625): LibreOffice
+	/// encrypts its chart's <c>BOF</c>, which must stay clear. Every other encrypted workbook opens with its password.
+	/// </summary>
+	private static readonly string[] RefusedWithPassword = ["encrypted/libreoffice-chart.xls"];
+
+	/// <summary>
+	/// The display set's binary copies Excel opens only by repairing them, as it answered on 2026-11-30 (build 20625): it
+	/// writes the code <c>[s] m</c>, which it holds as <c>s []</c>, into an <c>.xlsb</c> as <c>s\ []</c>, which it can't read
+	/// back.
+	/// </summary>
+	private static readonly string[] RepairedCopies = ["minutes7.xlsb"];
+
+	/// <summary>The keys of <c>excel-display-binary.json</c>'s head, which are <c>excel-display.json</c>'s but the build.</summary>
+	private static readonly string[] DisplaySettings = ["culture", "decimalSeparator", "thousandsSeparator", "useSystemSeparators"];
+
 	/// <summary>The extensions of the corpus's workbooks.</summary>
 	private static readonly string[] WorkbookExtensions = [".xlsx", ".xlsm", ".xltx", ".xlsb", ".xls"];
 
@@ -60,20 +89,181 @@ public class CorpusConsistencyTests
 	}
 
 	[Theory]
-	[InlineData("excel-oracle/")]
-	[InlineData("excel-csv/")]
-	public void ExcelAnswersAboutEachWorkbookOfTheToolsSets(string folder)
+	[InlineData("excel-oracle/", true)]
+	[InlineData("excel-csv/", false)]
+	public void ExcelAnswersAboutEachWorkbookOfTheToolsSets(string folder, bool includesMayPrompt)
 	{
 		var answered = new HashSet<string>(
 			CorpusFiles.Files
 				.Where(f => f.StartsWith(folder, StringComparison.Ordinal) && !f.StartsWith(folder + "excel-written/", StringComparison.Ordinal) && f.EndsWith(".json", StringComparison.Ordinal))
 				.Select(f => f.Substring(folder.Length, f.Length - folder.Length - ".json".Length)),
 			StringComparer.Ordinal);
-		var missing = CorpusFiles.Files.Where(CorpusSets.IsAnsweredCorpusWorkbook).Where(f => !answered.Contains(f)).ToList();
-		var orphans = answered.Where(f => !CorpusSets.IsAnsweredCorpusWorkbook(f) && !CorpusSets.IsFormatsWorkbook(f)).ToList();
+
+		// The exports leave out the encrypted workbooks whose open could have prompted.
+		var asked = new HashSet<string>(
+			CorpusFiles.Files.Where(f => CorpusSets.IsAnsweredCorpusWorkbook(f) || (CorpusSets.IsFormatsWorkbook(f) && (includesMayPrompt || Encrypted.Find(f) is not { MayPrompt: true }))),
+			StringComparer.Ordinal);
+		var missing = asked.Where(f => !answered.Contains(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+		var orphans = answered.Where(f => !asked.Contains(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
 
 		Assert.True(missing.Count == 0, $"{folder} has no answer about {string.Join(", ", missing)}.");
-		Assert.True(orphans.Count == 0, $"{folder} answers about {string.Join(", ", orphans)}, of no set the corpus tool answers.");
+		Assert.True(orphans.Count == 0, $"{folder} answers about {string.Join(", ", orphans)}, which the corpus tool doesn't ask Excel about.");
+	}
+
+	[Theory]
+	[InlineData("excel-oracle/")]
+	[InlineData("excel-csv/")]
+	public void TheOtherFormatsAnswersAreAboutTheirFiles(string folder)
+	{
+		var files = CorpusFiles.Files.Where(CorpusSets.IsFormatsWorkbook).Where(f => File.Exists(CorpusFiles.PathOf(folder + f + ".json"))).ToList();
+		Assert.NotEmpty(files);
+		foreach (var file in files)
+		{
+			var answer = Json(folder + file + ".json");
+			var encrypted = Encrypted.Find(file);
+			Assert.Equal(file, Text(answer, "file"));
+			Assert.True(Text(answer, "sha256") == Sha256(CorpusFiles.PathOf(file)), $"{folder}{file}.json is about other bytes than {file}'s: ask Excel again.");
+			Assert.False(string.IsNullOrEmpty(Text(answer, "excel")), $"{folder}{file}.json names no Excel.");
+			Assert.False(string.IsNullOrEmpty(Text(answer, "build")), $"{folder}{file}.json names no build of Excel.");
+			Assert.Equal(encrypted?.Password, Text(answer, "password"));
+			Assert.True(answer.Element("prompted") is null, $"{folder}{file}.json says that its open prompted, which no open did on 2026-11-30: ask Excel again.");
+			if (folder != "excel-oracle/")
+			{
+				continue;
+			}
+
+			// The verdicts: with the password and a wrong one, and without one for the files of Excel's default password.
+			var opens = answer.Element("opens");
+			if (encrypted is null)
+			{
+				Assert.Null(opens);
+
+				continue;
+			}
+
+			Assert.NotNull(opens);
+			string[] asked = encrypted.OpensWithout ? ["password", "wrong", "none"] : ["password", "wrong"];
+			Assert.Equal(asked, opens!.Elements().Select(e => e.Name.LocalName).ToArray());
+			Assert.All(opens.Elements(), v => Assert.True(v.Value == "opens" || v.Value.StartsWith("refused: ", StringComparison.Ordinal) || v.Value.StartsWith("prompted: ", StringComparison.Ordinal), $"{file}: the verdict {v.Name.LocalName} is {v.Value}."));
+			Assert.True((Text(opens, "password") == "opens") == (answer.Element("sheets") is not null), $"{file}: the verdict with its password, {Text(opens, "password")}, isn't what its answers say.");
+		}
+	}
+
+	[Theory]
+	[InlineData("excel-oracle/")]
+	[InlineData("excel-csv/")]
+	public void ExcelReadsEachEncryptedWorkbookAsItsTwin(string folder)
+	{
+		var compared = 0;
+		foreach (var encrypted in Encrypted.Files.Where(e => e.Twin is not null))
+		{
+			// The exports leave out the workbooks whose open could have prompted (ExcelAnswersAboutEachWorkbookOfTheToolsSets),
+			// and a workbook Excel refuses has no reading to compare (TheOtherFormatsAnswersAreAboutTheirFiles).
+			var path = folder + encrypted.File + ".json";
+			if (!File.Exists(CorpusFiles.PathOf(path)) || Json(path).Element("sheets") is null)
+			{
+				continue;
+			}
+
+			Assert.True(XNode.DeepEquals(Without(Json(path), Head), Without(Json(folder + encrypted.Twin + ".json"), Head)), $"Excel reads {encrypted.File} otherwise than its twin, {encrypted.Twin} ({folder}).");
+			compared++;
+		}
+
+		Assert.True(compared > 0, $"{folder} has no encrypted workbook's answers to compare.");
+	}
+
+	[Fact]
+	public void ExcelsVerdictsAreTheOnesPinned()
+	{
+		var refused = new List<string>();
+		foreach (var encrypted in Encrypted.Files)
+		{
+			// TheOtherFormatsAnswersAreAboutTheirFiles checks which verdicts each has.
+			var opens = Json("excel-oracle/" + encrypted.File + ".json").Element("opens")!;
+			var password = Text(opens, "password")!;
+			var wrong = Text(opens, "wrong")!;
+			if (password != "opens")
+			{
+				Assert.True(password.StartsWith("refused: ", StringComparison.Ordinal), $"{encrypted.File}: with its password, {password}.");
+				refused.Add(encrypted.File);
+			}
+
+			// Excel's default password opens its two files with a wrong password too, and with none; a wrong one refuses the rest.
+			if (encrypted.OpensWithout)
+			{
+				Assert.Equal("opens", wrong);
+				Assert.Equal("opens", Text(opens, "none"));
+			}
+			else
+			{
+				Assert.True(wrong.StartsWith("refused: ", StringComparison.Ordinal), $"{encrypted.File}: with a wrong password, {wrong}.");
+			}
+		}
+
+		Assert.Equal(RefusedWithPassword, refused);
+	}
+
+	[Fact]
+	public void ExcelEncryptedJsonAgreesWithEncryptedCs()
+	{
+		var entries = Json("excel-encrypted.json").Element("files")!.Elements("item").ToList();
+		Assert.Equal(Encrypted.Files.Select(f => f.File), entries.Select(e => Text(e, "file")!));
+		foreach (var (encrypted, entry) in Encrypted.Files.Zip(entries, (f, e) => (f, e)))
+		{
+			Assert.Equal(encrypted.Producer, Text(entry, "producer"));
+			Assert.Equal(encrypted.Encryption, Text(entry, "encryption"));
+			Assert.Equal(encrypted.Password, Text(entry, "password"));
+			Assert.Equal(encrypted.OpensWithout ? "true" : null, Text(entry, "opensWithout"));
+			Assert.Equal(encrypted.Twin, Text(entry, "twin"));
+			Assert.Equal(encrypted.Relation?.ToString().ToLowerInvariant(), Text(entry, "relation"));
+			Assert.Equal(encrypted.Twin is null ? null : Sha256(CorpusFiles.PathOf(encrypted.Twin)), Text(entry, "twinSha256"));
+		}
+	}
+
+	[Fact]
+	public void ExcelDisplayBinaryJsonAnswersEachBinaryCopy()
+	{
+		var answers = Json("excel-display-binary.json");
+		var display = Json("excel-display.json");
+		Assert.False(string.IsNullOrEmpty(Text(answers, "excel")), "excel-display-binary.json names no Excel.");
+		Assert.False(string.IsNullOrEmpty(Text(answers, "build")), "excel-display-binary.json names no build of Excel.");
+		Assert.All(DisplaySettings, s => Assert.Equal(Text(display, s), Text(answers, s)));
+		var xlsx = display.Element("workbooks")!.Elements("item").ToDictionary(w => Text(w, "file")!, StringComparer.Ordinal);
+		var copies = CorpusFiles.Files
+			.Where(f => f.StartsWith("display/", StringComparison.Ordinal) && (f.EndsWith(".xlsb", StringComparison.Ordinal) || f.EndsWith(".xls", StringComparison.Ordinal)))
+			.Select(f => f.Substring("display/".Length))
+			.OrderBy(f => f, StringComparer.Ordinal)
+			.ToList();
+		var workbooks = answers.Element("workbooks")!.Elements("item").ToList();
+
+		// A copy of each workbook in each binary format, each answered once.
+		Assert.Equal(xlsx.Keys.SelectMany(x => new[] { Path.ChangeExtension(x, ".xlsb"), Path.ChangeExtension(x, ".xls") }).OrderBy(f => f, StringComparer.Ordinal), copies);
+		Assert.Equal(copies, workbooks.Select(w => Text(w, "file")!).OrderBy(f => f, StringComparer.Ordinal));
+
+		// The copies Excel repaired: their cases are its reading of the repaired workbook, not of the file's bytes.
+		Assert.Equal(RepairedCopies, workbooks.Where(w => w.Element("repaired") is not null).Select(w => Text(w, "file")!).OrderBy(f => f, StringComparer.Ordinal));
+		foreach (var workbook in workbooks)
+		{
+			var file = Text(workbook, "file")!;
+			var source = xlsx[Path.ChangeExtension(file, ".xlsx")];
+			Assert.True(Text(workbook, "sha256") == Sha256(CorpusFiles.PathOf("display/" + file)), $"excel-display-binary.json is about other bytes than display/{file}'s: run the corpus tool's display --set binary.");
+			Assert.Equal(Text(source, "date1904"), Text(workbook, "date1904"));
+			Assert.True(workbook.Element("repaired") is null || workbook.Element("repaired")!.Elements().Any(), $"excel-display-binary.json has an empty repair log for {file}.");
+
+			// Each case's three texts in the .xlsx: excel-display.json leaves out a NumberFormat that is the code written,
+			// and an export that is the shown text.
+			var cases = source.Element("cells")!.Elements("item").ToDictionary(
+				c => Text(c, "row")!,
+				c => (Text(c, "text")!, Text(c, "numberFormat") ?? Text(c, "code")!, Text(c, "export") ?? Text(c, "text")!),
+				StringComparer.Ordinal);
+			foreach (var cell in workbook.Element("cells")!.Elements("item"))
+			{
+				var row = Text(cell, "row")!;
+				Assert.True(cases.TryGetValue(row, out var answer), $"excel-display-binary.json answers about row {row} of {file}, which isn't a case of {Path.ChangeExtension(file, ".xlsx")}.");
+				Assert.All(new[] { "text", "numberFormat", "export" }, n => Assert.NotNull(Text(cell, n)));
+				Assert.True((Text(cell, "text")!, Text(cell, "numberFormat")!, Text(cell, "export")!) != answer, $"excel-display-binary.json lists row {row} of {file}, which Excel shows as in its .xlsx.");
+			}
+		}
 	}
 
 	[Fact]
@@ -131,6 +321,34 @@ public class CorpusConsistencyTests
 		}
 
 		return entries;
+	}
+
+	/// <summary>A JSON file of the corpus, read as XML (<see cref="JsonReaderWriterFactory"/>), which every target has.</summary>
+	/// <param name="file">The file, relative to the corpus folder.</param>
+	/// <returns>Its root element.</returns>
+	private static XElement Json(string file)
+	{
+		using var reader = JsonReaderWriterFactory.CreateJsonReader(File.ReadAllBytes(CorpusFiles.PathOf(file)), XmlDictionaryReaderQuotas.Max);
+
+		return XElement.Load(reader);
+	}
+
+	/// <summary>The text of a JSON object's member, read as XML.</summary>
+	/// <param name="element">The object.</param>
+	/// <param name="name">The member's name.</param>
+	/// <returns>Its text, or <see langword="null"/> when the object has no such member.</returns>
+	private static string? Text(XElement element, string name) => element.Element(name)?.Value;
+
+	/// <summary>A JSON object, read as XML, without some of its members.</summary>
+	/// <param name="element">The object.</param>
+	/// <param name="names">The members to leave out.</param>
+	/// <returns>A copy without them.</returns>
+	private static XElement Without(XElement element, string[] names)
+	{
+		var copy = new XElement(element);
+		copy.Elements().Where(e => names.Contains(e.Name.LocalName)).Remove();
+
+		return copy;
 	}
 
 	/// <summary>Whether a corpus file is a compound file, by its first 8 bytes.</summary>

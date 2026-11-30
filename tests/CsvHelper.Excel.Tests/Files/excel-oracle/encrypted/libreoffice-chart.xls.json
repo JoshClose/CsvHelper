@@ -1,0 +1,12 @@
+{
+  "file": "encrypted/libreoffice-chart.xls",
+  "sha256": "83673747c6da9a55ed3159dc5197f96922c5ce4772e85ca7f9683cefa097383d",
+  "excel": "16.0",
+  "build": "20625",
+  "password": "secret",
+  "refused": true,
+  "opens": {
+    "password": "refused: Office has detected a problem with this file. To help protect your computer this file cannot be opened.",
+    "wrong": "refused: The password you supplied is not correct. Verify that the CAPS LOCK key is off and be sure to use the correct capitalization."
+  }
+}

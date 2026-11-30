@@ -1,0 +1,14 @@
+{
+  "file": "excel/errors.xls",
+  "sha256": "8ddd39fabeaf75ebc62590edf710f09fa6bbf2b478b6feb1155b7f41aedd4f53",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Errors",
+      "used": "A1:K21",
+      "bom": true,
+      "csv": "cverr 2000,#NULL!,,spill,#VALUE!,,,,,,1\r\ncverr 2007,#DIV/0!,,,block,,,,,,2\r\ncverr 2015,#VALUE!,,calc filter,#VALUE!,,,,,,3\r\ncverr 2023,#REF!,,calc lambda,#VALUE!,,,,,,\r\ncverr 2029,#NAME?,,field,#VALUE!,,,,,,\r\ncverr 2036,#NUM!,,div0,#DIV/0!,,,,,,\r\ncverr 2042,#N/A,,name,#NAME?,,,,,,\r\ncverr 2043,#GETTING_DATA,,num,#NUM!,,,,,,\r\ncverr 2044,,,null,#NULL!,,,,,,\r\ncverr 2045,#VALUE!,,ref,#REF!,,,,,,\r\ncverr 2046,#VALUE!,,na,#N/A,,,,,,\r\ncverr 2047,#VALUE!,,value,#VALUE!,,,,,,\r\ncverr 2048,#VALUE!,,,,,,,,,\r\ncverr 2049,#VALUE!,,,,,,,,,\r\ncverr 2050,#VALUE!,,,,,,,,,\r\ncverr 2051,,,,,,,,,,\r\ncverr 2052,,,,,,,,,,\r\ncverr 2053,,,,,,,,,,\r\ncverr 2054,,,,,,,,,,\r\ncverr 2055,,,,,,,,,,\r\ncverr 2056,,,,,,,,,,\r\n"
+    }
+  ]
+}

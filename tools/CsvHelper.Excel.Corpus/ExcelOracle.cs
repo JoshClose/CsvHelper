@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -134,13 +133,14 @@ internal static class ExcelOracle
 		// not decrypt, and the files of Excel's default password opened without one.
 		foreach (var file in prompting)
 		{
-			RunWatched(file, watchdog => excel => Each(excel, files, new[] { file }, answers, opens, watchdog), answers, opens);
+			RunWatched(files, file, watchdog => excel => Each(excel, files, new[] { file }, answers, opens, watchdog), answers, opens);
 		}
 
 		foreach (var encrypted in workbooks.Select(Encrypted.Find).Where(e => e is { OpensWithout: true }))
 		{
 			var path = Path.Combine(files, encrypted!.File);
 			RunWatched(
+				files,
 				encrypted.File,
 				watchdog => excel =>
 				{
@@ -183,11 +183,13 @@ internal static class ExcelOracle
 			foreach (var file in workbooks)
 			{
 				var encrypted = Encrypted.Find(file);
-				answers[file] = Answer(excel, files, file, version, build, encrypted?.Password, out string verdict);
+				answers[file] = Answer(excel, files, file, version, build, encrypted?.Password, watchdog, out string verdict);
 				if (encrypted is not null)
 				{
+					// Each verdict as soon as it is made: a watchdog that stops Excel after one keeps it.
+					var verdicts = opens[file] = new JsonObject { ["password"] = verdict };
 					string wrong = Verdict(excel, Path.Combine(files, file), WrongPassword, watchdog);
-					opens[file] = new JsonObject { ["password"] = verdict, ["wrong"] = wrong };
+					verdicts["wrong"] = wrong;
 				}
 			}
 		}
@@ -199,37 +201,71 @@ internal static class ExcelOracle
 
 	/// <summary>
 	/// Runs work in an Excel of its own under a watchdog, which stops that Excel when the work hasn't ended in
-	/// <see cref="PromptLimit"/>; the workbook's verdicts then say so, and its answers that it prompted.
+	/// <see cref="PromptLimit"/>; the workbook's verdicts not yet made then say so (<c>none</c> only for a workbook Excel
+	/// is asked to open without a password), and its answers, when it has none yet, that it prompted. Any failure after
+	/// the watchdog fired is taken for its stop.
 	/// </summary>
-	/// <param name="file">The workbook, relative to the corpus folder.</param>
+	/// <param name="files">The corpus folder.</param>
+	/// <param name="file">The workbook, relative to it.</param>
 	/// <param name="work">Makes the work, given the watchdog.</param>
 	/// <param name="answers">Each workbook's answers.</param>
 	/// <param name="opens">Each encrypted workbook's verdicts.</param>
-	private static void RunWatched(string file, Func<Watchdog, Action<dynamic>> work, Dictionary<string, byte[]> answers, Dictionary<string, JsonObject> opens)
+	private static void RunWatched(string files, string file, Func<Watchdog, Action<dynamic>> work, Dictionary<string, byte[]> answers, Dictionary<string, JsonObject> opens)
 	{
 		Watchdog? watchdog = null;
+		string? version = null;
+		string? build = null;
 		try
 		{
 			ExcelProducer.Run(excel =>
 			{
+				version = (string)excel.Version;
+				build = Convert.ToString(excel.Build, System.Globalization.CultureInfo.InvariantCulture);
 				using (watchdog = new Watchdog(ExcelProducer.ProcessOf(excel), PromptLimit))
 				{
 					work(watchdog)(excel);
 				}
 			});
 		}
-		catch (COMException) when (watchdog is { Fired: true })
+		catch (Exception) when (watchdog is { Fired: true })
 		{
+			// Whatever failed once the watchdog stopped Excel failed for that: a blocked call fails with a COMException, but a
+			// late-bound call that must first look up its member's id fails with a MissingMemberException (0x800706BA).
 			var stopped = $"prompted: no answer in {PromptLimit.TotalSeconds} s, so its Excel was stopped";
 			Console.WriteLine($"  {file}: {stopped}");
+			var encrypted = Encrypted.Find(file);
 			var verdicts = opens.TryGetValue(file, out var known) ? known : opens[file] = new JsonObject();
-			foreach (var key in new[] { "password", "wrong", "none" }.Where(k => !verdicts.ContainsKey(k)))
+			var asked = encrypted is { OpensWithout: true } ? new[] { "password", "wrong", "none" } : new[] { "password", "wrong" };
+			foreach (var key in asked.Where(k => !verdicts.ContainsKey(k)))
 			{
 				verdicts[key] = stopped;
 			}
 
-			answers.TryAdd(file, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { file, prompted = true })));
+			if (!answers.ContainsKey(file))
+			{
+				answers[file] = Prompted(files, file, version!, build!, encrypted?.Password);
+			}
 		}
+	}
+
+	/// <summary>The answers about a workbook whose open didn't end before its Excel was stopped: its head, and <c>prompted</c>.</summary>
+	/// <param name="files">The corpus folder.</param>
+	/// <param name="file">The workbook, relative to it.</param>
+	/// <param name="version">Excel's version.</param>
+	/// <param name="build">Excel's build.</param>
+	/// <param name="password">The password it was opened with, or <see langword="null"/>.</param>
+	/// <returns>The JSON's UTF-8.</returns>
+	private static byte[] Prompted(string files, string file, string version, string build, string? password)
+	{
+		using var stream = new MemoryStream();
+		using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+		{
+			WriteHead(json, file, Path.Combine(files, file), version, build, password);
+			json.WriteBoolean("prompted", true);
+			json.WriteEndObject();
+		}
+
+		return stream.ToArray();
 	}
 
 	/// <summary>Whether Excel opens a workbook with a password, or with none.</summary>
@@ -279,9 +315,13 @@ internal static class ExcelOracle
 	/// <param name="version">Excel's version.</param>
 	/// <param name="build">Excel's build.</param>
 	/// <param name="password">The password that opens it, or <see langword="null"/> when it isn't encrypted.</param>
+	/// <param name="watchdog">
+	/// The watchdog of an Excel of the workbook's own, or <see langword="null"/>: an open it stopped isn't Excel's refusal,
+	/// and its failure goes to <see cref="RunWatched"/>.
+	/// </param>
 	/// <param name="verdict"><c>opens</c>, or <c>refused</c> and Excel's message, for an encrypted workbook.</param>
 	/// <returns>The JSON's UTF-8.</returns>
-	private static byte[] Answer(dynamic excel, string files, string file, string version, string build, string? password, out string verdict)
+	private static byte[] Answer(dynamic excel, string files, string file, string version, string build, string? password, Watchdog? watchdog, out string verdict)
 	{
 		using var stream = new MemoryStream();
 		using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
@@ -297,7 +337,7 @@ internal static class ExcelOracle
 					? excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false)
 					: excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Password: password, Editable: true, AddToMru: false);
 			}
-			catch (COMException e) when (password is not null)
+			catch (COMException e) when (password is not null && watchdog is not { Fired: true })
 			{
 				// Never repaired: Excel's repair of an encrypted workbook might ask for its password.
 				verdict = "refused: " + e.Message.Split('\n')[0].Trim();
@@ -308,15 +348,16 @@ internal static class ExcelOracle
 
 				return stream.ToArray();
 			}
-			catch (COMException)
+			catch (COMException) when (password is null && watchdog is not { Fired: true })
 			{
 				// Excel repairs the file to open it: its answers are then the repaired workbook's, and the log says what it
-				// repaired. A file it can't open even so is answered as refused.
+				// repaired. A file it can't open even so is answered as refused. Never an encrypted one, and never a failure
+				// after a watchdog's stop, which goes to RunWatched.
 				try
 				{
 					workbook = excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false, CorruptLoad: RepairFile);
 				}
-				catch (COMException)
+				catch (COMException) when (watchdog is not { Fired: true })
 				{
 					WriteHead(json, file, path, version, build, password);
 					json.WriteBoolean("refused", true);

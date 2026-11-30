@@ -1,0 +1,8 @@
+{
+  "file": "encrypted/libreoffice-chart.xls",
+  "sha256": "83673747c6da9a55ed3159dc5197f96922c5ce4772e85ca7f9683cefa097383d",
+  "excel": "16.0",
+  "build": "20625",
+  "password": "secret",
+  "refused": true
+}

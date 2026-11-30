@@ -1,0 +1,15 @@
+{
+  "file": "encrypted/excel-long.xls",
+  "sha256": "978a3a54da3329506ed1c4a2a39ef6a2a0240678bf7f211d98a3bbad5dea848a",
+  "excel": "16.0",
+  "build": "20625",
+  "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "sheets": [
+    {
+      "name": "Sheet1",
+      "used": "A1",
+      "bom": true,
+      "csv": "protected\r\n"
+    }
+  ]
+}

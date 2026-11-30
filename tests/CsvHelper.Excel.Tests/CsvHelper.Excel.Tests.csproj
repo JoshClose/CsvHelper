@@ -67,9 +67,11 @@
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\WrittenTemplates.cs" Link="Corpus\WrittenTemplates.cs" />
 	</ItemGroup>
 
-	<!-- Which corpus files are which set's, so that the workbooks the tests read are the ones the corpus tool answers about. -->
+	<!-- Which corpus files are which set's, so that the workbooks the tests read are the ones the corpus tool answers about,
+	     and the encrypted workbooks' passwords and twins, and which the tool doesn't export. -->
 	<ItemGroup>
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\CorpusSets.cs" Link="Corpus\CorpusSets.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\Encrypted.cs" Link="Corpus\Encrypted.cs" />
 	</ItemGroup>
 
 	<!-- The benchmarks' workbook writers of text and of the report, and NCsvPerf's data, for the tests that check the writers

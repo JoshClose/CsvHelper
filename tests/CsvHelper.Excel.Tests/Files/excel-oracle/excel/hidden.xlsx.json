@@ -1,0 +1,943 @@
+{
+  "file": "excel/hidden.xlsx",
+  "sha256": "f697f9b31c8350571574b7b238d376be54d305879e03b9d77f94a7fc413457c4",
+  "excel": "16.0",
+  "build": "20625",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Rows",
+      "hiddenRows": [
+        "3:3",
+        "5:5",
+        "9:10",
+        "20:20",
+        "22:22"
+      ],
+      "hiddenColumns": [
+        "B:B",
+        "D:D",
+        "H:H"
+      ],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 11,
+          "type": "number",
+          "text": "11",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B1",
+          "value2": 12,
+          "type": "number",
+          "text": "12",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C1",
+          "value2": 13,
+          "type": "number",
+          "text": "13",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D1",
+          "value2": 14,
+          "type": "number",
+          "text": "14",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E1",
+          "value2": 15,
+          "type": "number",
+          "text": "15",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": 21,
+          "type": "number",
+          "text": "21",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B2",
+          "value2": 22,
+          "type": "number",
+          "text": "22",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C2",
+          "value2": 23,
+          "type": "number",
+          "text": "23",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D2",
+          "value2": 24,
+          "type": "number",
+          "text": "24",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E2",
+          "value2": 25,
+          "type": "number",
+          "text": "25",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A3",
+          "value2": 31,
+          "type": "number",
+          "text": "31",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B3",
+          "value2": 32,
+          "type": "number",
+          "text": "32",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C3",
+          "value2": 33,
+          "type": "number",
+          "text": "33",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D3",
+          "value2": 34,
+          "type": "number",
+          "text": "34",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E3",
+          "value2": 35,
+          "type": "number",
+          "text": "35",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A4",
+          "value2": 41,
+          "type": "number",
+          "text": "41",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B4",
+          "value2": 42,
+          "type": "number",
+          "text": "42",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C4",
+          "value2": 43,
+          "type": "number",
+          "text": "43",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D4",
+          "value2": 44,
+          "type": "number",
+          "text": "44",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E4",
+          "value2": 45,
+          "type": "number",
+          "text": "45",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A5",
+          "value2": 51,
+          "type": "number",
+          "text": "51",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B5",
+          "value2": 52,
+          "type": "number",
+          "text": "52",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C5",
+          "value2": 53,
+          "type": "number",
+          "text": "53",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D5",
+          "value2": 54,
+          "type": "number",
+          "text": "54",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E5",
+          "value2": 55,
+          "type": "number",
+          "text": "55",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A6",
+          "value2": 61,
+          "type": "number",
+          "text": "61",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B6",
+          "value2": 62,
+          "type": "number",
+          "text": "62",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C6",
+          "value2": 63,
+          "type": "number",
+          "text": "63",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D6",
+          "value2": 64,
+          "type": "number",
+          "text": "64",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E6",
+          "value2": 65,
+          "type": "number",
+          "text": "65",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A7",
+          "value2": 71,
+          "type": "number",
+          "text": "71",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B7",
+          "value2": 72,
+          "type": "number",
+          "text": "72",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C7",
+          "value2": 73,
+          "type": "number",
+          "text": "73",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D7",
+          "value2": 74,
+          "type": "number",
+          "text": "74",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E7",
+          "value2": 75,
+          "type": "number",
+          "text": "75",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A8",
+          "value2": 81,
+          "type": "number",
+          "text": "81",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B8",
+          "value2": 82,
+          "type": "number",
+          "text": "82",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C8",
+          "value2": 83,
+          "type": "number",
+          "text": "83",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D8",
+          "value2": 84,
+          "type": "number",
+          "text": "84",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E8",
+          "value2": 85,
+          "type": "number",
+          "text": "85",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A9",
+          "value2": 91,
+          "type": "number",
+          "text": "91",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B9",
+          "value2": 92,
+          "type": "number",
+          "text": "92",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C9",
+          "value2": 93,
+          "type": "number",
+          "text": "93",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D9",
+          "value2": 94,
+          "type": "number",
+          "text": "94",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E9",
+          "value2": 95,
+          "type": "number",
+          "text": "95",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A10",
+          "value2": 101,
+          "type": "number",
+          "text": "101",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B10",
+          "value2": 102,
+          "type": "number",
+          "text": "102",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C10",
+          "value2": 103,
+          "type": "number",
+          "text": "103",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D10",
+          "value2": 104,
+          "type": "number",
+          "text": "104",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E10",
+          "value2": 105,
+          "type": "number",
+          "text": "105",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A11",
+          "value2": 111,
+          "type": "number",
+          "text": "111",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B11",
+          "value2": 112,
+          "type": "number",
+          "text": "112",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C11",
+          "value2": 113,
+          "type": "number",
+          "text": "113",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D11",
+          "value2": 114,
+          "type": "number",
+          "text": "114",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E11",
+          "value2": 115,
+          "type": "number",
+          "text": "115",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A12",
+          "value2": 121,
+          "type": "number",
+          "text": "121",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B12",
+          "value2": 122,
+          "type": "number",
+          "text": "122",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C12",
+          "value2": 123,
+          "type": "number",
+          "text": "123",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D12",
+          "value2": 124,
+          "type": "number",
+          "text": "124",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E12",
+          "value2": 125,
+          "type": "number",
+          "text": "125",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    },
+    {
+      "name": "Tail",
+      "hiddenRows": [
+        "11:1048576"
+      ],
+      "hiddenColumns": [
+        "D:XFD"
+      ],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 11,
+          "type": "number",
+          "text": "11",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B1",
+          "value2": 12,
+          "type": "number",
+          "text": "12",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C1",
+          "value2": 13,
+          "type": "number",
+          "text": "13",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": 21,
+          "type": "number",
+          "text": "21",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B2",
+          "value2": 22,
+          "type": "number",
+          "text": "22",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C2",
+          "value2": 23,
+          "type": "number",
+          "text": "23",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A3",
+          "value2": 31,
+          "type": "number",
+          "text": "31",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B3",
+          "value2": 32,
+          "type": "number",
+          "text": "32",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C3",
+          "value2": 33,
+          "type": "number",
+          "text": "33",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A4",
+          "value2": 41,
+          "type": "number",
+          "text": "41",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B4",
+          "value2": 42,
+          "type": "number",
+          "text": "42",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C4",
+          "value2": 43,
+          "type": "number",
+          "text": "43",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A5",
+          "value2": 51,
+          "type": "number",
+          "text": "51",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B5",
+          "value2": 52,
+          "type": "number",
+          "text": "52",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C5",
+          "value2": 53,
+          "type": "number",
+          "text": "53",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A6",
+          "value2": 61,
+          "type": "number",
+          "text": "61",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B6",
+          "value2": 62,
+          "type": "number",
+          "text": "62",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C6",
+          "value2": 63,
+          "type": "number",
+          "text": "63",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A7",
+          "value2": 71,
+          "type": "number",
+          "text": "71",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B7",
+          "value2": 72,
+          "type": "number",
+          "text": "72",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C7",
+          "value2": 73,
+          "type": "number",
+          "text": "73",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A8",
+          "value2": 81,
+          "type": "number",
+          "text": "81",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B8",
+          "value2": 82,
+          "type": "number",
+          "text": "82",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C8",
+          "value2": 83,
+          "type": "number",
+          "text": "83",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A9",
+          "value2": 91,
+          "type": "number",
+          "text": "91",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B9",
+          "value2": 92,
+          "type": "number",
+          "text": "92",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C9",
+          "value2": 93,
+          "type": "number",
+          "text": "93",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A10",
+          "value2": 101,
+          "type": "number",
+          "text": "101",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B10",
+          "value2": 102,
+          "type": "number",
+          "text": "102",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C10",
+          "value2": 103,
+          "type": "number",
+          "text": "103",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    },
+    {
+      "name": "Standard",
+      "hiddenRows": [],
+      "hiddenColumns": [
+        "A:A",
+        "C:XFD"
+      ],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 11,
+          "type": "number",
+          "text": "11",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B1",
+          "value2": 12,
+          "type": "number",
+          "text": "12",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C1",
+          "value2": 13,
+          "type": "number",
+          "text": "13",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": 21,
+          "type": "number",
+          "text": "21",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B2",
+          "value2": 22,
+          "type": "number",
+          "text": "22",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C2",
+          "value2": 23,
+          "type": "number",
+          "text": "23",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A3",
+          "value2": 31,
+          "type": "number",
+          "text": "31",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B3",
+          "value2": 32,
+          "type": "number",
+          "text": "32",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C3",
+          "value2": 33,
+          "type": "number",
+          "text": "33",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    }
+  ],
+  "names": [],
+  "tables": []
+}

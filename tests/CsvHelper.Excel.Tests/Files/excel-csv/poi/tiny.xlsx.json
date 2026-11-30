@@ -1,0 +1,14 @@
+{
+  "file": "poi/tiny.xlsx",
+  "sha256": "be14e270cc1e5341e249958795cef9d989d10d94743be453763ee5d935397b42",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Data",
+      "used": "A1",
+      "bom": true,
+      "csv": "tiny\r\n"
+    }
+  ]
+}

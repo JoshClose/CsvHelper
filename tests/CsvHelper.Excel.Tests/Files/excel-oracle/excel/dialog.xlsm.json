@@ -1,0 +1,25 @@
+{
+  "file": "excel/dialog.xlsm",
+  "sha256": "b9c338af690049ac8637bde7ceca29d9971cf6aabb1b50a5a2db457c1bba292c",
+  "excel": "16.0",
+  "build": "20625",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Plain",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "plain",
+          "type": "text",
+          "numberFormat": "General"
+        }
+      ]
+    }
+  ],
+  "names": [],
+  "tables": []
+}

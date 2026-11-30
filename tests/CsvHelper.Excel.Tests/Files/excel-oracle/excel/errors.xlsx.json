@@ -1,0 +1,461 @@
+{
+  "file": "excel/errors.xlsx",
+  "sha256": "5a05e9efe2ec9009ab696530c4be076efba73d5051059f5086549ae29f979528",
+  "excel": "16.0",
+  "build": "20625",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Errors",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "cverr 2000",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B1",
+          "value2": "#NULL!",
+          "type": "error",
+          "text": "#NULL!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D1",
+          "value2": "spill",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E1",
+          "value2": "#SPILL!",
+          "type": "error",
+          "text": "#SPILL!",
+          "numberFormat": "General",
+          "formula": "=SEQUENCE(3)"
+        },
+        {
+          "cell": "K1",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": "cverr 2007",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B2",
+          "value2": "#DIV/0!",
+          "type": "error",
+          "text": "#DIV/0!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E2",
+          "value2": "block",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "K2",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A3",
+          "value2": "cverr 2015",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B3",
+          "value2": "#VALUE!",
+          "type": "error",
+          "text": "#VALUE!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D3",
+          "value2": "calc filter",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E3",
+          "value2": "#CALC!",
+          "type": "error",
+          "text": "#CALC!",
+          "numberFormat": "General",
+          "formula": "=FILTER(K1:K3,K1:K3>100)"
+        },
+        {
+          "cell": "K3",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A4",
+          "value2": "cverr 2023",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B4",
+          "value2": "#REF!",
+          "type": "error",
+          "text": "#REF!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D4",
+          "value2": "calc lambda",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E4",
+          "value2": "#CALC!",
+          "type": "error",
+          "text": "#CALC!",
+          "numberFormat": "General",
+          "formula": "=LAMBDA(x,x)"
+        },
+        {
+          "cell": "A5",
+          "value2": "cverr 2029",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B5",
+          "value2": "#NAME?",
+          "type": "error",
+          "text": "#NAME?",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D5",
+          "value2": "field",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E5",
+          "value2": "#FIELD!",
+          "type": "error",
+          "text": "#FIELD!",
+          "numberFormat": "General",
+          "formula": "=K1.Price"
+        },
+        {
+          "cell": "A6",
+          "value2": "cverr 2036",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B6",
+          "value2": "#NUM!",
+          "type": "error",
+          "text": "#NUM!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D6",
+          "value2": "div0",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E6",
+          "value2": "#DIV/0!",
+          "type": "error",
+          "text": "#DIV/0!",
+          "numberFormat": "General",
+          "formula": "=1/0"
+        },
+        {
+          "cell": "A7",
+          "value2": "cverr 2042",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B7",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D7",
+          "value2": "name",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E7",
+          "value2": "#NAME?",
+          "type": "error",
+          "text": "#NAME?",
+          "numberFormat": "General",
+          "formula": "=NOSUCHFUNC(1)"
+        },
+        {
+          "cell": "A8",
+          "value2": "cverr 2043",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B8",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D8",
+          "value2": "num",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E8",
+          "value2": "#NUM!",
+          "type": "error",
+          "text": "#NUM!",
+          "numberFormat": "General",
+          "formula": "=SQRT(-1)"
+        },
+        {
+          "cell": "A9",
+          "value2": "cverr 2044",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D9",
+          "value2": "null",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E9",
+          "value2": "#NULL!",
+          "type": "error",
+          "text": "#NULL!",
+          "numberFormat": "General",
+          "formula": "=K1:K2 L1:L2"
+        },
+        {
+          "cell": "A10",
+          "value2": "cverr 2045",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B10",
+          "value2": "#SPILL!",
+          "type": "error",
+          "text": "#SPILL!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D10",
+          "value2": "ref",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E10",
+          "value2": "#REF!",
+          "type": "error",
+          "text": "#REF!",
+          "numberFormat": "General",
+          "formula": "=INDIRECT(\"Nope!A1\")"
+        },
+        {
+          "cell": "A11",
+          "value2": "cverr 2046",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B11",
+          "value2": "#CONNECT!",
+          "type": "error",
+          "text": "#CONNECT!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D11",
+          "value2": "na",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E11",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General",
+          "formula": "=XLOOKUP(99,K1:K3,K1:K3)"
+        },
+        {
+          "cell": "A12",
+          "value2": "cverr 2047",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B12",
+          "value2": "#BLOCKED!",
+          "type": "error",
+          "text": "#BLOCKED!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D12",
+          "value2": "value",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E12",
+          "value2": "#VALUE!",
+          "type": "error",
+          "text": "#VALUE!",
+          "numberFormat": "General",
+          "formula": "=\"a\"+1"
+        },
+        {
+          "cell": "A13",
+          "value2": "cverr 2048",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B13",
+          "value2": "#UNKNOWN!",
+          "type": "error",
+          "text": "#UNKNOWN!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A14",
+          "value2": "cverr 2049",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B14",
+          "value2": "#FIELD!",
+          "type": "error",
+          "text": "#FIELD!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A15",
+          "value2": "cverr 2050",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B15",
+          "value2": "#CALC!",
+          "type": "error",
+          "text": "#CALC!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A16",
+          "value2": "cverr 2051",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A17",
+          "value2": "cverr 2052",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A18",
+          "value2": "cverr 2053",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A19",
+          "value2": "cverr 2054",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A20",
+          "value2": "cverr 2055",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A21",
+          "value2": "cverr 2056",
+          "type": "text",
+          "numberFormat": "General"
+        }
+      ]
+    }
+  ],
+  "names": [
+    {
+      "name": "_xlfn._FV",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn._xlws.FILTER",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.LAMBDA",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.SEQUENCE",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlfn.XLOOKUP",
+      "refersTo": "=#NAME?",
+      "visible": false
+    },
+    {
+      "name": "_xlpm.x",
+      "refersTo": "=#NAME?",
+      "visible": false
+    }
+  ],
+  "tables": []
+}
