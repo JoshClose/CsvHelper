@@ -136,11 +136,7 @@ internal sealed class MergedCells
 					{
 						if (scanner.IsStartTag("mergeCell"u8))
 						{
-							if ((long)(ranges.Count + 1) * BytesPerRange > maxSize)
-							{
-								throw new InvalidDataException($"The merged cells of {scanner.Window.PartName} take more than ExcelReaderOptions.MaxPartSize ({maxSize} bytes).");
-							}
-
+							CheckRoom(ranges.Count, maxSize, scanner.Window.PartName);
 							ranges.Add(ReadRange(scanner, location));
 						}
 
@@ -149,7 +145,7 @@ internal sealed class MergedCells
 				}
 
 				// Nothing after the list is read.
-				return ranges.Count == 0 ? null : Create(ranges.ToArray(), location, scanner.Window.PartName, listOffset);
+				return ranges.Count == 0 ? null : Create(ranges.ToArray(), location, scanner.Window.PartName, listOffset, maxSize);
 			}
 
 			// A raw skip that stopped at "</sheetData>" in an attribute value leaves the worksheet at the next end tag.
@@ -205,15 +201,39 @@ internal sealed class MergedCells
 		throw Error(location, scanner.Window.PartName, offset, "a mergeCell has no ref");
 	}
 
-	/// <summary>Sorts the ranges, checks that none overlaps another, and orders them by their last rows.</summary>
-	/// <param name="ranges">The ranges, in the file's order.</param>
+	/// <summary>
+	/// Checks that one more range fits in what the ranges may take, before a loader holds it: each counts
+	/// <see cref="BytesPerRange"/> toward <c>ExcelReaderOptions.MaxPartSize</c>, so that a sheet of more ranges than that
+	/// stops before they are held.
+	/// </summary>
+	/// <param name="count">The ranges held so far.</param>
+	/// <param name="maxSize">The most bytes the ranges can take: <c>ExcelReaderOptions.MaxPartSize</c>.</param>
+	/// <param name="partName">The part the ranges are in (or <c>the Workbook stream</c> for an <c>.xls</c>), for the error.</param>
+	/// <exception cref="InvalidDataException">One more range would take more than <paramref name="maxSize"/>.</exception>
+	public static void CheckRoom(int count, long maxSize, string partName)
+	{
+		if ((long)(count + 1) * BytesPerRange > maxSize)
+		{
+			throw new InvalidDataException($"The merged cells of {partName} take more than ExcelReaderOptions.MaxPartSize ({maxSize} bytes).");
+		}
+	}
+
+	/// <summary>
+	/// Makes a sheet's merged ranges from what its loader found, whatever the format: checks that they fit in what they may
+	/// take (<see cref="CheckRoom"/>, which a loader also calls as it collects them), sorts them, checks that none overlaps
+	/// another, and orders them by their last rows.
+	/// </summary>
+	/// <param name="ranges">The ranges, in the file's order, at least one; the array is sorted in place.</param>
 	/// <param name="location">The sheet's locations, for errors.</param>
-	/// <param name="partName">The part's name, for errors.</param>
-	/// <param name="listOffset">The offset of <c>mergeCells</c> in the part, for errors.</param>
+	/// <param name="partName">The part's name, for errors: the sheet's part, or <c>the Workbook stream</c> for an <c>.xls</c>.</param>
+	/// <param name="listOffset">The offset in the part of the ranges' list (<c>mergeCells</c>, or its record), for errors.</param>
+	/// <param name="maxSize">The most bytes the ranges can take: <c>ExcelReaderOptions.MaxPartSize</c>.</param>
 	/// <returns>The ranges.</returns>
 	/// <exception cref="CsvFormatException">Two ranges overlap.</exception>
-	private static MergedCells Create(ExcelRange[] ranges, SheetLocation location, string partName, long listOffset)
+	/// <exception cref="InvalidDataException">The ranges take more than <paramref name="maxSize"/>.</exception>
+	public static MergedCells Create(ExcelRange[] ranges, SheetLocation location, string partName, long listOffset, long maxSize)
 	{
+		CheckRoom(ranges.Length - 1, maxSize, partName);
 		if (!IsSorted(ranges))
 		{
 			Array.Sort(ranges, CompareStarts);

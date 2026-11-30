@@ -253,6 +253,76 @@ internal sealed class WorkbookPart
 		return workbook;
 	}
 
+	/// <summary>
+	/// Finds a sheet's part from its relationship id, as a workbook part lists it in either format (an <c>.xlsx</c>'s
+	/// <c>sheet</c>, an <c>.xlsb</c>'s <c>BrtBundleSh</c>): its kind from the relationship's type, and its part when the
+	/// package has it. A sheet whose part can't be found is still listed, in its place, with why; opening it throws.
+	/// </summary>
+	/// <param name="name">The sheet's name.</param>
+	/// <param name="index">The sheet's 0-based place in tab order.</param>
+	/// <param name="visibility">Whether the sheet shows as a tab.</param>
+	/// <param name="id">The sheet's relationship id, or <see langword="null"/> when it has none.</param>
+	/// <param name="relationships">The workbook part's relationships, or <see langword="null"/> when it has none.</param>
+	/// <param name="archive">The package, to see whether the sheet's part is there.</param>
+	/// <param name="workbookPartName">The workbook part's name, for the problem of a missing relationships part.</param>
+	/// <param name="missingId">The problem of a sheet without a relationship id, as a clause.</param>
+	/// <returns>The sheet.</returns>
+	internal static WorkbookSheet Locate(
+		string name, int index, ExcelSheetVisibility visibility, string? id, Relationships? relationships, PackageArchive archive, string workbookPartName, string missingId)
+	{
+		if (id is null)
+		{
+			return new WorkbookSheet(name, index, visibility, ExcelSheetKind.Worksheet, null, missingId);
+		}
+
+		var relationship = relationships?.Find(id);
+		if (relationship is null)
+		{
+			var where = relationships?.Name ?? Excel.PartName.RelationshipsOf(workbookPartName);
+
+			return new WorkbookSheet(name, index, visibility, ExcelSheetKind.Worksheet, null, $"its relationship {id} is missing from {where}");
+		}
+
+		var kind = KindOf(relationship.TypeName);
+		if (kind is null)
+		{
+			return new WorkbookSheet(name, index, visibility, ExcelSheetKind.Worksheet, null, $"its relationship {id} has the type {relationship.Type}, which is not a sheet's");
+		}
+
+		if (relationship.Target is null)
+		{
+			return new WorkbookSheet(name, index, visibility, kind.Value, null, $"its relationship {id} is to a file outside the workbook");
+		}
+
+		if (!archive.Contains(relationship.Target))
+		{
+			return new WorkbookSheet(name, index, visibility, kind.Value, null, $"its part {relationship.Target} is missing");
+		}
+
+		return new WorkbookSheet(name, index, visibility, kind.Value, relationship.Target, null);
+	}
+
+	/// <summary>
+	/// Keeps the first of each defined name, as Excel reads them: of two names with one name, ignoring case, and one scope,
+	/// the first counts.
+	/// </summary>
+	/// <param name="names">The names, in the order the workbook part lists them.</param>
+	/// <returns>The names kept, in order.</returns>
+	internal static List<WorkbookName> FirstOfEach(IReadOnlyCollection<WorkbookName> names)
+	{
+		var seen = new HashSet<(string Name, int Scope)>(new NameComparer());
+		var kept = new List<WorkbookName>(names.Count);
+		foreach (var name in names)
+		{
+			if (seen.Add((name.Name, name.LocalSheetId ?? -1)))
+			{
+				kept.Add(name);
+			}
+		}
+
+		return kept;
+	}
+
 	/// <summary>The kind of sheet a relationship's type names.</summary>
 	/// <param name="typeName">The last segment of the relationship's type.</param>
 	/// <returns>The kind, or <see langword="null"/> when the type is not a sheet's.</returns>
@@ -391,8 +461,6 @@ internal sealed class WorkbookPart
 	/// <exception cref="InvalidDataException">A name's <c>localSheetId</c> is not a sheet's index.</exception>
 	private void CheckNames()
 	{
-		var seen = new HashSet<(string Name, int Scope)>(new NameComparer());
-		var kept = new List<WorkbookName>(names.Count);
 		foreach (var name in names)
 		{
 			if (name.LocalSheetId >= sheets.Count)
@@ -401,13 +469,9 @@ internal sealed class WorkbookPart
 
 				throw new InvalidDataException($"The defined name \"{name.Name}\" of {PartName} has the localSheetId {name.LocalSheetId}, which is not a sheet's index: {range}.");
 			}
-
-			if (seen.Add((name.Name, name.LocalSheetId ?? -1)))
-			{
-				kept.Add(name);
-			}
 		}
 
+		var kept = FirstOfEach(names);
 		names.Clear();
 		names.AddRange(kept);
 	}
@@ -494,37 +558,7 @@ internal sealed class WorkbookPart
 			throw scanner.Error("a sheet has no name");
 		}
 
-		var index = sheets.Count;
-		if (id is null)
-		{
-			return new WorkbookSheet(name, index, visibility, ExcelSheetKind.Worksheet, null, "it has no relationship id (r:id)");
-		}
-
-		var relationship = relationships?.Find(id);
-		if (relationship is null)
-		{
-			var where = relationships?.Name ?? Excel.PartName.RelationshipsOf(PartName);
-
-			return new WorkbookSheet(name, index, visibility, ExcelSheetKind.Worksheet, null, $"its relationship {id} is missing from {where}");
-		}
-
-		var kind = KindOf(relationship.TypeName);
-		if (kind is null)
-		{
-			return new WorkbookSheet(name, index, visibility, ExcelSheetKind.Worksheet, null, $"its relationship {id} has the type {relationship.Type}, which is not a sheet's");
-		}
-
-		if (relationship.Target is null)
-		{
-			return new WorkbookSheet(name, index, visibility, kind.Value, null, $"its relationship {id} is to a file outside the workbook");
-		}
-
-		if (!archive.Contains(relationship.Target))
-		{
-			return new WorkbookSheet(name, index, visibility, kind.Value, null, $"its part {relationship.Target} is missing");
-		}
-
-		return new WorkbookSheet(name, index, visibility, kind.Value, relationship.Target, null);
+		return Locate(name, sheets.Count, visibility, id, relationships, archive, PartName, "it has no relationship id (r:id)");
 	}
 
 	/// <summary>Compares a defined name's name, ignoring case as Excel does, and its scope.</summary>

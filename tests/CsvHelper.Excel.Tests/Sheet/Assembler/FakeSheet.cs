@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using System.Text;
 
 namespace CsvHelper.Excel.Tests.Sheet.Assembler;
 
@@ -69,9 +68,8 @@ internal static class FakeFormat
 
 	/// <summary>
 	/// Finds a fake sheet's merged ranges, reading its records through to them, as a binary format's pre-pass does: made
-	/// into <see cref="MergedCells"/> through <see cref="MergedCells.ReadAsync"/> over the ranges as a <c>mergeCells</c>
-	/// element, until Phase 10's step 10 gives <see cref="MergedCells"/> a factory, so that their checks and order are the
-	/// <c>.xlsx</c> loader's.
+	/// into <see cref="MergedCells"/> by its factory (<see cref="MergedCells.Create"/>, Phase 10's step 10), whose cap, sort
+	/// and overlap check are the <c>.xlsx</c> loader's, an error at the ranges' record.
 	/// </summary>
 	/// <param name="stream">The sheet's bytes, from its start; the caller disposes it.</param>
 	/// <param name="partName">The part's name, for errors.</param>
@@ -85,7 +83,7 @@ internal static class FakeFormat
 		var records = new FakeRecords(stream, partName, maxSize);
 		while (true)
 		{
-			if (!records.TryRead(out var type, out _, out var body))
+			if (!records.TryRead(out var type, out var offset, out var body))
 			{
 				if (records.Ended)
 				{
@@ -103,20 +101,17 @@ internal static class FakeFormat
 			}
 
 			var count = BinaryPrimitives.ReadInt32LittleEndian(body.Span);
-			var refs = new StringBuilder();
+			var ranges = new List<ExcelRange>();
 			for (var i = 0; i < count; i++)
 			{
 				var at = body.Span.Slice(4 + (16 * i));
-				var range = new ExcelRange(
+				MergedCells.CheckRoom(ranges.Count, maxSize, partName);
+				ranges.Add(new ExcelRange(
 					BinaryPrimitives.ReadInt32LittleEndian(at), BinaryPrimitives.ReadInt32LittleEndian(at.Slice(8)) + 1,
-					BinaryPrimitives.ReadInt32LittleEndian(at.Slice(4)), BinaryPrimitives.ReadInt32LittleEndian(at.Slice(12)) + 1);
-				refs.Append($"<mergeCell ref=\"{range}\"/>");
+					BinaryPrimitives.ReadInt32LittleEndian(at.Slice(4)), BinaryPrimitives.ReadInt32LittleEndian(at.Slice(12)) + 1));
 			}
 
-			var xml = Encoding.UTF8.GetBytes($"<worksheet xmlns=\"{TestPackage.MainNamespace}\"><mergeCells>{refs}</mergeCells></worksheet>");
-			using var scanner = new XmlScanner(new XmlWindow(new MemoryStream(xml), partName, Math.Max(maxSize, xml.Length)));
-
-			return await MergedCells.ReadAsync(scanner, sheetName, maxSize, async, cancellationToken);
+			return ranges.Count == 0 ? null : MergedCells.Create([.. ranges], new SheetLocation(sheetName), partName, offset, maxSize);
 		}
 	}
 }
@@ -522,11 +517,7 @@ internal sealed class FakeSheetScanner : ISheetScanner
 
 				if (!strings.TryGet(index, out var text))
 				{
-					var detail = strings.PartName is null ? $"it is shared string {index}, and the workbook has no shared strings"
-						: strings.Count == 0 ? $"it is shared string {index}, and {strings.PartName} has no strings"
-						: $"it is shared string {index}, past the last of {strings.PartName}, {strings.Count - 1}";
-
-					throw rows.Error(offset, detail, column, rows.Row);
+					throw rows.Error(offset, strings.MissingDetail(index), column, rows.Row);
 				}
 
 				if (!text.IsEmpty)

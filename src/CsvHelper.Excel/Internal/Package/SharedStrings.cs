@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Text;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -28,7 +29,8 @@ namespace CsvHelper.Excel;
 /// chunk is at <c>offset &gt;&gt; 22</c>, and its place there is <c>offset &amp; (4 MiB - 1)</c>. A string never crosses
 /// two chunks; when the next string starts in a later stretch, a string ends where its chunk's text does, which the table
 /// keeps for each chunk. A chunk of several strings takes one stretch. It is sized from the text still to come, as the
-/// part's declared size less the markup of the strings <c>uniqueCount</c> declares estimates it, from 256 bytes to 4 MiB,
+/// part's declared size less the markup of the strings <c>uniqueCount</c> declares estimates it (another format's loader
+/// gives its own estimate to the <see cref="Builder"/> every loader builds the table with), from 256 bytes to 4 MiB,
 /// so that a part that declares both honestly fills its chunks; since either can be wrong, once the estimate is used up
 /// each chunk is twice the one before. A string that outgrows its chunk while its text arrives moves, with what it has,
 /// to a new chunk, or grows the chunk when it has it to itself. A string longer than 4 MiB has a chunk of its own, which
@@ -150,6 +152,18 @@ internal sealed class SharedStrings
 		return true;
 	}
 
+	/// <summary>
+	/// What is wrong with a cell whose shared string the table doesn't have, as a clause for the cell's error: the one place
+	/// the binary formats' scanners take it from. <see cref="SheetScanner"/> keeps its own copy until Phase 10's step 16
+	/// moves it onto <see cref="RowAssembler"/>; the assembler's suite compares the formats' messages, so the two can't drift.
+	/// </summary>
+	/// <param name="index">The string's index the cell gives.</param>
+	/// <returns>The clause, such as "it is shared string 5, past the last of xl/sharedStrings.xml, 3".</returns>
+	public string MissingDetail(int index) =>
+		PartName is null ? $"it is shared string {index}, and the workbook has no shared strings"
+		: Count == 0 ? $"it is shared string {index}, and {PartName} has no strings"
+		: $"it is shared string {index}, past the last of {PartName}, {Count - 1}";
+
 	/// <summary>Reads a workbook's shared strings part.</summary>
 	/// <param name="archive">The package.</param>
 	/// <param name="partName">The shared strings part; <see langword="null"/>, or a part that is missing, gives <see cref="Empty"/>.</param>
@@ -236,31 +250,13 @@ internal sealed class SharedStrings
 
 	/// <summary>
 	/// Parses the part token by token, from what the window holds. Its state is kept between calls, so that a refill can
-	/// come between any two tokens: the text already decoded is in the chunks, not the window.
+	/// come between any two tokens: the text already decoded is in the table's <see cref="Builder"/>, not the window.
 	/// </summary>
 	private sealed class Parser
 	{
 		private readonly XmlScanner scanner;
 		private readonly long declaredSize;
-		private readonly int maxLength;
-		private readonly int maxChunk;
-		// The chunks at the stretch each starts at, and the offset where each one's text ends, once it has an end.
-		private byte[]?[] chunks = [];
-		private int[] ends = [];
-		// The chunk text goes in, its stretch, and whether it is an oversized string's own: no chunk before the first text,
-		// nor after an oversized string until the next text.
-		private byte[]? chunk;
-		private int slot;
-		private bool oversized;
-		// The bytes of text the part's declared size suggests, from the root, and the size of the last chunk of several
-		// strings, which the next doubles once the estimate is used up.
-		private long estimate;
-		private int lastSize;
-		// The offset the next text goes at, and the bytes of the strings before the current one.
-		private int length;
-		private int done;
-		private int[] starts = [0];
-		private int count;
+		private readonly Builder builder;
 		private Mode mode;
 		// The mode a skip goes back to, and the mode the end of a t goes back to (String or Run).
 		private Mode resume;
@@ -271,6 +267,7 @@ internal sealed class SharedStrings
 		private bool runPreserves;
 		private bool trimText;
 		private int skipDepth;
+		// Where the current t's text starts in its string: the bytes the string had before it.
 		private int textStart;
 
 		/// <summary>Creates the parser.</summary>
@@ -281,15 +278,10 @@ internal sealed class SharedStrings
 		/// <exception cref="ArgumentOutOfRangeException"><paramref name="maxChunk"/> is out of its range.</exception>
 		public Parser(XmlScanner scanner, long declaredSize, int maxLength, int maxChunk)
 		{
-			if (maxChunk is < 1 or > MaxChunk)
-			{
-				throw new ArgumentOutOfRangeException(nameof(maxChunk));
-			}
-
+			// The table's errors are the XML's, at the token being read.
+			builder = new Builder(scanner.Error, maxLength, maxChunk);
 			this.scanner = scanner;
 			this.declaredSize = declaredSize;
-			this.maxLength = maxLength;
-			this.maxChunk = maxChunk;
 		}
 
 		/// <summary>Parses the tokens the window holds.</summary>
@@ -339,34 +331,9 @@ internal sealed class SharedStrings
 			}
 		}
 
-		/// <summary>
-		/// Makes the table: the current chunk's text ends at the last string's end, the last chunk and the starts are trimmed
-		/// when more than an eighth of them is spare, and the chunks reach the stretch of the last string's end, where an
-		/// empty string can start.
-		/// </summary>
+		/// <summary>Makes the table, of the part's strings (<see cref="Builder.ToTable"/>).</summary>
 		/// <returns>The shared strings.</returns>
-		public SharedStrings ToTable()
-		{
-			if (chunk is not null)
-			{
-				Close(length);
-			}
-
-			var used = count + 1;
-			if (starts.Length - used > used / 8)
-			{
-				Array.Resize(ref starts, used);
-			}
-
-			var slots = (starts[count] >> SlotBits) + 1;
-			if (chunks.Length != slots)
-			{
-				Array.Resize(ref chunks, slots);
-				Array.Resize(ref ends, slots);
-			}
-
-			return new SharedStrings(chunks, ends, starts, count, scanner.Window.PartName);
-		}
+		public SharedStrings ToTable() => builder.ToTable(scanner.Window.PartName);
 
 		/// <summary>Handles a start tag: the root, a string, a run or a text, or an element to skip.</summary>
 		/// <exception cref="InvalidDataException">The root element is not <c>sst</c>.</exception>
@@ -390,7 +357,7 @@ internal sealed class SharedStrings
 					{
 						if (scanner.IsEmptyElement)
 						{
-							EndString();
+							builder.EndString();
 						}
 						else
 						{
@@ -449,16 +416,12 @@ internal sealed class SharedStrings
 			switch (mode)
 			{
 				case Mode.Text:
-					// A t with text has it in the chunk, from textStart: a string moves whole.
-					if (length > textStart)
+					// A t with text has it in the string, from textStart: a string moves whole.
+					if (builder.StringLength > textStart)
 					{
-						var place = textStart - (slot << SlotBits);
-						if (trimText)
-						{
-							length = textStart + XmlText.TrimWhitespace(chunk.AsSpan(place, length - textStart));
-						}
-
-						length = textStart + XmlText.DecodeEscapes(chunk.AsSpan(place, length - textStart));
+						var text = builder.StringText(textStart);
+						var length = trimText ? XmlText.TrimWhitespace(text) : text.Length;
+						builder.Truncate(textStart + XmlText.DecodeEscapes(text.Slice(0, length)));
 					}
 
 					mode = textParent;
@@ -469,7 +432,7 @@ internal sealed class SharedStrings
 
 					break;
 				case Mode.String:
-					EndString();
+					builder.EndString();
 					mode = Mode.Table;
 
 					break;
@@ -484,14 +447,14 @@ internal sealed class SharedStrings
 				return;
 			}
 
-			textStart = length;
+			textStart = builder.StringLength;
 			textParent = mode;
 			trimText = !(scanner.SpaceOf() ?? (mode == Mode.Run ? runPreserves : stringPreserves));
 			mode = Mode.Text;
 		}
 
 		/// <summary>Adds the decoded XML of a text or CDATA token to the string; the escapes wait for the end of its <c>t</c>.</summary>
-		/// <exception cref="InvalidDataException">The text has a bad reference, or the strings would pass <see cref="maxLength"/> bytes or the last offset.</exception>
+		/// <exception cref="InvalidDataException">The text has a bad reference, or the strings would pass what the table can hold.</exception>
 		private void Append()
 		{
 			var raw = scanner.Content.Length;
@@ -500,12 +463,11 @@ internal sealed class SharedStrings
 				return;
 			}
 
-			// The bytes the strings can still take: the text of each, a moved string's counted once.
-			var room = maxLength - done - (length - starts[count]);
-			if (raw <= room)
+			// The bytes the strings can still take: the text of each, a moved string's counted once. Checked once, here, as the
+			// span is then the chunk's room, the decoded text being no longer than its XML.
+			if (raw <= builder.Room)
 			{
-				MakeRoom(raw);
-				length += scanner.DecodeContent(chunk.AsSpan(length - (slot << SlotBits)));
+				builder.Advance(scanner.DecodeContent(builder.GetSpanUnchecked(raw)));
 
 				return;
 			}
@@ -513,14 +475,269 @@ internal sealed class SharedStrings
 			// At the limit, the XML can be longer than the room left while its decoded text still fits.
 			var decoded = new byte[raw];
 			var written = scanner.DecodeContent(decoded);
-			if (written > room)
+			decoded.AsSpan(0, written).CopyTo(builder.GetSpan(written));
+			builder.Advance(written);
+		}
+
+		/// <summary>The root's <c>uniqueCount</c>, the number of strings it declares.</summary>
+		/// <returns>The count, or 0 when it has none, or one that is not a count: it is only a hint.</returns>
+		private int UniqueCount()
+		{
+			var attributes = scanner.Attributes;
+			while (attributes.MoveNext())
 			{
-				throw TooLong();
+				if (attributes.IsName("uniqueCount"u8))
+				{
+					var value = attributes.Value;
+
+					return Utf8Parser.TryParse(value, out int uniqueCount, out var consumed) && consumed == value.Length && uniqueCount > 0 ? uniqueCount : 0;
+				}
 			}
 
-			MakeRoom(written);
-			decoded.AsSpan(0, written).CopyTo(chunk.AsSpan(length - (slot << SlotBits)));
-			length += written;
+			return 0;
+		}
+
+		/// <summary>
+		/// Makes the first room for the strings <c>uniqueCount</c> declares, and estimates their text: the part's declared size
+		/// less their markup, or 256 bytes when the markup is more (<see cref="Builder.Reserve"/>).
+		/// </summary>
+		/// <param name="uniqueCount">The strings the root declares; 0 when it declares none.</param>
+		private void Reserve(int uniqueCount)
+		{
+			var markup = (long)MarkupPerString * uniqueCount;
+			builder.Reserve(uniqueCount, markup < declaredSize ? declaredSize - markup : MinChunk);
+		}
+	}
+
+	/// <summary>
+	/// Builds a table of strings as their UTF-8 text arrives, for each format's loader: a string's text is written in pieces
+	/// into the span <see cref="GetSpan"/> gives and kept with <see cref="Advance"/>, rewritten in place where the format needs
+	/// it (<see cref="StringText"/>, <see cref="Truncate"/>), and ended with <see cref="EndString"/>; then <see cref="ToTable"/>
+	/// makes the table, whose chunks are as the type's remarks say.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The loader gives the estimate of the text to come, which sizes the chunks (<see cref="Reserve"/>): XML's is its part's
+	/// declared size less the strings' markup, a binary part's its own.
+	/// </para>
+	/// <para>
+	/// The text has two bounds. The table's, <c>maxLength</c> (<c>Array.MaxLength</c> unless a test says less: the most bytes,
+	/// and one more than the most strings), past which the error says the table can't hold more. And the text's limit,
+	/// <c>maxText</c>, for a loader whose text can be larger than the part it reads, as UTF-16 text is once it is UTF-8 (up to
+	/// 1.5 times), or an <c>.xls</c>'s table, which no part's size bounds: <c>ExcelReaderOptions.MaxPartSize</c>, past which
+	/// the error names it. Both count the text the strings keep, a moved string's once. The errors are the loader's, made by
+	/// its factory, so that they say where in its part they are.
+	/// </para>
+	/// </remarks>
+	internal sealed class Builder
+	{
+		private readonly Func<string, InvalidDataException> error;
+		private readonly int maxLength;
+		private readonly int maxChunk;
+		// The most bytes of text the strings can take: maxLength, or the text's limit when that is less (limited).
+		private readonly int maxText;
+		private readonly bool limited;
+		// The chunks at the stretch each starts at, and the offset where each one's text ends, once it has an end.
+		private byte[]?[] chunks = [];
+		private int[] ends = [];
+		// The chunk text goes in, its stretch, and whether it is an oversized string's own: no chunk before the first text,
+		// nor after an oversized string until the next text.
+		private byte[]? chunk;
+		private int slot;
+		private bool oversized;
+		// The bytes of text the loader estimates are to come, and the size of the last chunk of several strings, which the
+		// next doubles once the estimate is used up.
+		private long estimate;
+		private int lastSize;
+		// The offset the next text goes at, and the bytes of the strings before the current one.
+		private int length;
+		private int done;
+		private int[] starts = [0];
+		private int count;
+
+		/// <summary>Creates the builder.</summary>
+		/// <param name="error">Makes the exception for strings the table can't take, from what is wrong as a clause, in the loader's part.</param>
+		/// <param name="maxLength">The most bytes, and one more than the most strings, the table holds: <c>Array.MaxLength</c> unless a test says less.</param>
+		/// <param name="maxChunk">The most bytes a chunk of several strings has: from 1 byte to 4 MiB (the default), less only for tests.</param>
+		/// <param name="maxText">The most bytes of text the strings may take (<c>ExcelReaderOptions.MaxPartSize</c>); no limit but the table's by default.</param>
+		/// <exception cref="ArgumentNullException"><paramref name="error"/> is <see langword="null"/>.</exception>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="maxChunk"/> is out of its range.</exception>
+		public Builder(Func<string, InvalidDataException> error, int maxLength = int.MaxValue, int maxChunk = MaxChunk, long maxText = long.MaxValue)
+		{
+			ArgumentNullException.ThrowIfNull(error);
+			if (maxChunk is < 1 or > MaxChunk)
+			{
+				throw new ArgumentOutOfRangeException(nameof(maxChunk));
+			}
+
+			this.error = error;
+			this.maxLength = Math.Min(maxLength, Array.MaxLength);
+			this.maxChunk = maxChunk;
+			this.maxText = (int)Math.Min(maxText, this.maxLength);
+			limited = maxText < this.maxLength;
+		}
+
+		/// <summary>The number of strings ended.</summary>
+		public int Count => count;
+
+		/// <summary>The bytes of the current string so far.</summary>
+		public int StringLength
+		{
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get => length - starts[count];
+		}
+
+		/// <summary>The bytes of text the strings can still take, the current one's included: what <see cref="GetSpan"/> can give.</summary>
+		public int Room
+		{
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get => maxText - done - (length - starts[count]);
+		}
+
+		/// <summary>
+		/// Makes the first room for the strings a part declares, capped, and takes the loader's estimate of their text, which
+		/// sizes the chunks: either can be wrong, and the estimate only sizes chunks, each at most 4 MiB; the first waits for the
+		/// first text, so that a table without text has none. Called once, before the first string.
+		/// </summary>
+		/// <param name="uniqueCount">The strings the part declares; 0 when it declares none.</param>
+		/// <param name="estimate">The bytes of UTF-8 text the loader expects.</param>
+		/// <exception cref="InvalidOperationException">A string was begun already.</exception>
+		public void Reserve(int uniqueCount, long estimate)
+		{
+			if (count > 0 || length > 0)
+			{
+				throw new InvalidOperationException("The table's room is made before its first string.");
+			}
+
+			var strings = Math.Min(Math.Max(uniqueCount, MinCount), MaxInitialCount);
+			starts = new int[Math.Min(strings + 1, maxLength)];
+			this.estimate = estimate;
+		}
+
+		/// <summary>
+		/// Gives room for more of the current string: the span where its next <paramref name="bytes"/> go. Write them, then
+		/// <see cref="Advance"/> by the bytes written, at most <paramref name="bytes"/>. Getting room can move the string, with
+		/// what it has, to a new chunk (see <see cref="MakeRoom"/>).
+		/// </summary>
+		/// <param name="bytes">The most bytes to write: no more than <see cref="Room"/>.</param>
+		/// <returns>The span, of <paramref name="bytes"/> bytes.</returns>
+		/// <exception cref="InvalidDataException">The strings would pass what the table can hold, or the text's limit.</exception>
+		public Span<byte> GetSpan(int bytes)
+		{
+			if (bytes > Room)
+			{
+				throw TooLong(true);
+			}
+
+			if (bytes <= 0)
+			{
+				return default;
+			}
+
+			return GetSpanUnchecked(bytes).Slice(0, bytes);
+		}
+
+		/// <summary>
+		/// Gives room for more of the current string, as <see cref="GetSpan"/> does, for a caller that has checked
+		/// <see cref="Room"/> itself: the chunk's room from where the next bytes go, at least <paramref name="bytes"/>. The XML
+		/// loader's path for each text: one check of the room, and the call to make room, as before the builder.
+		/// </summary>
+		/// <param name="bytes">The most bytes to write: from 1 to <see cref="Room"/>, which the caller has checked.</param>
+		/// <returns>The span, of at least <paramref name="bytes"/> bytes.</returns>
+		/// <exception cref="InvalidDataException">The chunk would pass the last offset.</exception>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public Span<byte> GetSpanUnchecked(int bytes)
+		{
+			MakeRoom(bytes);
+
+			return chunk.AsSpan(length - (slot << SlotBits));
+		}
+
+		/// <summary>Keeps bytes written into the span <see cref="GetSpan"/> gave as the current string's next.</summary>
+		/// <param name="bytes">The bytes written: no more than the span's length.</param>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Advance(int bytes) => length += bytes;
+
+		/// <summary>
+		/// The current string's text from a place in it, to rewrite in place (as XML trims a text and decodes its escapes),
+		/// before <see cref="Truncate"/> keeps what is left. Valid until the next <see cref="GetSpan"/>.
+		/// </summary>
+		/// <param name="from">The place in the string: its bytes before it, less than <see cref="StringLength"/>.</param>
+		/// <returns>The string's bytes from <paramref name="from"/>.</returns>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public Span<byte> StringText(int from)
+		{
+			var start = starts[count] + from;
+
+			return chunk.AsSpan(start - (slot << SlotBits), length - start);
+		}
+
+		/// <summary>Cuts the current string to a length, after a rewrite in place has shortened it.</summary>
+		/// <param name="bytes">The string's new length: no more than <see cref="StringLength"/>.</param>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Truncate(int bytes) => length = starts[count] + bytes;
+
+		/// <summary>Ends the current string at its length; after an oversized string, the next starts at the next stretch.</summary>
+		/// <exception cref="InvalidDataException">The table would pass its most strings, or the last offset.</exception>
+		public void EndString()
+		{
+			if (count + 1 == starts.Length)
+			{
+				if (starts.Length >= maxLength)
+				{
+					throw error($"it has more than {maxLength - 1} strings, the most the table can hold");
+				}
+
+				var size = Math.Max(2L * starts.Length, MinCount + 1);
+				Array.Resize(ref starts, (int)Math.Min(size, maxLength));
+			}
+
+			done += length - starts[count];
+			if (oversized)
+			{
+				// No text follows it in its chunk.
+				Close(length);
+				oversized = false;
+				var next = ((long)length + SlotMask) & ~(long)SlotMask;
+				if (next > int.MaxValue)
+				{
+					throw TooLong(false);
+				}
+
+				length = (int)next;
+			}
+
+			starts[++count] = length;
+		}
+
+		/// <summary>
+		/// Makes the table: the current chunk's text ends at the last string's end, the last chunk and the starts are trimmed
+		/// when more than an eighth of them is spare, and the chunks reach the stretch of the last string's end, where an
+		/// empty string can start. A string begun but not ended is left out.
+		/// </summary>
+		/// <param name="partName">The part the strings are from, for the messages of cells that index them.</param>
+		/// <returns>The shared strings.</returns>
+		public SharedStrings ToTable(string? partName)
+		{
+			if (chunk is not null)
+			{
+				Close(length);
+			}
+
+			var used = count + 1;
+			if (starts.Length - used > used / 8)
+			{
+				Array.Resize(ref starts, used);
+			}
+
+			var slots = (starts[count] >> SlotBits) + 1;
+			if (chunks.Length != slots)
+			{
+				Array.Resize(ref chunks, slots);
+				Array.Resize(ref ends, slots);
+			}
+
+			return new SharedStrings(chunks, ends, starts, count, partName);
 		}
 
 		/// <summary>
@@ -529,9 +746,9 @@ internal sealed class SharedStrings
 		/// closed where the string began. A chunk of several strings takes what the estimate says is still to come, from 256
 		/// bytes to <see cref="maxChunk"/>; once the estimate is used up, or has less left than the string needs, it is twice
 		/// the last. A string that needs more than <see cref="maxChunk"/> has a chunk of its own, at least twice what it
-		/// holds. Either way a string of many runs grows by doubling, never by one copy a run.
+		/// holds. Either way a string of many pieces grows by doubling, never by one copy a piece.
 		/// </summary>
-		/// <param name="bytes">The bytes to make room for: no more than the strings can still take.</param>
+		/// <param name="bytes">The bytes to make room for: no more than <see cref="Room"/>.</param>
 		/// <exception cref="InvalidDataException">The chunk would pass the last offset.</exception>
 		private void MakeRoom(int bytes)
 		{
@@ -550,15 +767,15 @@ internal sealed class SharedStrings
 			var nextFirst = (long)next << SlotBits;
 			if (next >= MaxSlots || need > int.MaxValue - nextFirst)
 			{
-				throw TooLong();
+				throw TooLong(false);
 			}
 
 			// What the estimate says is still to come includes the string's bytes. Sized only by it, a string that needs more
-			// would grow by what it needs, one copy a run.
+			// would grow by what it needs, one copy a piece.
 			var own = need > maxChunk;
 			var left = estimate - done;
 			var size = own ? 2L * held : Math.Min(Math.Max(left >= need ? left : 2L * lastSize, MinChunk), maxChunk);
-			size = Math.Min(Math.Max(size, need), Math.Min(int.MaxValue - nextFirst, maxLength - done));
+			size = Math.Min(Math.Max(size, need), Math.Min(int.MaxValue - nextFirst, maxText - done));
 			var grown = new byte[(int)size];
 			if (held > 0)
 			{
@@ -586,43 +803,9 @@ internal sealed class SharedStrings
 				lastSize = grown.Length;
 			}
 
-			// The string's start, and its t's, move with its text.
-			textStart = (int)nextFirst + (textStart - start);
+			// The string's start moves with its text.
 			starts[count] = (int)nextFirst;
 			length = (int)nextFirst + held;
-		}
-
-		/// <summary>Ends a string at the length; after an oversized string, the next starts at the next stretch.</summary>
-		/// <exception cref="InvalidDataException">The table would pass <see cref="maxLength"/> entries, or the last offset.</exception>
-		private void EndString()
-		{
-			if (count + 1 == starts.Length)
-			{
-				if (starts.Length >= maxLength)
-				{
-					throw scanner.Error($"it has more than {maxLength - 1} strings, the most the table can hold");
-				}
-
-				var size = Math.Max(2L * starts.Length, MinCount + 1);
-				Array.Resize(ref starts, (int)Math.Min(size, maxLength));
-			}
-
-			done += length - starts[count];
-			if (oversized)
-			{
-				// No text follows it in its chunk.
-				Close(length);
-				oversized = false;
-				var next = ((long)length + SlotMask) & ~(long)SlotMask;
-				if (next > int.MaxValue)
-				{
-					throw TooLong();
-				}
-
-				length = (int)next;
-			}
-
-			starts[++count] = length;
 		}
 
 		/// <summary>
@@ -643,40 +826,11 @@ internal sealed class SharedStrings
 			chunk = null;
 		}
 
-		/// <summary>The error for strings past <see cref="maxLength"/> bytes, or past the last offset.</summary>
-		/// <returns>The exception, at the current token.</returns>
-		private InvalidDataException TooLong() => scanner.Error($"its strings come to more than {maxLength} bytes, the most the table can hold");
-
-		/// <summary>The root's <c>uniqueCount</c>, the number of strings it declares.</summary>
-		/// <returns>The count, or 0 when it has none, or one that is not a count: it is only a hint.</returns>
-		private int UniqueCount()
-		{
-			var attributes = scanner.Attributes;
-			while (attributes.MoveNext())
-			{
-				if (attributes.IsName("uniqueCount"u8))
-				{
-					var value = attributes.Value;
-
-					return Utf8Parser.TryParse(value, out int uniqueCount, out var consumed) && consumed == value.Length && uniqueCount > 0 ? uniqueCount : 0;
-				}
-			}
-
-			return 0;
-		}
-
-		/// <summary>
-		/// Makes the first room for the strings <c>uniqueCount</c> declares, capped, and estimates their text: the part's
-		/// declared size less their markup, or 256 bytes when the markup is more. Either can be wrong, and the estimate only
-		/// sizes chunks, each at most 4 MiB; the first waits for the first text, so that a table without text has none.
-		/// </summary>
-		/// <param name="uniqueCount">The strings the root declares; 0 when it declares none.</param>
-		private void Reserve(int uniqueCount)
-		{
-			var strings = Math.Min(Math.Max(uniqueCount, MinCount), MaxInitialCount);
-			starts = new int[Math.Min(strings + 1, maxLength)];
-			var markup = (long)MarkupPerString * uniqueCount;
-			estimate = markup < declaredSize ? declaredSize - markup : MinChunk;
-		}
+		/// <summary>The error for strings past what the table can hold, or past the text's limit.</summary>
+		/// <param name="text">Whether the text passed its bytes (the text's limit names itself), rather than the table its last offset.</param>
+		/// <returns>The exception, from the loader's factory.</returns>
+		private InvalidDataException TooLong(bool text) => error(text && limited
+			? $"its strings come to more than ExcelReaderOptions.MaxPartSize ({maxText} bytes) as UTF-8"
+			: $"its strings come to more than {maxLength} bytes, the most the table can hold");
 	}
 }

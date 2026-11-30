@@ -70,6 +70,16 @@ internal sealed class StyleTable
 	/// <summary>The styles of a workbook without a styles part: only General.</summary>
 	public static StyleTable Empty { get; } = new([], []);
 
+	/// <summary>
+	/// Makes the styles of a workbook from what its styles part gives, whatever the format: the number format of each cell
+	/// format in order (an <c>.xlsx</c>'s <c>cellXfs</c>, an <c>.xlsb</c>'s cell XFs, an <c>.xls</c>'s every XF), and the
+	/// custom number formats by id, each overriding the built-in format of its id. The table keeps both as given.
+	/// </summary>
+	/// <param name="numberFormatIds">The number format of each cell format, in order: an empty array for General only.</param>
+	/// <param name="formatCodes">The custom number formats, by id: the first of two with one id, as the loader keeps it.</param>
+	/// <returns>The styles.</returns>
+	public static StyleTable Create(int[] numberFormatIds, Dictionary<int, string> formatCodes) => new(numberFormatIds, formatCodes);
+
 	/// <summary>The number of cell formats.</summary>
 	public int Count => numberFormatIds.Length;
 
@@ -164,7 +174,7 @@ internal sealed class StyleTable
 			await scanner.DisposeAsync(async).ConfigureAwait(false);
 		}
 
-		return new StyleTable([.. numberFormatIds], formatCodes);
+		return Create([.. numberFormatIds], formatCodes);
 	}
 
 	/// <summary>Reads a <c>numFmt</c> element: its id and code. The first of two with one id counts.</summary>

@@ -113,23 +113,8 @@ internal sealed class TablePart
 				}
 			}
 
-			var tableName = string.IsNullOrEmpty(displayName) ? name : displayName;
-			if (string.IsNullOrEmpty(tableName))
-			{
-				throw scanner.Error("the table has no name");
-			}
-
-			if (range is null)
-			{
-				throw scanner.Error("the table has no ref");
-			}
-
-			if ((long)headerRowCount + totalsRowCount > range.Value.RowCount)
-			{
-				throw scanner.Error(
-					$"its header and totals rows, {(long)headerRowCount + totalsRowCount}, are more than the {range.Value.RowCount} rows of its ref, {range.Value}");
-			}
-
+			// Checked before the columns are read, at the table's start tag.
+			var tableName = Check(displayName, name, range, headerRowCount, totalsRowCount, scanner.Error);
 			var columns = new List<string>();
 			var depth = scanner.ElementDepth;
 			while (await scanner.ReadChildAsync(depth, async, cancellationToken).ConfigureAwait(false))
@@ -154,12 +139,76 @@ internal sealed class TablePart
 				await scanner.SkipElementAsync(async, cancellationToken).ConfigureAwait(false);
 			}
 
-			return new TablePart(partName, tableName!, range.Value, headerRowCount, totalsRowCount, [.. columns]);
+			return new TablePart(partName, tableName, range!.Value, headerRowCount, totalsRowCount, [.. columns]);
 		}
 		finally
 		{
 			await scanner.DisposeAsync(async).ConfigureAwait(false);
 		}
+	}
+
+	/// <summary>
+	/// Makes a table from what its part gives, whatever the format, with the checks an <c>.xlsx</c>'s table part has: a name
+	/// (the display name, else the name), a block of cells, and header and totals rows that are numbers of rows and fit in the
+	/// block. An <c>.xlsb</c>'s columns are given as they are stored, with no escapes to decode.
+	/// </summary>
+	/// <param name="partName">The table's part.</param>
+	/// <param name="displayName">The table's display name, which formulas use, or <see langword="null"/>.</param>
+	/// <param name="name">The table's name, or <see langword="null"/>: used when it has no display name.</param>
+	/// <param name="range">The table's cells, or <see langword="null"/> when the part gives none.</param>
+	/// <param name="headerRowCount">The number of header rows.</param>
+	/// <param name="totalsRowCount">The number of totals rows.</param>
+	/// <param name="columns">The columns' names, in order.</param>
+	/// <param name="error">Makes the exception for a table that fails a check, from what is wrong as a clause, in its part.</param>
+	/// <returns>The table.</returns>
+	/// <exception cref="Exception">What <paramref name="error"/> makes, when the table fails a check.</exception>
+	public static TablePart Create(
+		string partName, string? displayName, string? name, ExcelRange? range, int headerRowCount, int totalsRowCount, IEnumerable<string> columns,
+		Func<string, Exception> error)
+	{
+		var tableName = Check(displayName, name, range, headerRowCount, totalsRowCount, error);
+
+		return new TablePart(partName, tableName, range!.Value, headerRowCount, totalsRowCount, [.. columns]);
+	}
+
+	/// <summary>
+	/// Checks a table's name, block and row counts: it has a name (its display name, else its name), it has a block of cells,
+	/// its counts are 0 or more, and its header and totals rows are no more than the block's rows.
+	/// </summary>
+	/// <param name="displayName">The table's display name, or <see langword="null"/>.</param>
+	/// <param name="name">The table's name, or <see langword="null"/>.</param>
+	/// <param name="range">The table's cells, or <see langword="null"/>.</param>
+	/// <param name="headerRowCount">The number of header rows.</param>
+	/// <param name="totalsRowCount">The number of totals rows.</param>
+	/// <param name="error">Makes the exception for a check that fails, from what is wrong as a clause.</param>
+	/// <returns>The table's name.</returns>
+	/// <exception cref="Exception">What <paramref name="error"/> makes, when a check fails.</exception>
+	private static string Check(string? displayName, string? name, ExcelRange? range, int headerRowCount, int totalsRowCount, Func<string, Exception> error)
+	{
+		var tableName = string.IsNullOrEmpty(displayName) ? name : displayName;
+		if (string.IsNullOrEmpty(tableName))
+		{
+			throw error("the table has no name");
+		}
+
+		if (range is null)
+		{
+			throw error("the table has no ref");
+		}
+
+		// An .xlsx's counts are checked as attributes are, as they are read; a binary part's are 4-byte integers.
+		if (headerRowCount < 0 || totalsRowCount < 0)
+		{
+			throw error($"its {(headerRowCount < 0 ? "header" : "totals")} rows, {(headerRowCount < 0 ? headerRowCount : totalsRowCount)}, are not a number of rows (0 or more)");
+		}
+
+		if ((long)headerRowCount + totalsRowCount > range.Value.RowCount)
+		{
+			throw error(
+				$"its header and totals rows, {(long)headerRowCount + totalsRowCount}, are more than the {range.Value.RowCount} rows of its ref, {range.Value}");
+		}
+
+		return tableName!;
 	}
 
 	/// <summary>Reads a row count: an integer 0 or more.</summary>
