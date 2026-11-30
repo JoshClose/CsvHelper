@@ -119,7 +119,15 @@ while (reader.Read())
 The reader's options (`ExcelReaderOptions.Csv`) are those of a CSV reader: the header, empty lines, trimming, null
 values, header matching and `OnRecordError` apply as for CSV. `FormatProvider`, `TrueValues` and `FalseValues` apply to
 text cells only, since Excel stores numbers and booleans in one form for every culture. CSV's dialect (the separator,
-quotes, comments, fixed widths) doesn't apply.
+quotes, comments, fixed widths) doesn't apply, and neither does `PoolStrings`: the reader's own option sets it.
+
+**Repeated strings.** `PoolStrings`, on by default, makes a column's equal strings one instance, so records kept in
+memory hold one string for each repeated value, not one for each cell. On a million rows of NCsvPerf's package data,
+whose text repeats, records read in about two-thirds of the time, allocating a fifth of the memory. Code that relies on
+distinct instances turns it off. A column whose values rarely repeat (ids, timestamps) stops pooling by itself, values
+over 128 bytes aren't pooled, and typed reads and the conversion to CSV make no string to pool. It costs about 1% to 2%
+in reads that use each string and drop it, and a few percent in a sheet of about a thousand rows whose values repeat
+only a few times.
 
 The file can be an `.xlsx`, `.xlsm`, `.xltx`, `.xltm` or `.xlam`. An `.xlsb`, an `.xls` or an encrypted workbook throws
 `NotSupportedException`, as do the older and look-alike files Excel opens: Excel 2.x-4.0 files, XML Spreadsheet 2003
@@ -249,9 +257,9 @@ data, and names are English.
 `[DBNum1]` to `[DBNum3]` and Japanese eras. Dates are Gregorian and digits Western; `g` shows nothing and `e` is the
 year (`[$-411]ggge"年"` shows `2024年`). Buddhist years (`bbbb`) are shown, 2567 for 2024, as Excel shows them.
 
-**The cost:** each text read of a number renders it, in 50 to 110 ns, allocating nothing but the string. Reading a
-sheet of numbers and dates as strings takes about a quarter longer (the benchmarks' orders, seven of twelve cells
-rendered), and a sheet of text 0.6% to 2.4% longer. Typed reads render nothing, and `Raw` is the default.
+**The cost:** each text read of a number renders it, in 30 to 80 ns, allocating nothing but the string. Reading a
+sheet of numbers and dates as strings takes about a third longer (the benchmarks' orders, seven of twelve cells
+rendered), and a sheet of text is within about 1%. Typed reads render nothing, and `Raw` is the default.
 
 ### Choosing the sheet
 
@@ -281,6 +289,7 @@ using (var totals = workbook.OpenReader(2, new ExcelReaderOptions { Csv = new Cs
 ```
 
 Hidden sheets are read as any other. A workbook is not thread-safe: its readers can be used in turn, not at once.
+`ParallelEnumerate` reads one sheet on several threads ([Reading on several threads](#reading-on-several-threads)).
 
 ### Choosing the cells
 
@@ -348,6 +357,36 @@ boolean `TRUE` or `FALSE`. Writing dynamic records with a CSV writer (`WriteReco
 writes each cell's stored form instead, a date as its serial number and a boolean as `1` or `0`;
 [`ExcelConvert.ToCsv`](#workbooks-to-csv) writes their text.
 
+### Reading on several threads
+
+`ParallelEnumerate` maps a sheet's records on several threads and returns them in the sheet's order, as for CSV
+([Reading on several threads](reading.html#reading-on-several-threads)). On a large sheet, it also scans the sheet's
+XML on as many threads of its own, while one more thread inflates it:
+
+```csharp
+using (var reader = ExcelReader.FromFile("orders.xlsx"))
+{
+    var orders = reader.ParallelEnumerate<Order>().ToList();                         // one thread per processor
+}
+
+using (var reader = ExcelReader.FromFile("orders.xlsx"))
+{
+    var total = reader.ParallelEnumerate(r => r.Parse<decimal>("Total"), maxDegreeOfParallelism: 4).Sum();
+}
+```
+
+- **Speed.** On eight cores (16 threads) of an AMD Ryzen 9 9950X3D, a million rows of NCsvPerf's package data read as
+  records 3.6x to 4.4x as fast with eight and sixteen workers, for 1.1x to 1.7x the CPU of a sequential read. The
+  benchmarks' orders read about 2.2x as fast from two workers on, since a sheet is inflated on one thread: a copy stored
+  with `NoCompression`, with nothing to inflate, reads its rows with eight workers in about 15% of the time that the
+  deflated sheet takes on one thread.
+- **What stays sequential:** a sheet's first megabyte, and the whole sheet at a degree under 2, under
+  `Formulas = FormulaText`, with merged cells that `FillMergedCells` fills, and in UTF-16. So does a sheet without cell
+  references, as CsvHelper.Excel and SpreadCheetah write them, under a `Table`, or a `Range` or defined name that bounds
+  its rows (`B5:F200`, not `B:F`).
+- **Errors** are those of a sequential read: the records before an error are returned, and then it is thrown, with its
+  cell.
+
 ### Untrusted workbooks
 
 A workbook is a zip package, and a crafted one can inflate a few kilobytes into gigabytes. The reader streams sheets,
@@ -360,6 +399,15 @@ and two limits bound everything else:
 
 A workbook past a limit, or one whose parts can't be read, throws `InvalidDataException`. The reader's fuzz tests feed
 it mutated workbooks, which it reads or rejects with these exceptions.
+
+- **A `<` in an attribute value,** which XML doesn't allow, throws where it is read: in a sheet, a
+  `CsvFormatException` at its cell, its row or the sheet.
+- **Rows skipped whole** (hidden rows under `SkipHiddenRows`, the rows above the cells read, and the rows that the
+  merged ranges' pre-read passes) are skipped to their end tag without reading their XML, so malformed XML there reads,
+  where Excel and XML parsers refuse the file. A value crafted to hold a fake end of the rows and merged ranges can
+  give `FillMergedCells` those ranges.
+- **Under `ParallelEnumerate`,** `MaxUncompressedSize` can stop a read up to a segment of the sheet and a 64 KB read
+  window away from where a sequential read stops.
 
 ## Writing
 
@@ -397,6 +445,10 @@ await using (var workbook = ExcelWorkbookWriter.Create(Response.Body))
 - **Errors.** A record that fails (a converter's exception, a cell too long for Excel, a row past the last) is
   discarded, as a CSV writer discards one: the sheet keeps the records before it, and the workbook is still one Excel
   opens.
+- **Cell references.** Rows and cells are written without their references (`r="B5"`), as Excel allows and SpreadCheetah
+  writes them (the `Lists` sheet keeps them): a gap is an empty cell in its column's style. Excel, LibreOffice,
+  ClosedXML and ExcelDataReader read them. Code that takes positions from those references, such as Apache POI's event
+  API or Open XML SDK code that reads `CellReference` or `RowIndex`, gets none; Sylvan 0.5.8 drops empty rows.
 
 The writer's options (`ExcelWriterOptions.Csv`) are a CSV writer's, of which `HasHeader`, `ValidateFieldCount`,
 `FormatProvider` and `BufferSize` apply. The dialect doesn't, and neither does `Injection`: a text cell is never
@@ -515,17 +567,68 @@ A sheet is written in the same memory whatever its size: rows are deflated into 
 
 - **Strings.** Text is written in each cell by default (`ExcelStrings.Inline`), so nothing is kept between rows.
   `Strings = Shared` keeps each distinct string once, as Excel does, which makes a much smaller file when text repeats
-  (22.7 MB against 139.2 MB for a million rows of NCsvPerf's package data), at the cost of memory for every distinct
-  string.
-- **Compression.** `CompressionLevel.Fastest` by default; `Optimal` writes a file 35% to 45% smaller, in about three
-  times the time.
+  (22.1 MB against 51.2 MB for a million rows of NCsvPerf's package data), in about 10% to 30% more time, at the cost of
+  memory for every distinct string.
+- **Compression.** `CompressionLevel.Fastest` by default; `Optimal` writes a file 39% to 46% smaller, in about two to
+  three times the time.
+- **Threads.** `CompressionThreads` deflates the sheets, the lists sheet and the shared strings in 1 MB chunks on up to
+  that many threads beside the writing thread (-1 for one per processor; ignored at `NoCompression`), with up to about
+  3 MB of buffers a thread. On eight cores (16 threads) of an AMD Ryzen 9 9950X3D, on .NET 10, a million rows are
+  written 1.6x to 1.8x as fast (NCsvPerf's package data) and 2.2x to 2.4x (the benchmarks' orders) from two threads on,
+  since a sheet's XML is written on one thread, for 1.1x to 1.4x the CPU. On .NET 10 the file is also 21% to 28%
+  smaller, since the chunks deflate at zlib's level 2, and its bytes are the same at any count from 2. On .NET Framework
+  and .NET Standard, any count above 1 deflates on one thread beside the writing thread, with the bytes of 1.
+- **Stored parts.** `NoCompression` writes each part as it is. To a stream that can't seek, a part past 64 KiB is
+  followed by its sizes (a data descriptor), which Apache POI reading a stream refuses past 100 KiB with its default
+  settings (`ZipSecureFile.setMinInflateRatio(0)`, or reading a file, takes them) and can't read at all past 2 GiB. To
+  a stream that can seek, the sizes of a part under 4 GiB go into its header instead: a buffered stream, such as a
+  `FileStream`, then writes its buffer synchronously as the writer seeks, even under asynchronous calls.
 - **The last row.** A sheet has at most 1,048,576 rows. Past that, the writer throws by default
   (`ExcelRowLimit.Throw`); `RowLimit = NewSheet` goes on in a new sheet, `Orders (2)`, with the header repeated.
-- **Size.** A sheet past 4 GiB is written with Zip64.
+- **Size.** A sheet, or a package, past 4 GiB is written with Zip64, which Excel and, on .NET Framework, WindowsBase
+  (the Open XML SDK's and ClosedXML's zip reader) open.
 
-Writing is not thread-safe, as `CsvWriter` isn't. Before .NET 10, closing a sheet and the workbook writes to the stream
-synchronously, even from `DisposeAsync`; a stream that forbids synchronous writes, such as ASP.NET Core's response body,
-then needs a buffer or a file in between.
+Writing is not thread-safe, as `CsvWriter` isn't; the parallel write methods spread one call over several threads
+([Writing from several threads](#writing-from-several-threads)). Every write that an asynchronous call makes to the
+stream is asynchronous, `DisposeAsync`'s included, on every target, so a stream that forbids synchronous writes, such as
+ASP.NET Core's response body, takes a workbook written with them; the one exception is a `ParallelWriteAsync` item
+past a sheet's rows (below).
+
+### Writing from several threads
+
+`ParallelWriteRecords` and `ParallelWrite` work on a sheet's writer as on a CSV writer
+([Writing from several threads](writing.html#writing-from-several-threads)): workers write batches of the sheet's rows,
+and the sheet appends them in order, so the workbook is the one a serial write makes.
+
+```csharp
+using (var workbook = ExcelWorkbookWriter.ToFile("orders.xlsx"))
+using (var sheet = workbook.AddSheet<Order>("Orders"))
+{
+    sheet.ParallelWriteRecords(orders);                   // the header, then a row per order
+}
+```
+
+On eight cores (16 threads) of an AMD Ryzen 9 9950X3D, a million rows of NCsvPerf's package data or of the benchmarks'
+orders are written 6.5x to 7.1x as fast with eight workers, and 7.2x to 7.8x with sixteen, for about twice the CPU. On
+.NET Framework, which deflates on one thread beside the writer, they are written about 2.3x as fast with eight.
+
+- **The bytes** are those of a serial write with `CompressionThreads` at the call's degree: the sheet is deflated on
+  as many threads.
+- **The first rows** are written on your thread, until the columns' widths are known (auto-fit's records, or the first
+  record) and, under `Protect`, the sheet's start is written. Under `Strings = Shared` every row is, and only the
+  deflate spreads: about 1.1x (NCsvPerf's package data) and 1.9x (the orders) as fast.
+- **A batch can be written twice.** A batch that needs what only the sheet can add (a new cell style or the link
+  style), that holds one of the sheet's own errors (a cell too long, a value an option's `Throw` refuses, a field past
+  `XFD`), or that would pass the sheet's last row or its links is written again serially, so `ParallelWrite`'s
+  function runs again for its items.
+- **Errors** are those of a serial write, with their cells.
+- **`MergeCells`** throws `NotSupportedException` in `ParallelWrite`'s function, and on the sheet's writer while the
+  call runs: merge after it.
+- **Memory.** Until the first batches are written, a batch is 64 records, and four can wait for each worker: up to 256
+  records a worker are in flight, so records of 512 KiB at a degree of 4 take about 512 MiB. After the first, a batch
+  is about 128 KB of the sheet's XML.
+- **`ParallelWriteAsync`** writes to the stream asynchronously, but for one case: under `RowLimit = NewSheet`, an item
+  whose records pass a whole sheet's rows writes the sheet it fills synchronously.
 
 ## Converting
 
@@ -769,8 +872,8 @@ random salt. `[ExcelSheet]` has no password, since an attribute's text is in the
   does.
 - A protected sheet can't have a `Table`, since Excel doesn't add rows to a table on a protected sheet, and a `Password`
   needs `Protect`: either throws `ArgumentException`.
-- **Large sheets.** `Protect` adds about 10% to the time of writing a large sheet, since every cell below the header
-  names its unlocked style. A password's hash takes about 24 ms, once a sheet.
+- **Large sheets.** `Protect` adds about 3% to 9% to the time of writing a large sheet, since every cell below the
+  header, and each empty cell between them, names its unlocked style. A password's hash takes about 19 ms, once a sheet.
 
 ### Importing
 
@@ -814,7 +917,8 @@ The `net10.0` and `net8.0` builds are marked `IsAotCompatible` and `IsTrimmable`
 and native AOT applications: `[CsvRecord]` types use their generated code, and `[ExcelSheet]`, `[ExcelColumn]` and
 `[CsvFormat]` are read by reflection over the members that the annotations of `WriteSheet<T>` and `AddSheet<T>` keep.
 C#'s `dynamic` and CsvHelper.Linq's queries need code generated at run time, as for CSV
-([Target frameworks](target-frameworks.html#trimming-and-native-aot)). `Text = Formatted` works as anywhere, but with
+([Target frameworks](target-frameworks.html#trimming-and-native-aot)). `ParallelEnumerate`, the parallel write methods
+and `CompressionThreads` work there as anywhere. `Text = Formatted` works as anywhere too, but with
 `InvariantGlobalization`, which native AOT apps often set, its names are English.
 
 On .NET Standard and .NET Framework, `DateOnly` and `TimeOnly` don't exist, and an `ExcelFormula` member reads through
@@ -835,6 +939,7 @@ On .NET Standard and .NET Framework, `DateOnly` and `TimeOnly` don't exist, and 
 | `Formulas` | `CachedValue` | What a formula's cell reads as. |
 | `Text` | `Raw` | What text a cell reads as: its stored value's, or the text Excel shows. |
 | `SignificantDigits` | 15 | The digits `decimal` and integer targets round numbers to. |
+| `PoolStrings` | `true` | Whether a column's equal strings are one instance. |
 | `Csv` | `CsvReaderOptions.Default` | The options of the readers. |
 | `MaxPartSize`, `MaxUncompressedSize` | 256 MiB, 4 GiB | The limits of what a workbook inflates to. |
 
@@ -844,6 +949,7 @@ On .NET Standard and .NET Framework, `DateOnly` and `TimeOnly` don't exist, and 
 | --- | --- | --- |
 | `Strings` | `Inline` | Where text cells keep their strings. |
 | `CompressionLevel` | `Fastest` | The package's compression. |
+| `CompressionThreads` | 1 | The threads that deflate the sheets and the shared strings. |
 | `RowLimit` | `Throw` | What a record past a sheet's last row does. |
 | `LongNumbers` | `Text` | What integers and decimals of more than 15 significant digits become. |
 | `DateTimeOffsets` | `Text` | What a `DateTimeOffset` becomes. |

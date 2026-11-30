@@ -31,7 +31,9 @@ namespace CsvHelper.Excel;
 /// <para>
 /// Not thread-safe, as <see cref="CsvWriter"/> isn't. Every write to the stream that an asynchronous call makes,
 /// <see cref="DisposeAsync"/>'s included, is asynchronous, on every target, so a stream that forbids synchronous writes
-/// takes a workbook written with them.
+/// takes a workbook written with them. The one exception is a <c>ParallelWriteAsync</c> item on a sheet's writer under
+/// <see cref="ExcelRowLimit.NewSheet"/> whose records pass a whole sheet's rows: the sheet it fills is written
+/// synchronously.
 /// </para>
 /// </remarks>
 public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable

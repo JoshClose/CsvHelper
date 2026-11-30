@@ -173,8 +173,8 @@ public sealed record ExcelReaderOptions
 	/// Whether a column's repeated strings are one instance, so that records kept in memory hold one string for each
 	/// repeated value of a column, not one for each cell. <see langword="true"/> by default, where a CSV reader's
 	/// <see cref="CsvReaderOptions.PoolStrings"/> is <see langword="false"/>: measured on sheets, records read faster pooled,
-	/// since their strings are made once and collected less often, and strings used and dropped no slower. It sets the
-	/// readers' <see cref="CsvReaderOptions.PoolStrings"/>, in place of <see cref="Csv"/>'s.
+	/// since their strings are made once and collected less often, and strings used and dropped about 1% to 2% slower. It
+	/// sets the readers' <see cref="CsvReaderOptions.PoolStrings"/>, in place of <see cref="Csv"/>'s.
 	/// </summary>
 	/// <remarks>
 	/// A read of text (<see cref="CsvReader.GetString(int)"/>, the string members of records, <see cref="CsvDataReader"/>)
