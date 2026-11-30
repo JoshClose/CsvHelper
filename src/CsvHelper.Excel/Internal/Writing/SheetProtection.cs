@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 
 namespace CsvHelper.Excel;
 
@@ -56,44 +57,16 @@ internal static class SheetProtection
 	/// <param name="salt">The salt.</param>
 	/// <param name="spinCount">The times the hash is hashed again.</param>
 	/// <returns>The hash, 64 bytes.</returns>
+	/// <exception cref="NotSupportedException">The system's cryptography policy or the platform refuses SHA-512.</exception>
 	public static byte[] Hash(string password, byte[] salt, int spinCount)
 	{
-		// The code units as they are, a lone surrogate's too, which an encoder would replace.
-		var input = new byte[salt.Length + password.Length * 2];
-		salt.CopyTo(input, 0);
-		for (var i = 0; i < password.Length; i++)
-		{
-			input[salt.Length + i * 2] = (byte)password[i];
-			input[salt.Length + i * 2 + 1] = (byte)(password[i] >> 8);
-		}
+		// One SHA-512 for all the spins, the iteration's number after the last hash (encryption's spin puts it first). The
+		// code units are hashed as they are, a lone surrogate's too, which an encoder would replace.
+		using var hash = new PasswordHash(HashAlgorithmName.SHA512);
+		var result = new byte[HashLength];
+		hash.Spin(password, salt, spinCount, iteratorFirst: false, result, CancellationToken.None);
 
-#if NET
-		// One SHA-512 for all the spins: each hash goes over the last, at the start of the block it is hashed again with.
-		using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-		Span<byte> block = stackalloc byte[HashLength + 4];
-		sha.AppendData(input);
-		sha.GetHashAndReset(block);
-		for (var i = 0; i < spinCount; i++)
-		{
-			WriteLittleEndian(block.Slice(HashLength), i);
-			sha.AppendData(block);
-			sha.GetHashAndReset(block);
-		}
-
-		return block.Slice(0, HashLength).ToArray();
-#else
-		using var sha = SHA512.Create();
-		var hash = sha.ComputeHash(input);
-		var block = new byte[HashLength + 4];
-		for (var i = 0; i < spinCount; i++)
-		{
-			Buffer.BlockCopy(hash, 0, block, 0, HashLength);
-			WriteLittleEndian(block.AsSpan(HashLength), i);
-			hash = sha.ComputeHash(block);
-		}
-
-		return hash;
-#endif
+		return result;
 	}
 
 	/// <summary>The <c>sheetProtection</c> element, its attributes in the schema's order, as Excel writes them.</summary>
@@ -145,16 +118,5 @@ internal static class SheetProtection
 #endif
 
 		return salt;
-	}
-
-	/// <summary>Writes a number as 4 bytes, little endian.</summary>
-	/// <param name="target">The bytes, 4 at least.</param>
-	/// <param name="value">The number.</param>
-	private static void WriteLittleEndian(Span<byte> target, int value)
-	{
-		target[0] = (byte)value;
-		target[1] = (byte)(value >> 8);
-		target[2] = (byte)(value >> 16);
-		target[3] = (byte)(value >> 24);
 	}
 }
