@@ -234,14 +234,14 @@ public class PasswordTests
 
 		using var temp = new TempDirectory();
 		var trickle = new TrickleStream(bytes, 4096);
+
+		// The copy is made before the cancel's timer starts, so that the cancel lands in the spin. The caller's stream is
+		// disposed once it is copied: a cancel during the copy leaves it open, as any open that fails before the input's
+		// does, and on CI's loaded cores 100 ms once ended in the copy (CI's run 46509539383).
+		var input = await WorkbookInput.OpenAsync(trickle, leaveOpen, Packages.Limits, true, CancellationToken.None, temp.Path);
 		using (var cancellation = new CancellationTokenSource(100))
 		{
-			await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-			{
-				var input = await WorkbookInput.OpenAsync(trickle, leaveOpen, Packages.Limits, true, cancellation.Token, temp.Path);
-
-				_ = await WorkbookSource.OpenAsync(input, Secret, true, cancellation.Token);
-			});
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => _ = await WorkbookSource.OpenAsync(input, Secret, true, cancellation.Token));
 		}
 
 		Assert.Equal(!leaveOpen, trickle.Disposed);

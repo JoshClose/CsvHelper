@@ -9,8 +9,10 @@ namespace CsvHelper.Excel.Tests.Security;
 /// Encrypted workbooks against hostile files (Phase 10's "Limits"): the spin's bound refused before any hashing, a spin at
 /// the bound canceled, a DOCTYPE and entities in the descriptor refused, <c>EncryptionInfo</c> held under
 /// <see cref="ExcelReaderOptions.MaxPartSize"/>, nothing allocated from a size the package claims, a descriptor of many
-/// key encryptors read in linear time, and the password in no message, whatever fails.
+/// key encryptors read in linear time, and the password in no message, whatever fails. The tests run alone
+/// (<see cref="TimedCollection"/>), so that the spins' times are their own.
 /// </summary>
+[Collection(TimedCollection.Name)]
 public class EncryptionSecurityTests
 {
 	/// <summary>Excel's encrypted workbook.</summary>
@@ -37,16 +39,26 @@ public class EncryptionSecurityTests
 	public async Task CancelsASpinAtTheBound()
 	{
 		// A spin of 10,000,000 is allowed, and an async open's token cancels it within the 1,024 iterations between checks.
+		// The time counts from the cancel itself, stamped as the timer fires: on CI's four cores, with the three targets'
+		// suites at once, a timer's callback waited seconds for a thread of the pool (CI's run 46509539383: 7.9 s).
 		var bytes = await EncryptedFiles.WithDescriptorAsync(Excel, x => AgileEncryptionTests.Set(x, "p:encryptedKey", "spinCount", "10000000"));
 		using var cancellation = new CancellationTokenSource();
-		cancellation.CancelAfter(100);
-
 		var watch = Stopwatch.StartNew();
+		var canceled = -1L;
+		using var timer = new Timer(_ =>
+		{
+			Volatile.Write(ref canceled, watch.Elapsed.Ticks);
+			cancellation.Cancel();
+		}, null, 100, Timeout.Infinite);
+
 		await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => _ = await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }, cancellationToken: cancellation.Token));
 		watch.Stop();
 
 		// The design's 100 ms after the cancel, with room for a loaded machine.
-		Assert.True(watch.ElapsedMilliseconds < 1100, $"{watch.ElapsedMilliseconds} ms");
+		var at = Volatile.Read(ref canceled);
+		Assert.True(at >= 0, "canceled before the timer fired");
+		var after = watch.Elapsed - TimeSpan.FromTicks(at);
+		Assert.True(after < TimeSpan.FromSeconds(1), $"{after.TotalMilliseconds:F0} ms after the cancel, which came at {TimeSpan.FromTicks(at).TotalMilliseconds:F0} ms");
 	}
 
 	[Theory]
