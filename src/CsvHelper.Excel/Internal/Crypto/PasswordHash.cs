@@ -291,13 +291,16 @@ internal sealed class PasswordHash : IDisposable
 #endif
 	}
 
-	/// <summary>Makes an algorithm, by its explicit factory.</summary>
+	/// <summary>
+	/// Makes an algorithm, by its explicit factory. On .NET Framework the CNG class, which <see cref="PackageHmac"/> makes
+	/// its HMAC of too.
+	/// </summary>
 	/// <param name="algorithm">SHA-1, SHA-256, SHA-384, SHA-512 or MD5.</param>
 	/// <returns>The algorithm.</returns>
 #if NET || NETSTANDARD
 	private static IncrementalHash Create(HashAlgorithmName algorithm) => IncrementalHash.CreateHash(algorithm);
 #else
-	private static HashAlgorithm Create(HashAlgorithmName algorithm)
+	internal static HashAlgorithm Create(HashAlgorithmName algorithm)
 	{
 		if (algorithm == HashAlgorithmName.SHA1)
 		{

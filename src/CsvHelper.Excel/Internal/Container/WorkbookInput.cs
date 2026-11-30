@@ -42,6 +42,12 @@ namespace CsvHelper.Excel;
 /// <see cref="LeaveOpen"/> keeps that rule for an open that fails after the input's.
 /// </para>
 /// <para>
+/// A password-protected workbook's package is an input of its own (<see cref="OpenDecryptedAsync"/>): its stream the
+/// decrypting one, its budget the compound file's input's, so that the copy of a non-seekable input and what the package
+/// inflates to count together. It owns the compound file, which owns the outer input: disposing it disposes all three,
+/// and <see cref="LeaveOpen"/> reaches the caller's stream through them.
+/// </para>
+/// <para>
 /// The open is written once for both modes, with an <c>async</c> flag: the async open reads the first bytes and copies a
 /// non-seekable input asynchronously, and the sync one never awaits. The zip's central directory is then read
 /// synchronously on every target, as <see cref="PackageArchive"/> says.
@@ -102,6 +108,7 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	private readonly Kind kind;
 	private readonly InflateGuard guard;
 	private readonly bool compound;
+	private readonly CompoundFile? container;
 	private bool ownsStream;
 
 	/// <summary>Creates the input over a stream it can seek.</summary>
@@ -110,13 +117,15 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	/// <param name="ownsStream">Whether disposing the input disposes <paramref name="stream"/>.</param>
 	/// <param name="guard">The workbook's byte budget, which counts the copy of a non-seekable input already.</param>
 	/// <param name="compound">Whether the input is a compound file, rather than a zip archive.</param>
-	private WorkbookInput(Stream stream, Kind kind, bool ownsStream, InflateGuard guard, bool compound)
+	/// <param name="container">The compound file a decrypted package's input owns, or <see langword="null"/>.</param>
+	private WorkbookInput(Stream stream, Kind kind, bool ownsStream, InflateGuard guard, bool compound, CompoundFile? container = null)
 	{
 		this.stream = stream;
 		this.kind = kind;
 		this.ownsStream = ownsStream;
 		this.guard = guard;
 		this.compound = compound;
+		this.container = container;
 	}
 
 	/// <summary>The stream the workbook is read from, which can seek: at its start when the open returns.</summary>
@@ -180,9 +189,49 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 		OpenCoreAsync(input, false, leaveOpen, limits, async, cancellationToken, tempDirectory);
 
 	/// <summary>
+	/// Opens the input of a password-protected workbook's package: its decrypted bytes, which must start as a zip archive's
+	/// do (<c>PK 03 04</c>), as an <c>.xlsx</c>'s and an <c>.xlsb</c>'s package does. The input owns the decrypting stream and
+	/// the compound file, and shares the compound file's budget. When the bytes aren't a zip's, nothing is disposed: the
+	/// caller disposes what it made.
+	/// </summary>
+	/// <param name="decrypted">The decrypting stream, which can seek, at its start.</param>
+	/// <param name="file">The compound file the package is in.</param>
+	/// <param name="async">Whether to read asynchronously.</param>
+	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
+	/// <returns>A task whose result is the input, at the package's start.</returns>
+	/// <exception cref="InvalidDataException">The package isn't a zip archive once decrypted.</exception>
+	public static async ValueTask<WorkbookInput> OpenDecryptedAsync(Stream decrypted, CompoundFile file, bool async, CancellationToken cancellationToken)
+	{
+		var first = new byte[LocalFileHeader.Length];
+		var length = 0;
+		while (length < first.Length)
+		{
+			var count = async
+				? await decrypted.ReadAsync(first, length, first.Length - length, cancellationToken).ConfigureAwait(false)
+				: decrypted.Read(first, length, first.Length - length);
+			if (count == 0)
+			{
+				break;
+			}
+
+			length += count;
+		}
+
+		if (!first.AsSpan(0, length).StartsWith(LocalFileHeader))
+		{
+			throw new InvalidDataException(
+				"The workbook's encrypted package isn't a zip archive once decrypted, though its password verifies: it is damaged, or isn't a workbook's.");
+		}
+
+		decrypted.Position = 0;
+
+		return new WorkbookInput(decrypted, Kind.Decrypted, true, file.Guard, false, file);
+	}
+
+	/// <summary>
 	/// Makes disposing the input leave the caller's stream open, for an open that fails after the input's: the caller's
 	/// stream is the caller's to dispose then, as when the input itself fails to open. A path's file is still closed, and
-	/// a temporary copy still deleted.
+	/// a temporary copy still deleted. A decrypted package's input passes it on to the compound file's.
 	/// </summary>
 	public void LeaveOpen()
 	{
@@ -190,11 +239,14 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 		{
 			ownsStream = false;
 		}
+
+		container?.LeaveInputOpen();
 	}
 
 	/// <summary>
 	/// Disposes the stream when the input owns it: a path's file is closed, a temporary copy deleted, and the caller's
-	/// stream disposed unless it is left open.
+	/// stream disposed unless it is left open. A decrypted package's input disposes the decrypting stream, which clears its
+	/// key, and then the compound file and its input.
 	/// </summary>
 	public void Dispose()
 	{
@@ -202,11 +254,21 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 		{
 			stream.Dispose();
 		}
+
+		container?.Dispose();
 	}
 
 	/// <summary>Asynchronously disposes the stream when the input owns it. See <see cref="Dispose"/>.</summary>
 	/// <returns>A task that completes when it is disposed.</returns>
-	public ValueTask DisposeAsync() => ownsStream ? stream.DisposeAsync() : default;
+	public ValueTask DisposeAsync()
+	{
+		if (container is not null)
+		{
+			return DisposeDecryptedAsync();
+		}
+
+		return ownsStream ? stream.DisposeAsync() : default;
+	}
 
 	/// <summary>Opens the input in a stream: the caller's, or the file a path opened.</summary>
 	/// <param name="input">The stream.</param>
@@ -288,6 +350,18 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 		}
 
 		return new WorkbookInput(copy, Kind.Copy, true, guard, compound);
+	}
+
+	/// <summary>Asynchronously disposes a decrypted package's input: the decrypting stream, then the compound file and its input.</summary>
+	/// <returns>A task that completes when they are disposed.</returns>
+	private async ValueTask DisposeDecryptedAsync()
+	{
+		if (ownsStream)
+		{
+			await stream.DisposeAsync().ConfigureAwait(false);
+		}
+
+		await container!.DisposeAsync().ConfigureAwait(false);
 	}
 
 	/// <summary>Whether an input's first byte may start markup: a byte-order mark's first byte, white space or <c>&lt;</c>.</summary>
@@ -533,5 +607,8 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 
 		/// <summary>A temporary copy of the caller's stream, which can't seek.</summary>
 		Copy,
+
+		/// <summary>A password-protected workbook's package, decrypted as it is read, over the compound file it owns.</summary>
+		Decrypted,
 	}
 }

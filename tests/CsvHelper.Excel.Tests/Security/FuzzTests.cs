@@ -830,10 +830,13 @@ public class FuzzTests(ITestOutputHelper output)
 		return (input.Description, input.Zip);
 	}
 
-	/// <summary>Whether an exception is one a workbook that can't be read may end in.</summary>
+	/// <summary>
+	/// Whether an exception is one a workbook that can't be read may end in: an encrypted one without its password too,
+	/// whose <see cref="ExcelPasswordException"/> is an <see cref="IOException"/> (Phase 10's recommendation 5).
+	/// </summary>
 	/// <param name="e">The exception.</param>
 	/// <returns>Whether it is.</returns>
-	internal static bool IsExpected(Exception e) => e is InvalidDataException or CsvFormatException or NotSupportedException;
+	internal static bool IsExpected(Exception e) => e is InvalidDataException or CsvFormatException or NotSupportedException or ExcelPasswordException;
 
 	/// <summary>
 	/// Makes the input of a seed: a source workbook, mutated in one XML part or in its zip bytes. A seed that reads a table

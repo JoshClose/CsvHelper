@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 
 namespace CsvHelper.Excel;
 
@@ -227,6 +228,34 @@ public sealed record ExcelReaderOptions
 	/// </summary>
 	public ExcelText Text { get; init; } = ExcelText.Raw;
 
+	/// <summary>
+	/// The password that opens an encrypted workbook, used whole: any string, the empty one included. <see langword="null"/>
+	/// by default, for none. A workbook that isn't encrypted ignores it, as Excel does.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// It is read once, when the workbook opens (<see cref="ExcelWorkbook.Open(string, ExcelReaderOptions?)"/> and the other
+	/// entry points); a reader's options, given to <see cref="ExcelWorkbook.OpenReader(ExcelReaderOptions?)"/>, don't change
+	/// it, since the workbook is open already. The workbook doesn't keep it: the options it keeps for its readers have none,
+	/// and the keys made from it are cleared once they aren't needed. It is never in a message or in
+	/// <see cref="ToString"/>, which says only whether one is set.
+	/// </para>
+	/// <para>
+	/// When it doesn't open the workbook, or none is given, Excel's default password, <c>VelvetSweatshop</c>, is tried, as
+	/// Excel tries it; then the open throws <see cref="ExcelPasswordException"/>, whose
+	/// <see cref="ExcelPasswordException.PasswordGiven"/> says which case it is. Each password tried costs the encryption's
+	/// spin, on the caller's thread: Excel's is 100,000 hashes of SHA-512, tens of milliseconds on .NET and more on .NET
+	/// Framework. An asynchronous open's token cancels it.
+	/// </para>
+	/// <para>
+	/// Encrypted <c>.xlsx</c>, <c>.xlsm</c>, <c>.xltx</c>, <c>.xltm</c> and <c>.xlam</c> workbooks are read: agile encryption
+	/// (AES with SHA-1 or SHA-2, as Excel 2010 and later, LibreOffice and other tools write it), whose integrity is checked
+	/// once, at the open, over the file as it is then; and standard encryption (AES, as Excel 2007 and LibreOffice write it),
+	/// which has no integrity check. Other ciphers throw <see cref="NotSupportedException"/> naming them.
+	/// </para>
+	/// </remarks>
+	public string? Password { get; init; }
+
 	/// <summary>The limits as the package layer takes them; the options must be valid (<see cref="Validate"/>).</summary>
 	internal PartLimits Limits => new(MaxPartSize, MaxUncompressedSize);
 
@@ -344,6 +373,36 @@ public sealed record ExcelReaderOptions
 		{
 			throw new ArgumentOutOfRangeException(paramName, SignificantDigits, "ExcelReaderOptions.SignificantDigits must be from 1 to 28, or null.");
 		}
+	}
+
+	/// <summary>
+	/// Writes the options' settings for <c>ToString()</c>, as a record writes them, but the password's text: whether there
+	/// is one, so that logs of the options don't hold it.
+	/// </summary>
+	/// <param name="builder">The text so far.</param>
+	/// <returns><see langword="true"/>, since there are settings.</returns>
+	private bool PrintMembers(StringBuilder builder)
+	{
+		builder.Append("Sheet = ").Append(Sheet)
+			.Append(", SheetIndex = ").Append(SheetIndex)
+			.Append(", Range = ").Append(Range)
+			.Append(", Table = ").Append(Table)
+			.Append(", DefinedName = ").Append(DefinedName)
+			.Append(", HeaderRow = ").Append(HeaderRow)
+			.Append(", SkipHiddenRows = ").Append(SkipHiddenRows)
+			.Append(", SkipHiddenColumns = ").Append(SkipHiddenColumns)
+			.Append(", FillMergedCells = ").Append(FillMergedCells)
+			.Append(", Csv = ").Append(Csv)
+			.Append(", PoolStrings = ").Append(PoolStrings)
+			.Append(", MaxPartSize = ").Append(MaxPartSize)
+			.Append(", MaxUncompressedSize = ").Append(MaxUncompressedSize)
+			.Append(", ErrorCells = ").Append(ErrorCells)
+			.Append(", SignificantDigits = ").Append(SignificantDigits)
+			.Append(", Formulas = ").Append(Formulas)
+			.Append(", Text = ").Append(Text)
+			.Append(", Password = ").Append(Password is null ? null : "(set)");
+
+		return true;
 	}
 
 	/// <summary>Which option chooses the sheet, for messages.</summary>

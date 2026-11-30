@@ -1,0 +1,440 @@
+using System.Reflection;
+using CsvHelper.Excel.Tests.Corpus;
+using CsvHelper.Excel.Tests.Crypto;
+using CsvHelper.Excel.Tests.Package;
+
+namespace CsvHelper.Excel.Tests.Api;
+
+/// <summary>A row of <c>excel/basic.xlsx</c>'s first sheet, for the import of its encrypted copy.</summary>
+[CsvRecord]
+public partial class BasicKind
+{
+	/// <summary>The kind of the row's value.</summary>
+	public string Kind { get; set; } = "";
+
+	/// <summary>The value, as text.</summary>
+	public string? Value { get; set; }
+}
+
+/// <summary>
+/// <see cref="ExcelReaderOptions.Password"/> through the public API (Phase 10's step 6): every entry point opens Excel's
+/// <c>encrypted.xlsx</c> with it and reads what <c>basic.xlsx</c>, its twin, reads; a missing or wrong password throws
+/// <see cref="ExcelPasswordException"/> with <see cref="ExcelPasswordException.PasswordGiven"/> right and never the
+/// password; a failed open leaves the caller's stream open; the workbook keeps no password; and an encrypted workbook reads
+/// as any other: readers in turn, <c>ParallelEnumerate</c>, disposal.
+/// </summary>
+public class PasswordTests
+{
+	/// <summary>Excel's encrypted workbook: agile, AES-256 and SHA-512, the password <c>secret</c>.</summary>
+	private const string Encrypted = "excel/encrypted.xlsx";
+
+	/// <summary>Its twin, the same content saved without a password.</summary>
+	private const string Twin = "excel/basic.xlsx";
+
+	/// <summary>The options with the right password.</summary>
+	private static readonly ExcelReaderOptions Secret = new() { Password = "secret" };
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task OpensThroughEveryEntryPointAsItsTwin(bool async)
+	{
+		var encrypted = CorpusFiles.PathOf(Encrypted);
+		var twin = CorpusFiles.PathOf(Twin);
+		var bytes = File.ReadAllBytes(encrypted);
+
+		// ExcelWorkbook.Open: a path, a seekable stream and one that can't seek, whose copy is decrypted.
+		var expected = await EncryptedFiles.ReadSheetsAsync(Twin, null, async);
+		Assert.Equal(expected, await EncryptedFiles.ReadSheetsAsync(Encrypted, Secret, async));
+		foreach (var stream in new Stream[] { new MemoryStream(bytes), new TrickleStream(bytes, 4096) })
+		{
+			using var workbook = async ? await ExcelWorkbook.OpenAsync(stream, Secret) : ExcelWorkbook.Open(stream, Secret);
+			Assert.Equal(ExcelFileFormat.Xlsx, workbook.Format);
+			Assert.Equal(expected, await EncryptedFiles.ReadSheetsAsync(workbook, async));
+		}
+
+		// ExcelReader: the first sheet's records, by path and by stream.
+		var records = await Records(async ? await ExcelReader.FromFileAsync(twin) : ExcelReader.FromFile(twin), async);
+		Assert.Equal(records, await Records(async ? await ExcelReader.FromFileAsync(encrypted, Secret) : ExcelReader.FromFile(encrypted, Secret), async));
+		Assert.Equal(records, await Records(async ? await ExcelReader.CreateAsync(new MemoryStream(bytes), Secret) : ExcelReader.Create(new MemoryStream(bytes), Secret), async));
+
+		// The import, by path and by stream.
+		var imported = Imported(async ? await ExcelReader.ImportAsync<BasicKind>(twin) : ExcelReader.Import<BasicKind>(twin));
+		Assert.NotEmpty(imported);
+		Assert.Equal(imported, Imported(async ? await ExcelReader.ImportAsync<BasicKind>(encrypted, Secret) : ExcelReader.Import<BasicKind>(encrypted, Secret)));
+		Assert.Equal(imported, Imported(async ? await ExcelReader.ImportAsync<BasicKind>(new MemoryStream(bytes), Secret) : ExcelReader.Import<BasicKind>(new MemoryStream(bytes), Secret)));
+
+		// The conversion, through ExcelToCsvOptions.Excel: a file, a stream, and every sheet to files.
+		using var temp = new TempDirectory();
+		var toCsv = new ExcelToCsvOptions { Excel = Secret };
+		var plainCsv = Path.Combine(temp.Path, "plain.csv");
+		var encryptedCsv = Path.Combine(temp.Path, "encrypted.csv");
+		await Run(async, () => ExcelConvert.ToCsvAsync(twin, plainCsv), () => ExcelConvert.ToCsv(twin, plainCsv));
+		await Run(async, () => ExcelConvert.ToCsvAsync(encrypted, encryptedCsv, toCsv), () => ExcelConvert.ToCsv(encrypted, encryptedCsv, toCsv));
+		Assert.Equal(File.ReadAllText(plainCsv), File.ReadAllText(encryptedCsv));
+		var output = new MemoryStream();
+		await Run(async, () => ExcelConvert.ToCsvAsync(new MemoryStream(bytes), output, toCsv), () => ExcelConvert.ToCsv(new MemoryStream(bytes), output, toCsv));
+		Assert.Equal(File.ReadAllBytes(plainCsv), output.ToArray());
+		var plainFiles = async ? await ExcelConvert.ToCsvFilesAsync(twin, Path.Combine(temp.Path, "plain")) : ExcelConvert.ToCsvFiles(twin, Path.Combine(temp.Path, "plain"));
+		var encryptedFiles = async ? await ExcelConvert.ToCsvFilesAsync(encrypted, Path.Combine(temp.Path, "encrypted"), toCsv) : ExcelConvert.ToCsvFiles(encrypted, Path.Combine(temp.Path, "encrypted"), toCsv);
+		Assert.Equal(plainFiles.Select(Path.GetFileName), encryptedFiles.Select(Path.GetFileName));
+		Assert.Equal(plainFiles.Select(File.ReadAllText), encryptedFiles.Select(File.ReadAllText));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task NeedsThePasswordAtEveryEntryPoint(bool async)
+	{
+		var path = CorpusFiles.PathOf(Encrypted);
+		var bytes = File.ReadAllBytes(path);
+		using var temp = new TempDirectory();
+		var opens = new Func<ExcelReaderOptions?, Task>[]
+		{
+			async o => { using var workbook = async ? await ExcelWorkbook.OpenAsync(path, o) : ExcelWorkbook.Open(path, o); },
+			async o => { using var workbook = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), o) : ExcelWorkbook.Open(new MemoryStream(bytes), o); },
+			async o => { using var reader = async ? await ExcelReader.FromFileAsync(path, o) : ExcelReader.FromFile(path, o); },
+			async o => { using var reader = async ? await ExcelReader.CreateAsync(new MemoryStream(bytes), o) : ExcelReader.Create(new MemoryStream(bytes), o); },
+			async o => _ = async ? await ExcelReader.ImportAsync<BasicKind>(path, o) : ExcelReader.Import<BasicKind>(path, o),
+			async o => _ = async ? await ExcelReader.ImportAsync<BasicKind>(new MemoryStream(bytes), o) : ExcelReader.Import<BasicKind>(new MemoryStream(bytes), o),
+			o => Run(async, () => ExcelConvert.ToCsvAsync(path, Path.Combine(temp.Path, "a.csv"), new ExcelToCsvOptions { Excel = o ?? ExcelReaderOptions.Default }),
+				() => ExcelConvert.ToCsv(path, Path.Combine(temp.Path, "a.csv"), new ExcelToCsvOptions { Excel = o ?? ExcelReaderOptions.Default })),
+			o => Run(async, () => ExcelConvert.ToCsvAsync(new MemoryStream(bytes), new MemoryStream(), new ExcelToCsvOptions { Excel = o ?? ExcelReaderOptions.Default }),
+				() => ExcelConvert.ToCsv(new MemoryStream(bytes), new MemoryStream(), new ExcelToCsvOptions { Excel = o ?? ExcelReaderOptions.Default })),
+			async o => _ = async
+				? await ExcelConvert.ToCsvFilesAsync(path, Path.Combine(temp.Path, "files"), new ExcelToCsvOptions { Excel = o ?? ExcelReaderOptions.Default })
+				: ExcelConvert.ToCsvFiles(path, Path.Combine(temp.Path, "files"), new ExcelToCsvOptions { Excel = o ?? ExcelReaderOptions.Default }),
+		};
+
+		foreach (var open in opens)
+		{
+			var none = await Assert.ThrowsAsync<ExcelPasswordException>(() => open(null));
+			Assert.False(none.PasswordGiven);
+			Assert.Equal("The workbook is encrypted and needs a password to open: set ExcelReaderOptions.Password.", none.Message);
+
+			// Any string is a password, the empty one too; none is in a message.
+			foreach (var password in new[] { "", "Secret", "secret ", "not the password at all" })
+			{
+				var wrong = await Assert.ThrowsAsync<ExcelPasswordException>(() => open(new ExcelReaderOptions { Password = password }));
+				Assert.True(wrong.PasswordGiven);
+				Assert.Equal("The password doesn't open the workbook.", wrong.Message);
+			}
+		}
+	}
+
+	[Fact]
+	public void IsAnIOExceptionApartFromDamage()
+	{
+		var e = Assert.Throws<ExcelPasswordException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf(Encrypted)));
+
+		Assert.IsAssignableFrom<IOException>(e);
+		Assert.Null(e.InnerException);
+		Assert.False(new ExcelPasswordException().PasswordGiven);
+		Assert.Equal("The workbook is encrypted and needs a password to open: set ExcelReaderOptions.Password.", new ExcelPasswordException().Message);
+		Assert.False(new ExcelPasswordException("m").PasswordGiven);
+		var inner = new InvalidOperationException();
+		Assert.Same(inner, new ExcelPasswordException("m", inner).InnerException);
+		Assert.True(new ExcelPasswordException("m", true).PasswordGiven);
+		Assert.False(new ExcelPasswordException("m", false).PasswordGiven);
+	}
+
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public async Task LeavesTheStreamAsAnyOpenDoes(bool async, bool leaveOpen)
+	{
+		var bytes = File.ReadAllBytes(CorpusFiles.PathOf(Encrypted));
+
+		// A failed open leaves a seekable stream open, so that a user interface can try another password on it.
+		var seekable = new MemoryStream(bytes) { Position = 7 };
+		await Assert.ThrowsAsync<ExcelPasswordException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(seekable, leaveOpen: leaveOpen) : ExcelWorkbook.Open(seekable, leaveOpen: leaveOpen));
+		Assert.True(seekable.CanRead);
+		using (var retried = async ? await ExcelWorkbook.OpenAsync(seekable, Secret, leaveOpen) : ExcelWorkbook.Open(seekable, Secret, leaveOpen))
+		{
+			Assert.NotEmpty(await EncryptedFiles.ReadSheetsAsync(retried, async));
+		}
+
+		Assert.Equal(leaveOpen, seekable.CanRead);
+
+		// One that can't seek is copied, and the copy deleted when the open fails; the stream itself is disposed once it
+		// is copied, unless it is to be left open.
+		using var temp = new TempDirectory();
+		var trickle = new TrickleStream(bytes, 1000);
+		await Assert.ThrowsAsync<ExcelPasswordException>(() => Packages.Run(async, async a =>
+		{
+			var input = await WorkbookInput.OpenAsync(trickle, leaveOpen, Packages.Limits, a, CancellationToken.None, temp.Path);
+
+			return await WorkbookSource.OpenAsync(input, new ExcelReaderOptions { Password = "wrong" }, a, CancellationToken.None);
+		}));
+		Assert.Equal(!leaveOpen, trickle.Disposed);
+		Assert.Empty(temp.Files);
+
+		// A path's file is closed after a failed open, and after the workbook's disposal.
+		var path = Path.Combine(temp.Path, "book.xlsx");
+		File.WriteAllBytes(path, bytes);
+		await Assert.ThrowsAsync<ExcelPasswordException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(path) : ExcelWorkbook.Open(path));
+		Assert.True(Workbooks.IsClosed(path));
+		var workbook = async ? await ExcelWorkbook.OpenAsync(path, Secret) : ExcelWorkbook.Open(path, Secret);
+		Assert.False(Workbooks.IsClosed(path));
+		if (async)
+		{
+			await workbook.DisposeAsync();
+		}
+		else
+		{
+			workbook.Dispose();
+		}
+
+		Assert.True(Workbooks.IsClosed(path));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task LeavesTheStreamOpenWhenTheDecryptedPackageFails(bool async)
+	{
+		// Standard encryption has no integrity check: a changed last block decrypts to a zip without its end of central
+		// directory, which the zip's reader refuses after the package is decrypted. The caller's stream is still left open,
+		// through the decrypted input, the compound file and the input under it.
+		var (info, package) = await EncryptedFiles.StreamsAsync("encrypted/poi-standard-aes128.xlsx");
+		package[package.Length - 1] ^= 0x01;
+		var bytes = EncryptedFiles.Pack(info, package);
+		var stream = new MemoryStream(bytes);
+
+		var e = await Assert.ThrowsAsync<InvalidDataException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(stream, Secret) : ExcelWorkbook.Open(stream, Secret));
+
+		Assert.Contains("Central Directory", e.Message, StringComparison.OrdinalIgnoreCase);
+		Assert.True(stream.CanRead);
+
+		using var temp = new TempDirectory();
+		var path = Path.Combine(temp.Path, "book.xlsx");
+		File.WriteAllBytes(path, bytes);
+		await Assert.ThrowsAsync<InvalidDataException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(path, Secret) : ExcelWorkbook.Open(path, Secret));
+		Assert.True(Workbooks.IsClosed(path));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task LeavesTheStreamOpenWhenTheOpenIsCanceled(bool leaveOpen)
+	{
+		// A spin of 10,000,000, canceled during it: the caller's seekable stream is left open whatever leaveOpen says, a
+		// non-seekable one's copy is deleted, and a path's file is closed, as after any failed open.
+		var bytes = await EncryptedFiles.WithDescriptorAsync(Encrypted, x => Crypto.AgileEncryptionTests.Set(x, "p:encryptedKey", "spinCount", "10000000"));
+
+		var seekable = new MemoryStream(bytes);
+		using (var cancellation = new CancellationTokenSource(100))
+		{
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => _ = await ExcelWorkbook.OpenAsync(seekable, Secret, leaveOpen, cancellation.Token));
+		}
+
+		Assert.True(seekable.CanRead);
+
+		using var temp = new TempDirectory();
+		var trickle = new TrickleStream(bytes, 4096);
+		using (var cancellation = new CancellationTokenSource(100))
+		{
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+			{
+				var input = await WorkbookInput.OpenAsync(trickle, leaveOpen, Packages.Limits, true, cancellation.Token, temp.Path);
+
+				_ = await WorkbookSource.OpenAsync(input, Secret, true, cancellation.Token);
+			});
+		}
+
+		Assert.Equal(!leaveOpen, trickle.Disposed);
+		Assert.Empty(temp.Files);
+
+		var path = Path.Combine(temp.Path, "book.xlsx");
+		File.WriteAllBytes(path, bytes);
+		using (var cancellation = new CancellationTokenSource(100))
+		{
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => _ = await ExcelWorkbook.OpenAsync(path, Secret, cancellation.Token));
+		}
+
+		Assert.True(Workbooks.IsClosed(path));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task CountsTheCopyAndThePackageTogether(bool async)
+	{
+		// A stream that can't seek is copied, and the copy counts toward MaxUncompressedSize; what the decrypted package
+		// inflates to counts toward the same budget, so a limit the copy alone fits fails at the package's parts.
+		var bytes = File.ReadAllBytes(CorpusFiles.PathOf(Encrypted));
+		var options = Secret with { MaxUncompressedSize = bytes.Length + 100 };
+
+		var e = await Assert.ThrowsAsync<InvalidDataException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(new TrickleStream(bytes, 4096), options) : ExcelWorkbook.Open(new TrickleStream(bytes, 4096), options));
+		Assert.Contains("ExcelReaderOptions.MaxUncompressedSize", e.Message);
+
+		// A seekable stream isn't copied: the same limit opens it.
+		using var workbook = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), options) : ExcelWorkbook.Open(new MemoryStream(bytes), options);
+	}
+
+	[Fact]
+	public void KeepsNoPassword()
+	{
+		// The workbook's options, which its readers use, have no password once it is open (the plan's recommendation 8).
+		var field = typeof(ExcelWorkbook).GetField("options", BindingFlags.NonPublic | BindingFlags.Instance)!;
+		var options = Secret with { MaxPartSize = 1_000_000 };
+		using (var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(Encrypted), options))
+		{
+			var kept = (ExcelReaderOptions)field.GetValue(workbook)!;
+			Assert.Null(kept.Password);
+			Assert.Equal(options with { Password = null }, kept);
+		}
+
+		// A workbook that isn't encrypted ignores the password, and keeps none either.
+		using (var plain = ExcelWorkbook.Open(CorpusFiles.PathOf(Twin), options))
+		{
+			Assert.Null(((ExcelReaderOptions)field.GetValue(plain)!).Password);
+		}
+
+		// Options without one are kept as they are.
+		var none = new ExcelReaderOptions();
+		using var same = ExcelWorkbook.Open(CorpusFiles.PathOf(Twin), none);
+		Assert.Same(none, field.GetValue(same));
+	}
+
+	[Fact]
+	public void IgnoresAReadersPassword()
+	{
+		// The password is read once, at the open (decision 4): a reader's options, or the wrong one, change nothing.
+		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(Encrypted), Secret);
+		using var reader = workbook.OpenReader(new ExcelReaderOptions { Password = "wrong" });
+		Assert.True(reader.Read());
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ReadsWithReadersInTurnAndThrowsOnceDisposed(bool async)
+	{
+		var workbook = async ? await ExcelWorkbook.OpenAsync(CorpusFiles.PathOf(Encrypted), Secret) : ExcelWorkbook.Open(CorpusFiles.PathOf(Encrypted), Secret);
+		using var twin = ExcelWorkbook.Open(CorpusFiles.PathOf(Twin));
+		var options = new ExcelReaderOptions { Csv = CsvReaderOptions.Default with { HasHeader = false, BufferSize = 256 } };
+		var sheets = workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet).Select(s => s.Name).Take(2).ToList();
+		using var first = await workbook.OpenReaderAsync(async, sheets[0], options);
+		using var second = await workbook.OpenReaderAsync(async, sheets[1], options);
+		using var firstTwin = await twin.OpenReaderAsync(async, sheets[0], options);
+		using var secondTwin = await twin.OpenReaderAsync(async, sheets[1], options);
+		var expectedFirst = await firstTwin.ReadAllAsync(async);
+		var expectedSecond = await secondTwin.ReadAllAsync(async);
+
+		// Two readers of one workbook, a record of each in turn, each seeking the decrypted package to its own part.
+		var firstRecords = new List<string>();
+		var secondRecords = new List<string>();
+		var more = true;
+		while (more)
+		{
+			more = false;
+			if (async ? await first.ReadAsync() : first.Read())
+			{
+				firstRecords.Add(Workbooks.Fields(first));
+				more = true;
+			}
+
+			if (async ? await second.ReadAsync() : second.Read())
+			{
+				secondRecords.Add(Workbooks.Fields(second));
+				more = true;
+			}
+		}
+
+		Assert.Equal(expectedFirst, firstRecords);
+		Assert.Equal(expectedSecond, secondRecords);
+
+		// Once the workbook is disposed, a reader's next fill throws.
+		using var third = await workbook.OpenReaderAsync(async, sheets[0], options);
+		workbook.Dispose();
+		await Assert.ThrowsAsync<ObjectDisposedException>(async () => _ = async ? await third.ReadAsync() : third.Read());
+	}
+
+	[Fact]
+	public void ReadsInSegmentsAsSequentially()
+	{
+		// ParallelEnumerate inflates the sheet on threads of its own, which read the decrypted package one at a time.
+		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(Encrypted), Secret);
+		foreach (var sheet in workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet))
+		{
+			var expected = ParallelReads.ReadSequentially(workbook, sheet, ParallelReads.NoHeader);
+			foreach (var size in ParallelReads.Sizes)
+			{
+				ParallelReads.Force(workbook, size);
+				foreach (var degree in new[] { 2, 8 })
+				{
+					var actual = ParallelReads.ReadInParallel(workbook, sheet, ParallelReads.NoHeader, degree);
+					var difference = ParallelReads.Difference(expected, actual);
+					Assert.True(difference is null, $"{sheet.Name}, segments of {size} bytes, degree {degree}: {difference}");
+				}
+			}
+		}
+	}
+
+	[Fact]
+	public void PrintsWhetherThereIsAPasswordButNotIt()
+	{
+		var text = new ExcelReaderOptions { Password = "s3cret!" }.ToString();
+
+		Assert.DoesNotContain("s3cret", text);
+		Assert.EndsWith(", Password = (set) }", text);
+		Assert.EndsWith(", Password = (set) }", new ExcelReaderOptions { Password = "" }.ToString());
+		Assert.Equal(
+			"ExcelReaderOptions { Sheet = , SheetIndex = , Range = , Table = , DefinedName = , HeaderRow = , SkipHiddenRows = False, SkipHiddenColumns = False, " +
+			$"FillMergedCells = False, Csv = {CsvReaderOptions.Default}, PoolStrings = True, MaxPartSize = 268435456, MaxUncompressedSize = 4294967296, ErrorCells = Text, " +
+			"SignificantDigits = 15, Formulas = CachedValue, Text = Raw, Password =  }",
+			ExcelReaderOptions.Default.ToString());
+	}
+
+	[Fact]
+	public void PrintsEveryOption()
+	{
+		// The record's own PrintMembers lists its options by hand: a new one must be added to it.
+		var text = ExcelReaderOptions.Default.ToString();
+		var properties = typeof(ExcelReaderOptions).GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+		Assert.Equal(18, properties.Length);
+		foreach (var property in properties)
+		{
+			Assert.Contains($" {property.Name} = ", text);
+		}
+	}
+
+	/// <summary>Reads a reader's records, each as its fields joined with <c>|</c>, and disposes it.</summary>
+	/// <param name="reader">The reader.</param>
+	/// <param name="async">Whether to read asynchronously.</param>
+	/// <returns>The records.</returns>
+	private static async Task<List<string>> Records(CsvReader reader, bool async)
+	{
+		using (reader)
+		{
+			return await reader.ReadAllAsync(async);
+		}
+	}
+
+	/// <summary>An import's records and errors, as text.</summary>
+	/// <param name="result">The import's result.</param>
+	/// <returns>Each record's kind and value, then each error.</returns>
+	private static List<string> Imported(ExcelImportResult<BasicKind> result) =>
+		[.. result.Records.Select(r => $"{r.Kind}={r.Value}"), .. result.Errors.Select(e => e.ToString())];
+
+	/// <summary>Runs a call asynchronously or synchronously.</summary>
+	/// <param name="async">Whether to run it asynchronously.</param>
+	/// <param name="asynchronous">The asynchronous call.</param>
+	/// <param name="synchronous">The synchronous call.</param>
+	/// <returns>A task that completes when it has run.</returns>
+	private static async Task Run(bool async, Func<ValueTask> asynchronous, Action synchronous)
+	{
+		if (async)
+		{
+			await asynchronous();
+		}
+		else
+		{
+			synchronous();
+		}
+	}
+}

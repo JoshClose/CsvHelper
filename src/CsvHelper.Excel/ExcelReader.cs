@@ -29,8 +29,9 @@ public static class ExcelReader
 	/// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The options name no sheet of the workbook, or are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">The options' sheet index is out of range, or a limit is 0 or less.</exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
 	public static CsvReader FromFile(string path, ExcelReaderOptions? options = null) =>
@@ -44,8 +45,9 @@ public static class ExcelReader
 	/// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The stream can't be read, or the options name no sheet of the workbook or are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">The options' sheet index is out of range, or a limit is 0 or less.</exception>
-	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	public static CsvReader Create(Stream stream, ExcelReaderOptions? options = null, bool leaveOpen = false) =>
 		SyncOrAsync.Result(CreateCoreAsync(stream, options, leaveOpen, false, CancellationToken.None));
@@ -58,8 +60,9 @@ public static class ExcelReader
 	/// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The options name no sheet of the workbook, or are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">The options' sheet index is out of range, or a limit is 0 or less.</exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
 	public static ValueTask<CsvReader> FromFileAsync(string path, ExcelReaderOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -74,8 +77,9 @@ public static class ExcelReader
 	/// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The stream can't be read, or the options name no sheet of the workbook or are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">The options' sheet index is out of range, or a limit is 0 or less.</exception>
-	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	public static ValueTask<CsvReader> CreateAsync(Stream stream, ExcelReaderOptions? options = null, bool leaveOpen = false, CancellationToken cancellationToken = default) =>
 		CreateCoreAsync(stream, options, leaveOpen, true, cancellationToken);
@@ -124,8 +128,9 @@ public static class ExcelReader
 	/// <exception cref="ArgumentOutOfRangeException">
 	/// <paramref name="maxErrors"/> is less than 1, the options' sheet index is out of range, or a limit is 0 or less.
 	/// </exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidOperationException">
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with, or <typeparamref name="T"/> is not a
 	/// <see cref="CsvRecordAttribute"/> type.
@@ -152,8 +157,9 @@ public static class ExcelReader
 	/// <exception cref="ArgumentOutOfRangeException">
 	/// <paramref name="maxErrors"/> is less than 1, the options' sheet index is out of range, or a limit is 0 or less.
 	/// </exception>
-	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidOperationException">
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with, or <typeparamref name="T"/> is not a
 	/// <see cref="CsvRecordAttribute"/> type.
@@ -180,8 +186,9 @@ public static class ExcelReader
 	/// <exception cref="ArgumentOutOfRangeException">
 	/// <paramref name="maxErrors"/> is less than 1, the options' sheet index is out of range, or a limit is 0 or less.
 	/// </exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidOperationException">
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with, or <typeparamref name="T"/> is not a
 	/// <see cref="CsvRecordAttribute"/> type.
@@ -210,8 +217,9 @@ public static class ExcelReader
 	/// <exception cref="ArgumentOutOfRangeException">
 	/// <paramref name="maxErrors"/> is less than 1, the options' sheet index is out of range, or a limit is 0 or less.
 	/// </exception>
-	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidOperationException">
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with, or <typeparamref name="T"/> is not a
 	/// <see cref="CsvRecordAttribute"/> type.

@@ -138,7 +138,6 @@ public class CorpusTests
 
 	[Theory]
 	[InlineData("excel/binary.xlsb", WorkbookPart.XlsbNotRead)]
-	[InlineData("excel/encrypted.xlsx", WorkbookSource.EncryptedNotRead)]
 	[InlineData("excel/legacy.xls", WorkbookSource.XlsNotRead)]
 	public void RejectsTheFormatsItDoesntRead(string file, string message)
 	{

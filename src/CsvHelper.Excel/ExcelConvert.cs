@@ -67,8 +67,9 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentNullException"><paramref name="excelPath"/> or <paramref name="csvPath"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The options are not valid or name no sheet of the workbook, or <paramref name="csvPath"/> is the workbook's.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range, or the options' sheet index is.</exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">No row has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -85,8 +86,9 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentNullException"><paramref name="excel"/> or <paramref name="csv"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The options are not valid or name no sheet of the workbook, <paramref name="excel"/> can't be read, or <paramref name="csv"/> can't be written.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range, or the options' sheet index is.</exception>
-	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">No row has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -104,8 +106,9 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentNullException"><paramref name="excelPath"/> or <paramref name="csvPath"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The options are not valid or name no sheet of the workbook, or <paramref name="csvPath"/> is the workbook's.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range, or the options' sheet index is.</exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">No row has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -125,8 +128,9 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentNullException"><paramref name="excel"/> or <paramref name="csv"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The options are not valid or name no sheet of the workbook, <paramref name="excel"/> can't be read, or <paramref name="csv"/> can't be written.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range, or the options' sheet index is.</exception>
-	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or the sheet is not a worksheet.</exception>
+	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The stream is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the sheet is not a worksheet.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">No row has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -211,8 +215,9 @@ public static class ExcelConvert
 	/// or <see cref="ExcelReaderOptions.DefinedName"/>), or a sheet's file would be the workbook.
 	/// </exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens.</exception>
+	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">A sheet has no row with the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -231,8 +236,9 @@ public static class ExcelConvert
 	/// <exception cref="ArgumentNullException"><paramref name="excelPath"/> or <paramref name="folder"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">The options are not valid, or choose a sheet or an area, or a sheet's file would be the workbook.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c>, an encrypted workbook, an <c>.xls</c>, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens.</exception>
+	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
+	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
+	/// <exception cref="NotSupportedException">The file is an <c>.xlsb</c> or an <c>.xls</c> (encrypted or not), an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (a cipher other than AES, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs.</exception>
 	/// <exception cref="CsvFormatException">A cell can't be read, naming it, or the header row the options ask for can't be.</exception>
 	/// <exception cref="FormatException">A cell is an error and <see cref="ExcelReaderOptions.ErrorCells"/> is <see cref="ExcelErrorCells.Error"/>; the message names the cell.</exception>
 	/// <exception cref="KeyNotFoundException">A sheet has no row with the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>

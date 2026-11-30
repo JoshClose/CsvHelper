@@ -6,9 +6,10 @@ namespace CsvHelper.Excel.Tests.Compound;
 
 /// <summary>
 /// The open's dispatch of a compound file by its root's streams (<see cref="WorkbookSource.OpenAsync"/>), through the
-/// public API: rights management first, an encrypted package, an <c>.xls</c> (encrypted or not) by its <c>Workbook</c>
-/// stream's first records, Excel 5.0/95, and a compound file that is no workbook, each with its message; and what a failed
-/// open leaves of a path, a seekable stream and a non-seekable one, whose copy is made first since the reader seeks.
+/// public API: rights management first, an encrypted package (read from step 6: a damaged one, and one that needs its
+/// password), an <c>.xls</c> (encrypted or not) by its <c>Workbook</c> stream's first records, Excel 5.0/95, and a compound
+/// file that is no workbook, each with its message; and what a failed open leaves of a path, a seekable stream and a
+/// non-seekable one, whose copy is made first since the reader seeks.
 /// </summary>
 public class CompoundDispatchTests
 {
@@ -37,8 +38,10 @@ public class CompoundDispatchTests
 		["encrypted xls"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
 		["BIFF5 Workbook"] = (() => new TestCompoundFile().Add("Workbook", Biff5()).ToArray(), typeof(NotSupportedException), WorkbookSource.Biff5NotRead),
 		["Book"] = (() => new TestCompoundFile().Add("Book", Biff5()).ToArray(), typeof(NotSupportedException), WorkbookSource.Biff5NotRead),
-		["encrypted package"] = (() => Encrypted().ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedNotRead),
-		["encrypted package, all red, POI's"] = (() => Encrypted(new TestCompoundFile { Colours = TestCompoundFile.TreeColours.AllRed, MinorVersion = 0x3B, DirectoryFirst = true }).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedNotRead),
+		// Its streams of zeros: an EncryptionInfo of version 0.0, which step 6's reader refuses as damage.
+		["encrypted package"] = (() => Encrypted().ToArray(), typeof(InvalidDataException), "The workbook's EncryptionInfo is version 0.0, which is none of Office's encryptions: standard 2.2, 3.2 or 4.2, extensible 3.3 or 4.3, or agile 4.4."),
+		["encrypted package, all red, POI's"] = (() => Encrypted(new TestCompoundFile { Colours = TestCompoundFile.TreeColours.AllRed, MinorVersion = 0x3B, DirectoryFirst = true }).ToArray(), typeof(InvalidDataException), "The workbook's EncryptionInfo is version 0.0, which is none of Office's encryptions: standard 2.2, 3.2 or 4.2, extensible 3.3 or 4.3, or agile 4.4."),
+		["encrypted package without its password"] = (() => RealEncrypted(), typeof(ExcelPasswordException), EncryptedPackage.NeedsPassword),
 		["rights management content"] = (() => new TestCompoundFile().Add(Compounds.DrmContent, new byte[5000]).Add(Compounds.DataSpaces + "/DataSpaceInfo/" + (char)9 + "DRMDataSpace", new byte[64]).ToArray(), typeof(NotSupportedException), WorkbookSource.RightsManaged),
 		["rights management data space"] = (() => Encrypted().Add(Compounds.DataSpaces + "/DataSpaceInfo/DRMEncryptedDataSpace", new byte[64]).ToArray(), typeof(NotSupportedException), WorkbookSource.RightsManaged),
 		["rights management transform"] = (() => Encrypted().Add(Compounds.DataSpaces + "/TransformInfo/DRMEncryptedTransform/" + Compounds.Primary, new byte[200]).ToArray(), typeof(NotSupportedException), WorkbookSource.RightsManaged),
@@ -182,6 +185,15 @@ public class CompoundDispatchTests
 			.Add(Compounds.DataSpaces + "/TransformInfo/StrongEncryptionTransform/" + Compounds.Primary, new byte[200])
 			.Add("EncryptionInfo", new byte[1289])
 			.Add("EncryptedPackage", new byte[17448]);
+
+	/// <summary>Excel's <c>encrypted.xlsx</c>'s two streams of encryption, in another compound file: a package that needs its password.</summary>
+	/// <returns>The file.</returns>
+	private static byte[] RealEncrypted()
+	{
+		var (info, package) = Crypto.EncryptedFiles.StreamsAsync("excel/encrypted.xlsx").GetAwaiter().GetResult();
+
+		return Crypto.EncryptedFiles.Pack(info, package, new TestCompoundFile { Colours = TestCompoundFile.TreeColours.RedRoot });
+	}
 
 	/// <summary>
 	/// A rights-managed package as [MS-OFFCRYPTO] 2.2.11 lays it out, from memory: <c>EncryptedPackage</c>, and the data
