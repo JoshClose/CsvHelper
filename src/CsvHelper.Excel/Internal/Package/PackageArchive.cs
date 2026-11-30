@@ -67,8 +67,11 @@ internal sealed class PackageArchive : IDisposable, IAsyncDisposable
 	/// <param name="cancellationToken">Cancels an asynchronous open.</param>
 	/// <returns>A task whose result is the archive.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-	/// <exception cref="InvalidDataException">The file is not a workbook, or is an empty zip archive, or its zip is corrupt.</exception>
-	/// <exception cref="NotSupportedException">The file is a compound file, an Excel 2.x-4.0 file, or markup.</exception>
+	/// <exception cref="InvalidDataException">
+	/// The file is not a workbook, or is an empty zip archive, or its zip is corrupt, or it is a compound file, which isn't
+	/// a zip (<see cref="WorkbookSource.OpenAsync"/> reads those).
+	/// </exception>
+	/// <exception cref="NotSupportedException">The file is an Excel 2.x-4.0 file, or markup.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
 	public static async ValueTask<PackageArchive> OpenAsync(string path, PartLimits limits, bool async, CancellationToken cancellationToken)
 	{
@@ -91,10 +94,10 @@ internal sealed class PackageArchive : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentNullException"><paramref name="input"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException"><paramref name="input"/> can't be read.</exception>
 	/// <exception cref="InvalidDataException">
-	/// The stream is not a workbook, or is an empty zip archive, or its zip is corrupt, or a non-seekable stream is longer
-	/// than the limit.
+	/// The stream is not a workbook, or is an empty zip archive, or its zip is corrupt, or it is a compound file, which isn't
+	/// a zip, or a non-seekable stream is longer than the limit.
 	/// </exception>
-	/// <exception cref="NotSupportedException">The stream is a compound file, an Excel 2.x-4.0 file, or markup.</exception>
+	/// <exception cref="NotSupportedException">The stream is an Excel 2.x-4.0 file, or markup.</exception>
 	public static async ValueTask<PackageArchive> OpenAsync(
 		Stream input, bool leaveOpen, PartLimits limits, bool async, CancellationToken cancellationToken, string? tempDirectory = null)
 	{

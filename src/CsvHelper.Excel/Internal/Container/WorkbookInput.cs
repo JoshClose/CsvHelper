@@ -11,7 +11,8 @@ namespace CsvHelper.Excel;
 /// The input of a workbook, checked by its first bytes: a stream that can seek (a path's <see cref="FileStream"/>, the
 /// caller's stream, or a temporary copy of a stream that can't), what it is and whether disposing the input disposes it,
 /// and the workbook's <see cref="InflateGuard"/>, which counts the copy. A zip archive opens, for
-/// <see cref="PackageArchive"/>; every other input throws, naming what it is when Excel opens it.
+/// <see cref="PackageArchive"/>, and a compound file, for <see cref="CompoundFile"/> (<see cref="IsCompound"/>); every other
+/// input throws, naming what it is when Excel opens it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,14 +25,16 @@ namespace CsvHelper.Excel;
 /// first; elsewhere, as soon as it is open).
 /// </para>
 /// <para>
-/// The first 8 bytes tell what the input is, before a non-seekable one is copied, so that an input that is rejected is
-/// never copied. A zip's local file header (<c>PK 03 04</c>) opens. A compound file (a password-protected workbook, an
-/// <c>.xls</c>, or another program's document), an Excel 2.x-4.0 file (BIFF2-4, whose first record is a BOF of its
-/// version's length) and markup throw <see cref="NotSupportedException"/>; an empty zip and anything else
-/// <see cref="InvalidDataException"/>. Markup is <c>&lt;</c> after an optional byte-order mark (UTF-8, or UTF-16 in either
-/// byte order) and white space, within the first kilobyte, which is read only when the first byte may start it: an XML
-/// Spreadsheet 2003 file when that kilobyte has SpreadsheetML's namespace or Excel's progid, and HTML or other markup
-/// otherwise, as web applications' Excel exports often are.
+/// The first 8 bytes tell what the input is before a non-seekable one is copied, so that an input they reject is never
+/// copied. A zip's local file header (<c>PK 03 04</c>) opens. So does a compound file's signature (a password-protected
+/// workbook, an <c>.xls</c>, or another program's document), whose streams then tell what it is
+/// (<see cref="WorkbookSource.OpenAsync"/>): a non-seekable one is copied first, since the compound file's reader
+/// seeks, so a compound file that is no workbook is rejected only after its copy. An Excel 2.x-4.0 file (BIFF2-4, whose
+/// first record is a BOF of its version's length) and markup throw <see cref="NotSupportedException"/>; an empty zip
+/// and anything else <see cref="InvalidDataException"/>. Markup is <c>&lt;</c> after an optional byte-order mark
+/// (UTF-8, or UTF-16 in either byte order) and white space, within the first kilobyte, which is read only when the
+/// first byte may start it: an XML Spreadsheet 2003 file when that kilobyte has SpreadsheetML's namespace or Excel's
+/// progid, and HTML or other markup otherwise, as web applications' Excel exports often are.
 /// </para>
 /// <para>
 /// The input owns what it opened, a path's file or a temporary copy, and the caller's stream unless it is left open. An
@@ -75,7 +78,7 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	/// The signature of a compound file (OLE2), which password-protected workbooks, <c>.xls</c> workbooks and other
 	/// programs' documents, such as Word's <c>.doc</c>, are.
 	/// </summary>
-	private static ReadOnlySpan<byte> CompoundFile => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+	private static ReadOnlySpan<byte> CompoundSignature => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
 	/// <summary>The first record of an Excel 2.x file (BIFF2): a BOF, record <c>0x0009</c>, of 4 bytes.</summary>
 	private static ReadOnlySpan<byte> Biff2 => [0x09, 0x00, 0x04, 0x00];
@@ -98,6 +101,7 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	private readonly Stream stream;
 	private readonly Kind kind;
 	private readonly InflateGuard guard;
+	private readonly bool compound;
 	private bool ownsStream;
 
 	/// <summary>Creates the input over a stream it can seek.</summary>
@@ -105,12 +109,14 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	/// <param name="kind">What <paramref name="stream"/> is.</param>
 	/// <param name="ownsStream">Whether disposing the input disposes <paramref name="stream"/>.</param>
 	/// <param name="guard">The workbook's byte budget, which counts the copy of a non-seekable input already.</param>
-	private WorkbookInput(Stream stream, Kind kind, bool ownsStream, InflateGuard guard)
+	/// <param name="compound">Whether the input is a compound file, rather than a zip archive.</param>
+	private WorkbookInput(Stream stream, Kind kind, bool ownsStream, InflateGuard guard, bool compound)
 	{
 		this.stream = stream;
 		this.kind = kind;
 		this.ownsStream = ownsStream;
 		this.guard = guard;
+		this.compound = compound;
 	}
 
 	/// <summary>The stream the workbook is read from, which can seek: at its start when the open returns.</summary>
@@ -118,6 +124,12 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 
 	/// <summary>The workbook's byte budget, which counts the copy of a non-seekable input.</summary>
 	public InflateGuard Guard => guard;
+
+	/// <summary>
+	/// Whether the input is a compound file (its first bytes <c>D0 CF 11 E0 A1 B1 1A E1</c>), for <see cref="CompoundFile"/>,
+	/// rather than a zip archive, for <see cref="PackageArchive"/>.
+	/// </summary>
+	public bool IsCompound => compound;
 
 	/// <summary>Opens the input at a path.</summary>
 	/// <param name="path">The path of the workbook.</param>
@@ -127,7 +139,7 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	/// <returns>A task whose result is the input, which owns the file.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, or is an empty zip archive.</exception>
-	/// <exception cref="NotSupportedException">The file is a compound file, an Excel 2.x-4.0 file, or markup.</exception>
+	/// <exception cref="NotSupportedException">The file is an Excel 2.x-4.0 file, or markup.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
 	public static async ValueTask<WorkbookInput> OpenAsync(string path, PartLimits limits, bool async, CancellationToken cancellationToken)
 	{
@@ -162,7 +174,7 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	/// <exception cref="InvalidDataException">
 	/// The stream is not a workbook, or is an empty zip archive, or a non-seekable stream is longer than the limit.
 	/// </exception>
-	/// <exception cref="NotSupportedException">The stream is a compound file, an Excel 2.x-4.0 file, or markup.</exception>
+	/// <exception cref="NotSupportedException">The stream is an Excel 2.x-4.0 file, or markup.</exception>
 	public static ValueTask<WorkbookInput> OpenAsync(
 		Stream input, bool leaveOpen, PartLimits limits, bool async, CancellationToken cancellationToken, string? tempDirectory = null) =>
 		OpenCoreAsync(input, false, leaveOpen, limits, async, cancellationToken, tempDirectory);
@@ -210,7 +222,7 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	/// <exception cref="InvalidDataException">
 	/// The stream is not a workbook, or is an empty zip archive, or a non-seekable stream is longer than the limit.
 	/// </exception>
-	/// <exception cref="NotSupportedException">The stream is a compound file, an Excel 2.x-4.0 file, or markup.</exception>
+	/// <exception cref="NotSupportedException">The stream is an Excel 2.x-4.0 file, or markup.</exception>
 	private static async ValueTask<WorkbookInput> OpenCoreAsync(
 		Stream input, bool file, bool leaveOpen, PartLimits limits, bool async, CancellationToken cancellationToken, string? tempDirectory)
 	{
@@ -252,13 +264,13 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 		if (seekable)
 		{
 			input.Position = 0;
-			Check(first.AsSpan(0, length));
+			var isCompound = Check(first.AsSpan(0, length));
 
-			return new WorkbookInput(input, file ? Kind.File : Kind.Caller, !leaveOpen, new InflateGuard());
+			return new WorkbookInput(input, file ? Kind.File : Kind.Caller, !leaveOpen, new InflateGuard(), isCompound);
 		}
 
 		// Checked before the copy, so that an input that is rejected is never copied.
-		Check(first.AsSpan(0, length));
+		var compound = Check(first.AsSpan(0, length));
 		var guard = new InflateGuard();
 		var copy = await CopyToTempFileAsync(input, first.AsMemory(0, length), guard, limits, async, cancellationToken, tempDirectory).ConfigureAwait(false);
 		try
@@ -275,7 +287,7 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 			throw;
 		}
 
-		return new WorkbookInput(copy, Kind.Copy, true, guard);
+		return new WorkbookInput(copy, Kind.Copy, true, guard, compound);
 	}
 
 	/// <summary>Whether an input's first byte may start markup: a byte-order mark's first byte, white space or <c>&lt;</c>.</summary>
@@ -284,16 +296,20 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 	private static bool MayStartMarkup(byte first) =>
 		first is 0xEF or 0xFF or 0xFE or (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)'<';
 
-	/// <summary>Checks that the input starts as a zip archive with entries does, and throws, naming what it is, when it doesn't.</summary>
+	/// <summary>
+	/// Checks that the input starts as a zip archive with entries or a compound file does, and throws, naming what it is,
+	/// when it doesn't.
+	/// </summary>
 	/// <param name="first">The input's first bytes: 8, or up to a kilobyte when the first may start markup, or fewer when the input is shorter.</param>
+	/// <returns>Whether the input is a compound file; <see langword="false"/> for a zip archive.</returns>
 	/// <exception cref="InvalidDataException">The input is not a workbook, or is an empty zip archive.</exception>
-	/// <exception cref="NotSupportedException">The input is a compound file, an Excel 2.x-4.0 file, or markup.</exception>
-	private static void Check(ReadOnlySpan<byte> first)
+	/// <exception cref="NotSupportedException">The input is an Excel 2.x-4.0 file, or markup.</exception>
+	private static bool Check(ReadOnlySpan<byte> first)
 	{
 		// A local file header: the first entry of an archive.
 		if (first.StartsWith(LocalFileHeader))
 		{
-			return;
+			return false;
 		}
 
 		// The end of the central directory, first: an archive with no entries.
@@ -302,12 +318,10 @@ internal sealed class WorkbookInput : IDisposable, IAsyncDisposable
 			throw new InvalidDataException("The input is an empty zip archive, which has no workbook.");
 		}
 
-		if (first.StartsWith(CompoundFile))
+		// A password-protected workbook, an .xls, or another program's document: its streams tell which.
+		if (first.StartsWith(CompoundSignature))
 		{
-			throw new NotSupportedException(
-				"The input is a compound file, which CsvHelper.Excel doesn't read: a password-protected workbook (.xlsx, .xlsb or .xls), " +
-				"an Excel 97-2003 workbook (.xls), an Excel 5.0/95 workbook, or another program's document, such as a Word .doc. " +
-				"CsvHelper.Excel reads .xlsx, .xlsm, .xltx and .xltm workbooks without a password.");
+			return true;
 		}
 
 		// A BOF with its version's length, not its two bytes alone, so that any other binary starting 09 00 is not a workbook.

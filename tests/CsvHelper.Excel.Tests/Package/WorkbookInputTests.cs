@@ -8,16 +8,11 @@ namespace CsvHelper.Excel.Tests.Package;
 /// <summary>
 /// The input of a workbook: a path's file, a seekable stream in place and a non-seekable one's temporary copy, what each
 /// owns through an open that fails, and the dispatch by the first bytes, each rejection with its message and before a
-/// non-seekable input is copied.
+/// non-seekable input is copied. A compound file opens as a zip does, told by <see cref="WorkbookInput.IsCompound"/>;
+/// what it is, its streams tell (<see cref="Compound.CompoundDispatchTests"/>).
 /// </summary>
 public class WorkbookInputTests
 {
-	/// <summary>The message of a compound file.</summary>
-	private const string CompoundFile =
-		"The input is a compound file, which CsvHelper.Excel doesn't read: a password-protected workbook (.xlsx, .xlsb or .xls), " +
-		"an Excel 97-2003 workbook (.xls), an Excel 5.0/95 workbook, or another program's document, such as a Word .doc. " +
-		"CsvHelper.Excel reads .xlsx, .xlsm, .xltx and .xltm workbooks without a password.";
-
 	/// <summary>The message of an XML Spreadsheet 2003 file.</summary>
 	private const string Spreadsheet =
 		"The input is an XML Spreadsheet 2003 file (SpreadsheetML), which Excel opens but CsvHelper.Excel doesn't read: save it as an .xlsx workbook.";
@@ -64,6 +59,37 @@ public class WorkbookInputTests
 		Assert.Equal(0, input.Stream.Position);
 		Assert.Equal(bytes, await ReadAllAsync(input.Stream, async));
 		await DisposeAsync(input, async);
+	}
+
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public async Task OpensACompoundFileAtItsStartAndCopiesItWhenItCantSeek(bool async, bool seekable)
+	{
+		// A compound file opens for its reader, which seeks: a non-seekable one is copied whole, and counted, as a zip is.
+		var bytes = new byte[5000];
+		CompoundHeader().CopyTo(bytes, 0);
+		using var temp = new TempDirectory();
+		var trickle = new TrickleStream(bytes, 1000);
+		Stream stream = seekable ? new MemoryStream(bytes) { Position = 10 } : trickle;
+
+		var input = await Packages.Run(async, a => WorkbookInput.OpenAsync(stream, false, Packages.Limits, a, CancellationToken.None, temp.Path));
+
+		Assert.True(input.IsCompound);
+		Assert.Equal(seekable, input.Stream == stream);
+		Assert.Equal(0, input.Stream.Position);
+		Assert.Equal(seekable ? 0 : bytes.Length, input.Guard.Total);
+		Assert.Equal(seekable ? 0 : bytes.Length, trickle.Delivered);
+		Assert.Equal(bytes, await ReadAllAsync(input.Stream, async));
+		await DisposeAsync(input, async);
+		Assert.Empty(temp.Files);
+
+		// A zip is not a compound file.
+		var zip = await Packages.Run(async, a => WorkbookInput.OpenAsync(TestPackage.Workbook("Data").ToStream(), false, Packages.Limits, a, CancellationToken.None));
+		Assert.False(zip.IsCompound);
+		await DisposeAsync(zip, async);
 	}
 
 	[Theory]
@@ -199,7 +225,6 @@ public class WorkbookInputTests
 		var cases = new (byte[] Bytes, Type Exception, string Message)[]
 		{
 			(empty.ToArray(), typeof(InvalidDataException), "The input is an empty zip archive, which has no workbook."),
-			(CompoundHeader(), typeof(NotSupportedException), CompoundFile),
 			// BIFF2-4: a BOF, its length, then its version and the type of the file (a worksheet, 0x10).
 			([0x09, 0x00, 0x04, 0x00, 0x00, 0x00, 0x10, 0x00], typeof(NotSupportedException), OldExcel("2.x", 2)),
 			([0x09, 0x02, 0x06, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00], typeof(NotSupportedException), OldExcel("3.0", 3)),
@@ -329,9 +354,8 @@ public class WorkbookInputTests
 		var cases = new (byte[] Bytes, int Read)[]
 		{
 			(empty, 8),
-			(CompoundHeader(), 8),
 			// An executable's first bytes: any binary.
-			([0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00], 8),
+			(Executable(), 8),
 			([0x09, 0x00, 0x04, 0x00, 0x00, 0x00, 0x10, 0x00], 1024),
 			(Ascii(ExcelSpreadsheet), 1024),
 			(Ascii(new string(' ', 2000)), 1024),
@@ -359,7 +383,7 @@ public class WorkbookInputTests
 		using var temp = new TempDirectory();
 
 		// A seekable stream rejected by its first bytes, and one whose zip is corrupt, through the archive's open.
-		foreach (var bytes in new[] { CompoundHeader(), CorruptZip() })
+		foreach (var bytes in new[] { Executable(), CorruptZip() })
 		{
 			var stream = new MemoryStream(bytes);
 			await Assert.ThrowsAnyAsync<Exception>(() => Packages.Run(async, a => PackageArchive.OpenAsync(stream, false, Packages.Limits, a, CancellationToken.None)));
@@ -368,8 +392,8 @@ public class WorkbookInputTests
 
 		// A non-seekable stream rejected by its first bytes is left open too; one that is copied is disposed once it is
 		// copied, unless it is to be left open, and when its zip then fails, the copy is deleted.
-		var rejected = new TrickleStream(CompoundHeader(), 7);
-		await Assert.ThrowsAsync<NotSupportedException>(() => Packages.Run(async, a => PackageArchive.OpenAsync(rejected, false, Packages.Limits, a, CancellationToken.None, temp.Path)));
+		var rejected = new TrickleStream(Executable(), 7);
+		await Assert.ThrowsAsync<InvalidDataException>(() => Packages.Run(async, a => PackageArchive.OpenAsync(rejected, false, Packages.Limits, a, CancellationToken.None, temp.Path)));
 		Assert.False(rejected.Disposed);
 		foreach (var leaveOpen in new[] { false, true })
 		{
@@ -389,7 +413,7 @@ public class WorkbookInputTests
 		var path = Path.Combine(temp.Path, "book.xlsx");
 
 		// Rejected by its first bytes, and a zip that is corrupt, through the archive's open.
-		foreach (var bytes in new[] { CompoundHeader(), CorruptZip() })
+		foreach (var bytes in new[] { Executable(), CorruptZip() })
 		{
 			File.WriteAllBytes(path, bytes);
 			await Assert.ThrowsAnyAsync<Exception>(() => Packages.Run(async, a => PackageArchive.OpenAsync(path, Packages.Limits, a, CancellationToken.None)));
@@ -473,7 +497,8 @@ public class WorkbookInputTests
 	/// <summary>
 	/// The 512-byte header of an empty version 3 compound file: its signature, version 3.62, little-endian, 512-byte
 	/// sectors and 64-byte mini sectors, one FAT sector, the directory at sector 1, no mini FAT or DIFAT sectors, and the
-	/// mini stream's cutoff of 4,096 bytes. Only its first 8 bytes are read until there is a reader of compound files.
+	/// mini stream's cutoff of 4,096 bytes. The input reads only its first 8 bytes; its streams are the compound file's
+	/// reader's (<see cref="Compound.TestCompoundFile"/> builds whole files).
 	/// </summary>
 	/// <returns>The header.</returns>
 	private static byte[] CompoundHeader()
@@ -505,6 +530,10 @@ public class WorkbookInputTests
 
 		return header;
 	}
+
+	/// <summary>An executable's first bytes, <c>MZ</c>: an input that is no workbook, rejected by its first bytes.</summary>
+	/// <returns>The bytes.</returns>
+	private static byte[] Executable() => [0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00];
 
 	/// <summary>A zip that starts with a local file header but has no central directory, which <see cref="ZipArchive"/> can't open.</summary>
 	/// <returns>The bytes.</returns>

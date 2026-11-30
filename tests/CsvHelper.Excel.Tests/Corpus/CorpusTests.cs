@@ -137,13 +137,13 @@ public class CorpusTests
 	}
 
 	[Theory]
-	[InlineData("excel/binary.xlsb", "The workbook is an Excel binary workbook (.xlsb), which CsvHelper.Excel doesn't read.")]
-	[InlineData("excel/encrypted.xlsx", "The input is a compound file, which CsvHelper.Excel doesn't read: a password-protected workbook (.xlsx, .xlsb or .xls), an Excel 97-2003 workbook (.xls),")]
-	[InlineData("excel/legacy.xls", "The input is a compound file, which CsvHelper.Excel doesn't read: a password-protected workbook (.xlsx, .xlsb or .xls), an Excel 97-2003 workbook (.xls),")]
+	[InlineData("excel/binary.xlsb", WorkbookPart.XlsbNotRead)]
+	[InlineData("excel/encrypted.xlsx", WorkbookSource.EncryptedNotRead)]
+	[InlineData("excel/legacy.xls", WorkbookSource.XlsNotRead)]
 	public void RejectsTheFormatsItDoesntRead(string file, string message)
 	{
 		var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf(file)));
-		Assert.StartsWith(message, e.Message);
+		Assert.Equal(message, e.Message);
 	}
 
 	[Fact]

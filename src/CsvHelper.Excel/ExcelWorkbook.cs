@@ -356,9 +356,9 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 		ArgumentNullException.ThrowIfNull(path);
 		var settings = Prepare(options);
 		var input = await WorkbookInput.OpenAsync(path, settings.Limits, async, cancellationToken).ConfigureAwait(false);
-		var archive = await PackageArchive.OpenAsync(input, async, cancellationToken).ConfigureAwait(false);
+		var source = await WorkbookSource.OpenAsync(input, settings, async, cancellationToken).ConfigureAwait(false);
 
-		return await LoadAsync(archive, settings, false, async, cancellationToken).ConfigureAwait(false);
+		return Create(source, settings, false);
 	}
 
 	/// <summary>Opens the workbook in a stream, synchronously or not.</summary>
@@ -373,9 +373,9 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 		ArgumentNullException.ThrowIfNull(stream);
 		var settings = Prepare(options);
 		var input = await WorkbookInput.OpenAsync(stream, leaveOpen, settings.Limits, async, cancellationToken).ConfigureAwait(false);
-		var archive = await PackageArchive.OpenAsync(input, async, cancellationToken).ConfigureAwait(false);
+		var source = await WorkbookSource.OpenAsync(input, settings, async, cancellationToken).ConfigureAwait(false);
 
-		return await LoadAsync(archive, settings, true, async, cancellationToken).ConfigureAwait(false);
+		return Create(source, settings, true);
 	}
 
 	/// <summary>
@@ -448,31 +448,27 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	}
 
 	/// <summary>
-	/// Loads the workbook of an open package, by its format (<see cref="WorkbookSource.OpenPackageAsync"/>); when that fails,
-	/// disposes the package, leaving the caller's stream open.
+	/// Makes the workbook over the source an open made (<see cref="WorkbookSource.OpenAsync"/>); when that fails, disposes
+	/// the source, leaving the caller's stream open.
 	/// </summary>
-	/// <param name="archive">The package.</param>
+	/// <param name="source">The source.</param>
 	/// <param name="options">The workbook's options.</param>
-	/// <param name="fromStream">Whether the package reads the caller's stream.</param>
-	/// <param name="async">Whether to read asynchronously.</param>
-	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
-	/// <returns>A task whose result is the workbook.</returns>
-	private static async ValueTask<ExcelWorkbook> LoadAsync(PackageArchive archive, ExcelReaderOptions options, bool fromStream, bool async, CancellationToken cancellationToken)
+	/// <param name="fromStream">Whether the source reads the caller's stream.</param>
+	/// <returns>The workbook.</returns>
+	private static ExcelWorkbook Create(WorkbookSource source, ExcelReaderOptions options, bool fromStream)
 	{
 		try
 		{
-			var source = await WorkbookSource.OpenPackageAsync(archive, options.Limits, async, cancellationToken).ConfigureAwait(false);
-
 			return new ExcelWorkbook(source, options, fromStream);
 		}
 		catch
 		{
 			if (fromStream)
 			{
-				archive.LeaveInputOpen();
+				source.LeaveInputOpen();
 			}
 
-			archive.Dispose();
+			source.Dispose();
 
 			throw;
 		}

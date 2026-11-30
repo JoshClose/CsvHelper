@@ -44,11 +44,12 @@ public class PackageArchiveTests
 		var e = await Assert.ThrowsAsync<InvalidDataException>(() => Open(empty.ToArray(), seekable, async));
 		Assert.Equal("The input is an empty zip archive, which has no workbook.", e.Message);
 
-		var notSupported = await Assert.ThrowsAsync<NotSupportedException>(() => Open(CompoundFile, seekable, async));
-		Assert.StartsWith("The input is a compound file, which CsvHelper.Excel doesn't read: a password-protected workbook (.xlsx, .xlsb or .xls),", notSupported.Message);
+		// A compound file is an input of its own reader's (WorkbookSource.OpenAsync tells what it is): the archive opens zips
+		// alone, so its zip reader refuses one.
+		await Assert.ThrowsAsync<InvalidDataException>(() => Open(CompoundFile, seekable, async));
 
 		// Markup, which Excel opens: XML that isn't SpreadsheetML is told as HTML is.
-		notSupported = await Assert.ThrowsAsync<NotSupportedException>(() => Open(Encoding.ASCII.GetBytes("<?xml version=\"1.0\"?><workbook/>"), seekable, async));
+		var notSupported = await Assert.ThrowsAsync<NotSupportedException>(() => Open(Encoding.ASCII.GetBytes("<?xml version=\"1.0\"?><workbook/>"), seekable, async));
 		Assert.StartsWith("The input is HTML or other markup, not a workbook,", notSupported.Message);
 
 		foreach (var bytes in new byte[][] { [], [0x50, 0x4B], [0x50, 0x4B, 0x07, 0x08, 1, 2, 3, 4] })
