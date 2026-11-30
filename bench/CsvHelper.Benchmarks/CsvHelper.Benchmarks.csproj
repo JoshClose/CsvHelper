@@ -43,6 +43,13 @@
 		<PackageReference Include="Sylvan.Data.Excel" Version="0.5.8" />
 	</ItemGroup>
 
+	<!-- The tests' encryptor of password-protected workbooks and the compound files it writes (Phase 10's step 7), for the
+	     encrypted workbooks the closing window times: built only on the BCL's cryptography, with seeded randomness. -->
+	<ItemGroup>
+		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Compound\TestCompoundFile.cs" Link="Encryption\TestCompoundFile.cs" />
+		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Encryptor\TestEncryptor.cs" Link="Encryption\TestEncryptor.cs" />
+	</ItemGroup>
+
 	<!-- NCsvPerf's package assets data (see Data/README.md), read from the output folder. -->
 	<ItemGroup>
 		<None Include="Data\**" CopyToOutputDirectory="PreserveNewest" />
