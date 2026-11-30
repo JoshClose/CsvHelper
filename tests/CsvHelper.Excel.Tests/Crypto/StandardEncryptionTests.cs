@@ -71,9 +71,9 @@ public class StandardEncryptionTests
 	[InlineData("a salt of 17 bytes", Header + 140, 17u, "its verifier's salt size is 17, where it is always 16.")]
 	[InlineData("a verifier hash of 16 bytes", Header + 140 + 36, 16u, "its verifier's hash size is 16, where SHA-1's is 20.")]
 	[InlineData("a key size not the algorithm's", Header + 16, 192u, "its key size is 192 bits, where AES-128's is 128.")]
-	public void RefusesADamagedHeader(string name, int offset, uint value, string message)
+	public async Task RefusesADamagedHeader(string name, int offset, uint value, string message)
 	{
-		var (info, package) = EncryptedFiles.StreamsAsync(Poi).GetAwaiter().GetResult();
+		var (info, package) = await EncryptedFiles.StreamsAsync(Poi);
 		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(offset), value);
 
 		var e = Assert.Throws<InvalidDataException>(() => ExcelWorkbook.Open(new MemoryStream(EncryptedFiles.Pack(info, package)), new ExcelReaderOptions { Password = "secret" }));
