@@ -1,0 +1,208 @@
+using CsvHelper.Excel.Tests.Api;
+using CsvHelper.Excel.Tests.Package;
+using static CsvHelper.Excel.Tests.Sheet.Assembler.Spec;
+
+namespace CsvHelper.Excel.Tests.Sheet.Assembler;
+
+/// <summary>
+/// <see cref="RowAssembler"/> through the workbook (Phase 10's step 9): a sheet in the fake format, opened as a workbook
+/// over <see cref="FakeSource"/>, read by <see cref="ExcelWorkbook.OpenReader(ExcelReaderOptions?)"/> and the record source
+/// every format uses, against the same sheet as <c>.xlsx</c>, under the reader's options: with a header or not, empty lines
+/// kept or skipped, hidden rows and columns skipped, merged cells filled, a range, a table and a defined name, header row
+/// searches, <see cref="ExcelText.Formatted"/>, the error cells' policies, sync and async. Each record is described with its
+/// fields' bytes, text and typed reads (<see cref="ParallelReads.Describe"/>), and the two must read alike, errors included
+/// but for their byte offsets and parts. Under <c>ParallelEnumerate</c>, a fake sheet reads serially (recommendation 37), with
+/// the sequential read's records and error.
+/// </summary>
+public class AssemblerWorkbookTests
+{
+	/// <summary>
+	/// Orders by region: a header; a region merged down over a hidden row; a shared string; numbers, dates and percentages in
+	/// formats of <see cref="FormattedTextTests.Formats"/>; booleans; errors; an empty row and a missing one; a row of height
+	/// 0; a hidden column F of notes; and a row below the table.
+	/// </summary>
+	private static readonly SheetSpec Orders = Rows(
+			Row(1, T("A1", "Region"), T("B1", "Name"), T("C1", "Qty"), T("D1", "Price"), T("E1", "Paid"), T("F1", "Note")),
+			Row(2, T("A2", "North"), T("B2", "apple"), N("C2", "3"), N("D2", "1.5", 2), B("E2", true, 12), E("F2", "#N/A")),
+			Row(3, T("B3", "pear"), N("C3", "10"), N("D3", "0.25", 5), B("E3", false)).Hide(),
+			Row(5, T("A5", "South"), S("B5", 0), N("C5", "7"), N("D5", "45306", 3), B("E5", false), T("F5", "abc", 4)),
+			Row(6),
+			Row(7, T("B7", "fig"), N("C7", "1"), E("D7", "#DIV/0!")),
+			Row(8, T("B8", "kiwi"), N("C8", "2")).Tall(0),
+			Row(10, T("A10", "Total"), N("C10", "23")))
+		.WithColumns(Col("F", "F", hidden: true))
+		.WithMerged("A2:A3", "A5:A8");
+
+	/// <summary>The shared strings of <see cref="Book"/>'s workbooks, unless others are given.</summary>
+	private static readonly string[] DefaultStrings = ["plum", "xyz"];
+
+	/// <summary>The option sets each sheet is read under, by name.</summary>
+	public static TheoryData<string> OptionSets => new([.. Options.Keys]);
+
+	/// <summary>The option sets, by name.</summary>
+	private static readonly Dictionary<string, ExcelReaderOptions> Options = new()
+	{
+		["defaults"] = new(),
+		["no header"] = new() { Csv = new() { HasHeader = false } },
+		["empty lines kept"] = new() { Csv = new() { SkipEmptyLines = false } },
+		["no header, empty lines kept"] = new() { Csv = new() { HasHeader = false, SkipEmptyLines = false } },
+		["hidden rows skipped"] = new() { SkipHiddenRows = true },
+		["hidden columns skipped"] = new() { SkipHiddenColumns = true, Csv = new() { SkipEmptyLines = false } },
+		["hidden rows and columns skipped, no header"] = new() { SkipHiddenRows = true, SkipHiddenColumns = true, Csv = new() { HasHeader = false } },
+		["merged cells filled"] = new() { FillMergedCells = true },
+		["merged cells filled, hidden rows skipped, empty lines kept"] = new() { FillMergedCells = true, SkipHiddenRows = true, Csv = new() { SkipEmptyLines = false } },
+		["a range"] = new() { Range = "B2:E8", Csv = new() { HasHeader = false } },
+		["a range with merged cells and empty lines"] = new() { Range = "A3:D9", FillMergedCells = true, Csv = new() { SkipEmptyLines = false } },
+		["a table"] = new() { Table = "Orders" },
+		["a table, hidden rows and columns skipped"] = new() { Table = "Orders", SkipHiddenRows = true, SkipHiddenColumns = true },
+		["a defined name"] = new() { DefinedName = "Block", Csv = new() { HasHeader = false } },
+		["a defined name, merged cells filled"] = new() { DefinedName = "Block", FillMergedCells = true },
+		["a header row found"] = new() { HeaderRow = ExcelHeaderRow.Find(["Name", "Price"]) },
+		["a header row found in a range"] = new() { Range = "B1:D9", HeaderRow = ExcelHeaderRow.Find(["Qty"]), SkipHiddenRows = true },
+		["a header row given"] = new() { HeaderRow = ExcelHeaderRow.At(5), Csv = new() { SkipEmptyLines = false } },
+		["a header row not found"] = new() { HeaderRow = ExcelHeaderRow.Find(["Nothing"]) },
+		["formatted"] = new() { Text = ExcelText.Formatted },
+		["formatted, merged cells filled"] = new() { Text = ExcelText.Formatted, FillMergedCells = true, Csv = new() { HasHeader = false } },
+		["formatted, a table"] = new() { Text = ExcelText.Formatted, Table = "Orders" },
+		["error cells null"] = new() { ErrorCells = ExcelErrorCells.Null },
+		["error cells as errors"] = new() { ErrorCells = ExcelErrorCells.Error, Csv = new() { HasHeader = false } },
+		["error cells null, formatted, a header row found"] = new() { ErrorCells = ExcelErrorCells.Null, Text = ExcelText.Formatted, HeaderRow = ExcelHeaderRow.Find(["Paid"]) },
+	};
+
+	[Theory]
+	[MemberData(nameof(OptionSets))]
+	public async Task ReadsAsTheXlsxReadsUnderEachOption(string name)
+	{
+		var package = Book(Orders);
+		foreach (var async in new[] { false, true })
+		{
+			await AssertSameAsync(package, Options[name], async, name);
+		}
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ReadsRowsOutOfOrderAsTheXlsxDoes(bool async)
+	{
+		// The error after the records before it, at the same place, whatever the options.
+		var spec = Rows(Row(1, "AB"), Row(2, "AB"), Row(4, N("C4", "1"), N("B4", "2")), Row(5, "A"));
+		foreach (var options in new ExcelReaderOptions[] { new(), new() { Csv = new() { HasHeader = false } }, new() { FillMergedCells = true }, new() { Range = "A2:C9" } })
+		{
+			await AssertSameAsync(Book(spec), options, async, "cells out of order");
+		}
+
+		await AssertSameAsync(Book(Rows(Row(1, "AB"), Row(3, "AB"), Row(2, "A"))), new ExcelReaderOptions { Csv = new() { HasHeader = false } }, async, "rows out of order");
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task CountsTowardTheWorkbooksLimitAsTheXlsxDoes(bool async)
+	{
+		// A million missing rows kept stop at the limit, the same records before it, in both.
+		var spec = Rows(Row(1, "AB"), Row(1048576, "AB"));
+		var options = new ExcelReaderOptions { MaxUncompressedSize = 200_000, Csv = new() { HasHeader = false, SkipEmptyLines = false } };
+		using var xlsx = await Workbooks.OpenAsync(Book(spec), async, options);
+		using var fake = await FakeSource.OpenAsync(Book(spec), options, async);
+		var expected = await ParallelReads.ReadSequentiallyAsync(xlsx, null, options, async);
+		var actual = await ParallelReads.ReadSequentiallyAsync(fake, null, options, async);
+
+		Assert.IsType<InvalidDataException>(expected.Error);
+		Assert.IsType<InvalidDataException>(actual.Error);
+		Assert.Contains("ExcelReaderOptions.MaxUncompressedSize", actual.Error!.Message);
+		Assert.NotEmpty(actual.Records);
+	}
+
+	[Theory]
+	[InlineData(2, false)]
+	[InlineData(4, true)]
+	[InlineData(8, false)]
+	public async Task ReadsSeriallyUnderParallelEnumerate(int degree, bool async)
+	{
+		// 300 rows, and the same with cells out of order at row 250: the sequential read's records and error, no segments.
+		var rows = Enumerable.Range(1, 300).Select(r => Row(r, T($"A{r}", $"r{r}"), N($"B{r}", $"{r}"))).ToArray();
+		var broken = rows.Select(r => r.Number == 250 ? Row(250, N("B250", "1"), N("A250", "2")) : r).ToArray();
+		foreach (var (spec, records) in new[] { (Rows(rows), 300), (Rows(broken), 249) })
+		{
+			using var workbook = await FakeSource.OpenAsync(Book(spec), ExcelReaderOptions.Default, async);
+			ParallelReads.Force(workbook, 1);
+			var sequential = await ParallelReads.ReadSequentiallyAsync(workbook, null, ParallelReads.NoHeader, async);
+			var parallel = await ParallelReads.ReadInParallelAsync(workbook, null, ParallelReads.NoHeader, degree, async);
+
+			Assert.Null(ParallelReads.Difference(sequential, parallel));
+			Assert.Equal(0, parallel.Counts.Starts);
+			Assert.Equal(records, sequential.Records.Count);
+			Assert.Equal(records == 300, sequential.Error is null);
+
+			// And as the .xlsx reads, which begins segments.
+			using var xlsx = await Workbooks.OpenAsync(Book(spec), async);
+			ParallelReads.Force(xlsx, 1);
+			var twin = await ParallelReads.ReadInParallelAsync(xlsx, null, ParallelReads.NoHeader, degree, async);
+			AssertSame(twin, parallel, $"ParallelEnumerate at degree {degree}");
+		}
+	}
+
+	[Fact]
+	public async Task RejectsFormulasAsTextAtTheOpen()
+	{
+		using var workbook = await FakeSource.OpenAsync(Book(Orders), ExcelReaderOptions.Default, false);
+
+		var e = Assert.Throws<NotSupportedException>(() => workbook.OpenReader(new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText }));
+		Assert.Equal("The fake format reads no formula as text.", e.Message);
+		Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
+	}
+
+	/// <summary>
+	/// A workbook of a sheet in both formats, with the styles of <see cref="FormattedTextTests.Formats"/>, shared strings
+	/// (<c>plum</c> and <c>xyz</c>, unless others are given), the table <c>Orders</c> over <c>A1:F8</c>, and the defined name
+	/// <c>Block</c> over <c>B2:D8</c>.
+	/// </summary>
+	/// <param name="spec">The sheet.</param>
+	/// <param name="strings">The shared strings' texts, or <see langword="null"/> for <c>plum</c> and <c>xyz</c>.</param>
+	/// <returns>The package.</returns>
+	internal static TestPackage Book(SheetSpec spec, IReadOnlyList<string>? strings = null) => FakeSource.Package(spec)
+		.Set("xl/styles.xml", FormattedTextTests.Styles())
+		.SharedStrings([.. (strings ?? DefaultStrings).Select(t => t.Length == 0 ? "<t/>" : $"<t xml:space=\"preserve\">{Sheets.Escape(t)}</t>")])
+		.Table(Sheets.PartName, TablePartTests.Table("name=\"Orders\" displayName=\"Orders\" ref=\"A1:F8\"", "Region", "Name", "Qty", "Price", "Paid", "Note"))
+		.DefinedNames("<definedName name=\"Block\">Data!$B$2:$D$8</definedName>");
+
+	/// <summary>Reads a package's sheet as <c>.xlsx</c> and in the fake format, and fails where they differ.</summary>
+	/// <param name="package">The package (<see cref="Book"/>).</param>
+	/// <param name="options">The reader's options, and the workbook's.</param>
+	/// <param name="async">Whether to open and read asynchronously.</param>
+	/// <param name="what">What is read, for failures.</param>
+	/// <returns>A task that completes when they read alike.</returns>
+	internal static async Task AssertSameAsync(TestPackage package, ExcelReaderOptions options, bool async, string what)
+	{
+		using var xlsx = await Workbooks.OpenAsync(package, async, options);
+		using var fake = await FakeSource.OpenAsync(package, options, async);
+		var expected = await ParallelReads.ReadSequentiallyAsync(xlsx, null, options, async);
+		var actual = await ParallelReads.ReadSequentiallyAsync(fake, null, options, async);
+		AssertSame(expected, actual, $"{what}, {(async ? "async" : "sync")}");
+	}
+
+	/// <summary>Fails where two readings differ: a record, the header, or the error but for its byte offset and part.</summary>
+	/// <param name="expected">The <c>.xlsx</c> reading.</param>
+	/// <param name="actual">The fake format's reading.</param>
+	/// <param name="what">What was read, for failures.</param>
+	internal static void AssertSame(SheetReading expected, SheetReading actual, string what)
+	{
+		for (var i = 0; i < Math.Max(expected.Records.Count, actual.Records.Count); i++)
+		{
+			var xlsx = i < expected.Records.Count ? expected.Records[i] : "(no record)";
+			var fake = i < actual.Records.Count ? actual.Records[i] : "(no record)";
+			Assert.True(xlsx == fake, $"{what}: record {i + 1} of {expected.Records.Count} and {actual.Records.Count}: as .xlsx {xlsx}, in the fake format {fake}.");
+		}
+
+		Assert.True(expected.Headers == actual.Headers, $"{what}: the header: as .xlsx {expected.Headers}, in the fake format {actual.Headers}.");
+		var (x, f) = (expected.Error, actual.Error);
+		Assert.True(
+			(x is null && f is null) || (x is not null && f is not null && x.GetType() == f.GetType() && Assembled.Normalize(x.Message) == Assembled.Normalize(f.Message)),
+			$"{what}: the error: as .xlsx {ParallelReads.Show(x)}, in the fake format {ParallelReads.Show(f)}.");
+		if (x is CsvFormatException format && f is CsvFormatException other)
+		{
+			Assert.True(format.Location == other.Location && format.LineNumber == other.LineNumber, $"{what}: the error's place: {format.Location} ({format.LineNumber}) against {other.Location} ({other.LineNumber}).");
+		}
+	}
+}

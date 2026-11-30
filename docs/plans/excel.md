@@ -11848,7 +11848,7 @@ Filled in step by step; the code is the reference.
 
 ### Phase 10: other formats (XL)
 
-Status: the detailed design below was written on 2026-11-20, together with Phase 9's (the user's choice that day), after the checks of Excel, LibreOffice, Apache POI, msoffcrypto-tool and Windows' structured storage under "Checked on 2026-11-20", and approved that day, with every recommendation accepted; its "Changes elsewhere" are applied. It keeps the phase XL: two lanes, the container and its passwords (lane P) and the binary formats with their shared formula decompiler (lane X), meet at the open's dispatch, and share the corpus, fuzzing, AOT, benchmarks and the guide. No core change. Its steps 1 and 2 (the input's dispatch and the workbook's source) were built 2026-11-28, after Phase 9's step 11, with their plan's 17 recommendations: compound files, Excel 2.x-4.0 files, HTML and SpreadsheetML are told apart and rejected by name, `ExcelWorkbook.Format` tells the format, and `.xlsx` reads as before. Their record was approved, with every recommendation, and they were committed that day, step 1 and step 2 apart, and pushed (CI's run 46222887225 passed every step); their gate was met in W5, as Phase 9's "Window W5, the final one" records; see "Steps 1 and 2, the input's dispatch and the workbook's source" under "As built". Its steps 3 to 13 were planned 2026-11-29 from three inventories against the code, and the plan was approved that day with every recommendation: three batches of the lanes, the open's dispatch owned by step 4, `ExcelPasswordException` on `IOException` (decision 2 reopened, since `InvalidDataException` is sealed), agile integrity required (decision 11 reopened), a FIPS refusal reported as `NotSupportedException`, and the password not kept after an encrypted open. Step 3's first part (the corpus's files, its commands and the tests' exclusions, with `compound.json` and `excel-encrypted.json`, as the user chose) was built 2026-11-29 and 30, and approved and committed 2026-11-30, and pushed: CI's run 46371179423 passed every step; see "Step 3, part 1, the corpus's files and commands" under "As built". Steps 4 and 5 (the compound-file reader and the open's dispatch, and the crypto primitives, both lane P's) were built and reviewed 2026-11-30, and approved and committed that day, a commit each; see "Step 4, the compound-file reader and the open's dispatch" and "Step 5, the crypto primitives" under "As built".
+Status: the detailed design below was written on 2026-11-20, together with Phase 9's (the user's choice that day), after the checks of Excel, LibreOffice, Apache POI, msoffcrypto-tool and Windows' structured storage under "Checked on 2026-11-20", and approved that day, with every recommendation accepted; its "Changes elsewhere" are applied. It keeps the phase XL: two lanes, the container and its passwords (lane P) and the binary formats with their shared formula decompiler (lane X), meet at the open's dispatch, and share the corpus, fuzzing, AOT, benchmarks and the guide. No core change. Its steps 1 and 2 (the input's dispatch and the workbook's source) were built 2026-11-28, after Phase 9's step 11, with their plan's 17 recommendations: compound files, Excel 2.x-4.0 files, HTML and SpreadsheetML are told apart and rejected by name, `ExcelWorkbook.Format` tells the format, and `.xlsx` reads as before. Their record was approved, with every recommendation, and they were committed that day, step 1 and step 2 apart, and pushed (CI's run 46222887225 passed every step); their gate was met in W5, as Phase 9's "Window W5, the final one" records; see "Steps 1 and 2, the input's dispatch and the workbook's source" under "As built". Its steps 3 to 13 were planned 2026-11-29 from three inventories against the code, and the plan was approved that day with every recommendation: three batches of the lanes, the open's dispatch owned by step 4, `ExcelPasswordException` on `IOException` (decision 2 reopened, since `InvalidDataException` is sealed), agile integrity required (decision 11 reopened), a FIPS refusal reported as `NotSupportedException`, and the password not kept after an encrypted open. Step 3's first part (the corpus's files, its commands and the tests' exclusions, with `compound.json` and `excel-encrypted.json`, as the user chose) was built 2026-11-29 and 30, and approved and committed 2026-11-30, and pushed: CI's run 46371179423 passed every step; see "Step 3, part 1, the corpus's files and commands" under "As built". Batch 1's other steps, 4 and 5 (the compound-file reader and the open's dispatch, and the crypto primitives, lane P's) and 9 (`RowAssembler`, lane X's), were built and reviewed 2026-11-30, and approved and committed that day, a commit each; see "Step 4, the compound-file reader and the open's dispatch", "Step 5, the crypto primitives", "Step 9, `RowAssembler`" and "Batch 1's merge" under "As built".
 
 Scope, as planned:
 
@@ -12656,3 +12656,37 @@ Chosen during planning, and still open to change:
 - **Vectors,** each checked against OpenSSL first: FIPS-197, SP 800-38A's ECB and CBC, RFC 6229, and `encrypted.xlsx`'s verifier and key with its password. The derived key decrypts its package to a zip.
 - **Mutation check:** 22 planted, 20 caught. The two that lived can't be observed by a test: the spin's stack buffer not cleared, and the algorithm not disposed when its key or decryptor fails.
 - **Not built:** the public API (`Password`, `ExcelPasswordException`) and the decryption, which are step 6's. The ns2.0 and ns2.1 paths compile, but no test project runs them.
+
+**Step 9, `RowAssembler`** (built 2026-11-30 by lane X in its worktree at `c8c5e5ba`; reviewed that day by a reader of its own, which found two bugs, each fixed, and gaps in the fuzzer, each closed; its record approved and committed that day; lane X's notes in `x\notes.md`, the review in `review-x.md`):
+
+- **`RowAssembler`** (`Internal/Sheet/`, with `SheetGrid`; recommendation 29): a sealed, serial, format-neutral copy of `SheetScanner`'s row assembly, for the `.xlsb` and `.xls` scanners. It covers:
+  - row placement and order, and missing rows;
+  - gaps and padding;
+  - hidden rows and columns;
+  - areas and the held first record;
+  - merged fills;
+  - styles under `Formatted`;
+  - the charges against the budget (`LimitedReadStream?`, recommendation 33);
+  - the errors.
+
+  The grid (`.xlsx`'s, or `.xls`'s 65,536 × 256), the part's name and each error's offset are parameters. Its API is the design's coarse one: `StartRow` gives the row's fate, `StartCell` the cell's role; `Add`, `FieldSpan` and `Commit` charge what a field has beyond its record's length; then `EndRow` and `End`.
+- **`SheetScanner.cs` is unchanged,** and so is everything on its per-cell path, and `ExcelWorkbook.cs`. No placement rule changed. The copy differs only where binary rows need it: rows are numbered before their cells, there is no fast path, no segment or raw-skip hook, and no kept fault.
+- **The suite** (recommendation 30; `Sheet/Assembler/`, 117 cases), over a format-neutral sheet description with an `.xlsx` emitter and a test-only fake format through the same record source:
+  - the ~90 placement tests ported, and the hidden-state table;
+  - every case in 8 modes, comparing each fill's records, bytes, kinds, styles, errors and charges;
+  - a seeded differential fuzzer: 960 sheet reads, 506 under budgets and 64 through the workbook under random options;
+  - `ParallelEnumerate` serial (recommendation 37), and `FormulaText` refused at the open (recommendation 36).
+- **Review fixes:**
+  - A column record out of order or past the grid is the sheet's error, with `SheetScanner`'s messages, and is read only when hidden columns are skipped, as `SheetScanner` reads it.
+  - The emitter keeps merges on a sheet without rows.
+  - The fuzzer draws its settings apart, keeps shared strings in the table, and compares the charge beyond a record.
+  - A decoder that misuses the API throws `InvalidOperationException`.
+
+  For steps 10 to 13: the shared strings' messages in one place, the per-cell `PlaceCell` cost, and header searches and areas clipped to the `.xls` grid (recommendation 38).
+- **Mutation check:** 32 planted, 32 caught.
+
+**Batch 1's merge** (`merge\fixed\summary.txt`): steps 4, 5 and 9, applied onto step 3 part 1 (`e40b45e3`):
+
+- core's suite 1,465, 1,460 and 1,000, and the Excel suite 8,120 (5 skipped), 8,101 (13) and 7,901 (17) on net10.0, net8.0 and net48;
+- CI's chunked step 2,378 (3 skipped);
+- the NativeAOT app publishes with no warning and runs, and the benchmarks build with no warning.
