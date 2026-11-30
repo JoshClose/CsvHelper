@@ -11848,7 +11848,7 @@ Filled in step by step; the code is the reference.
 
 ### Phase 10: other formats (XL)
 
-Status: the detailed design below was written on 2026-11-20, together with Phase 9's (the user's choice that day), after the checks of Excel, LibreOffice, Apache POI, msoffcrypto-tool and Windows' structured storage under "Checked on 2026-11-20", and approved that day, with every recommendation accepted; its "Changes elsewhere" are applied. It keeps the phase XL: two lanes, the container and its passwords (lane P) and the binary formats with their shared formula decompiler (lane X), meet at the open's dispatch, and share the corpus, fuzzing, AOT, benchmarks and the guide. No core change. Its steps 1 and 2 (the input's dispatch and the workbook's source) were built 2026-11-28, after Phase 9's step 11, with their plan's 17 recommendations: compound files, Excel 2.x-4.0 files, HTML and SpreadsheetML are told apart and rejected by name, `ExcelWorkbook.Format` tells the format, and `.xlsx` reads as before. Their record was approved, with every recommendation, and they were committed that day, step 1 and step 2 apart, and pushed (CI's run 46222887225 passed every step); their gate was met in W5, as Phase 9's "Window W5, the final one" records; see "Steps 1 and 2, the input's dispatch and the workbook's source" under "As built". Its steps 3 to 13 were planned 2026-11-29 from three inventories against the code, and the plan was approved that day with every recommendation: three batches of the lanes, the open's dispatch owned by step 4, `ExcelPasswordException` on `IOException` (decision 2 reopened, since `InvalidDataException` is sealed), agile integrity required (decision 11 reopened), a FIPS refusal reported as `NotSupportedException`, and the password not kept after an encrypted open. Step 3's first part (the corpus's files, its commands and the tests' exclusions, with `compound.json` and `excel-encrypted.json`, as the user chose) was built 2026-11-29 and 30, and approved and committed 2026-11-30, and pushed: CI's run 46371179423 passed every step; see "Step 3, part 1, the corpus's files and commands" under "As built". Batch 1's other steps, 4 and 5 (the compound-file reader and the open's dispatch, and the crypto primitives, lane P's) and 9 (`RowAssembler`, lane X's), were built and reviewed 2026-11-30, and approved and committed that day, a commit each, and pushed: CI's run 46425421939 on the last passed every step; see "Step 4, the compound-file reader and the open's dispatch", "Step 5, the crypto primitives", "Step 9, `RowAssembler`" and "Batch 1's merge" under "As built". Batch 2 was started that day on the user's "Go", from that tip. Step 3's second part (Excel's answers, verdicts, exports and the binary display text) was built and reviewed 2026-11-30, and approved and committed that day; see "Step 3, part 2, Excel's answers" under "As built". Steps 6 and 7 (agile and standard decryption, with `Password` and `ExcelPasswordException`, and the test encryptor, lane P's) were built and reviewed 2026-11-30, and approved and committed that day, a commit each; see "Step 6, agile and standard decryption" and "Step 7, the test encryptor" under "As built". Step 10 (the BIFF12 package, lane X's) was built and reviewed 2026-11-30, and approved and committed that day; see "Step 10, the BIFF12 package" and "Batch 2's merge" under "As built". Step 11 waits for recommendation 31's gate window, on the user's go-ahead.
+Status: the detailed design below was written on 2026-11-20, together with Phase 9's (the user's choice that day), after the checks of Excel, LibreOffice, Apache POI, msoffcrypto-tool and Windows' structured storage under "Checked on 2026-11-20", and approved that day, with every recommendation accepted; its "Changes elsewhere" are applied. It keeps the phase XL: two lanes, the container and its passwords (lane P) and the binary formats with their shared formula decompiler (lane X), meet at the open's dispatch, and share the corpus, fuzzing, AOT, benchmarks and the guide. No core change. Its steps 1 and 2 (the input's dispatch and the workbook's source) were built 2026-11-28, after Phase 9's step 11, with their plan's 17 recommendations: compound files, Excel 2.x-4.0 files, HTML and SpreadsheetML are told apart and rejected by name, `ExcelWorkbook.Format` tells the format, and `.xlsx` reads as before. Their record was approved, with every recommendation, and they were committed that day, step 1 and step 2 apart, and pushed (CI's run 46222887225 passed every step); their gate was met in W5, as Phase 9's "Window W5, the final one" records; see "Steps 1 and 2, the input's dispatch and the workbook's source" under "As built". Its steps 3 to 13 were planned 2026-11-29 from three inventories against the code, and the plan was approved that day with every recommendation: three batches of the lanes, the open's dispatch owned by step 4, `ExcelPasswordException` on `IOException` (decision 2 reopened, since `InvalidDataException` is sealed), agile integrity required (decision 11 reopened), a FIPS refusal reported as `NotSupportedException`, and the password not kept after an encrypted open. Step 3's first part (the corpus's files, its commands and the tests' exclusions, with `compound.json` and `excel-encrypted.json`, as the user chose) was built 2026-11-29 and 30, and approved and committed 2026-11-30, and pushed: CI's run 46371179423 passed every step; see "Step 3, part 1, the corpus's files and commands" under "As built". Batch 1's other steps, 4 and 5 (the compound-file reader and the open's dispatch, and the crypto primitives, lane P's) and 9 (`RowAssembler`, lane X's), were built and reviewed 2026-11-30, and approved and committed that day, a commit each, and pushed: CI's run 46425421939 on the last passed every step; see "Step 4, the compound-file reader and the open's dispatch", "Step 5, the crypto primitives", "Step 9, `RowAssembler`" and "Batch 1's merge" under "As built". Batch 2 was started that day on the user's "Go", from that tip. Step 3's second part (Excel's answers, verdicts, exports and the binary display text) was built and reviewed 2026-11-30, and approved and committed that day; see "Step 3, part 2, Excel's answers" under "As built". Steps 6 and 7 (agile and standard decryption, with `Password` and `ExcelPasswordException`, and the test encryptor, lane P's) were built and reviewed 2026-11-30, and approved and committed that day, a commit each; see "Step 6, agile and standard decryption" and "Step 7, the test encryptor" under "As built". Step 10 (the BIFF12 package, lane X's) was built and reviewed 2026-11-30, and approved and committed that day, and pushed: CI's run 46467021620 passed every step; see "Step 10, the BIFF12 package" and "Batch 2's merge" under "As built". Recommendation 31's gate window, G31, ran that day on the user's go-ahead and met every item: the shared strings' load and the open to the first record are within 0.4% of `c8c5e5ba` on each workbook, and the orders' open allocates 112 B more; see "Recommendation 31's gate, window G31" under "As built". Step 11 is next.
 
 Scope, as planned:
 
@@ -12770,7 +12770,7 @@ Chosen during planning, and still open to change:
 - **Mutation check:** 23 planted, 22 caught at first. The 23rd, the data spaces never put in the file, is caught by `PutsItsStreamsInTheFile`, added for it. The review's fixes were checked with step 6's.
 - **Not built:** the `.xls` half (binary RC4 and RC4 CryptoAPI, with a `FilePass` inserted and the sheets' offsets moved), which is step 8's, and a `Workbook` in 3 extents (decision 45's last quirk), an `.xls` layout for step 8 or 12.
 
-**Step 10, the BIFF12 package** (built 2026-11-30 by lane X in its worktree at `37a79153`; reviewed that day by a reader of its own, which found one bug, `BrtSupAddin`'s record number, and eight risks, each fixed or noted for the step it concerns; its record approved and committed that day; lane X's notes in `x\notes-10.md`, the review in `review-x2.md`, the suites in `x\suites-10\`):
+**Step 10, the BIFF12 package** (built 2026-11-30 by lane X in its worktree at `37a79153`; reviewed that day by a reader of its own, which found one bug, `BrtSupAddin`'s record number, and eight risks, each fixed or noted for the step it concerns; its record approved and committed that day, and pushed: CI's run 46467021620 passed every step; its gate met in window G31 (see "Recommendation 31's gate, window G31"); lane X's notes in `x\notes-10.md`, the review in `review-x2.md`, the suites in `x\suites-10\`):
 
 - **`Biff12Records`** (`Internal/Xlsb/`), the record reader, over a window of its own with no byte-order-mark sniffing (recommendation 32):
   - a type of 1 or 2 bytes, a third byte an error; a size of 1 to 4 bytes, the fourth byte's high bit ignored, as [MS-XLSB] 2.1.4 says, so the design's other rule, that a varint past 4 bytes is an error, can't apply;
@@ -12797,10 +12797,75 @@ Chosen during planning, and still open to change:
 - **Left for step 11 and later:**
   - Step 11 wires the open and builds the scanner, the merged pre-pass, the dimension, the table parts and `BiffBuilder`'s sheet emitter. Its `Full` should mark a row only while its fate is unknown, since a mark keeps every byte after it, up to `MaxPartSize`. `MaxBody`'s short-cell bounds (records 12 to 18) come from the heavy check's script, not [MS-XLSB]: step 11 should cite a writer's file for them, or leave them unbounded.
   - For the guide (step 20): an `.xlsb`'s strings part is UTF-16 under the same `MaxPartSize`, so it fails at about half the text its `.xlsx` twin reads.
-  - **Step 10 stops before step 11:** recommendation 31's gate window comes first, on the user's go-ahead. It pairs `ExcelSharedStringsOpen` on its three workbooks against `c8c5e5ba`, with the table's load alone (`LoadTable` less `OpenPackage`) and `CsvHelper_FirstRecord` each within 1% and `Sylvan_FirstRecord` as the control, and checks `LoadTable`'s allocation on `Orders1M` against 40.0 MB, the budget 41.7 MB.
+  - **Step 10 stops before step 11:** recommendation 31's gate window comes first, on the user's go-ahead. It pairs `ExcelSharedStringsOpen` on its three workbooks against `c8c5e5ba`, with the table's load alone (`LoadTable` less `OpenPackage`) and `CsvHelper_FirstRecord` each within 1% and `Sylvan_FirstRecord` as the control, and checks `LoadTable`'s allocation on `Orders1M` against 40.0 MB, the budget 41.7 MB. It ran 2026-11-30 and met every item: see "Recommendation 31's gate, window G31".
 
 **Batch 2's merge** (`merge\batch2\summary.txt`): step 3's second part and steps 6, 7 and 10, applied onto `37a79153`, after each review's fixes (the merge before them, `merge\batch2-trial\`, passed too):
 
 - core's suite 1,465, 1,460 and 1,000, and the Excel suite 8,691 (5 skipped), 8,672 (13) and 8,472 (17) on net10.0, net8.0 and net48;
 - CI's chunked step 2,405 (3 skipped);
 - the NativeAOT app publishes with no warning and runs, and the benchmarks build with no warning.
+
+**Recommendation 31's gate, window G31** (run 2026-11-30, 13:10 to 14:19: `c261a759`, step 10's commit, against `c8c5e5ba`, Phase 9's last, with step 7's commit, `50c206e9`, between them; as planned and approved that day with the driver's six recommendations, and started on the user's go-ahead that day; its record approved and committed that day; `Csv\_bench\results\phase9-10\p10s3-13\g31\`: the plan in `plan.md`, the log in `steps.txt`, part A's tables in `cases.txt`, `pairs.txt` and `alloc.txt`, part P's in `p.txt`, the processes' outputs and CPU logs in `round1\`, `round2\` and `p\`):
+
+- **What ran:**
+  - **The trees**, worktrees under `Csv\_bench`:
+    - `g31base` at `c8c5e5ba`;
+    - `g31pre` at `50c206e9`, with steps 4 to 7 in and the builder out;
+    - `g31tip` at `c261a759`;
+    - `g31s4` at `37a79153`, built for a top-up that wasn't needed.
+
+    Each tree's DLL held its own steps: `SharedStrings.Builder` is in the tip's only. Each tree gave the cache's key, `b515e517f3ca7051`.
+  - **Part A:** BenchmarkDotNet on core 4. `ExcelSharedStringsOpen`'s four methods on its three workbooks, in two rounds (base, pre and the tip, then the tip, pre and base). 17 minutes.
+  - **Part P:** 36 fresh QuickRunner processes on core 4, with W5's filter (`ExcelSharedStringsOpen` and `ExcelReportRead.RangeFirstRows`). Twelve rounds, alternating base, pre and the tip with the tip, pre and base. 52 minutes.
+  - **All 42 processes exited 0, and none was dropped.**
+    - Each found its quiet minute at once: none waited past it.
+    - The paged pool stayed at 0.92 to 0.96 GB, and free memory at 46.9 to 48.3 GB.
+- **The load log didn't run:**
+  - **What went wrong:** the window's start line in `steps.txt` held the sampler's own end line. That was a change of mine to W5's script. The sampler ended at its first check, so there is no `load.txt`.
+  - **What stood in:** each process's own log of total CPU, every 4 s (`*.cpu.txt`). A process counts as disturbed when 60 s of that log average 5 points or more over the log's median, the analogue of the sampler's "others 5%". None did:
+    - P's processes ran at medians of 2.7 to 4.4%, their busiest 60 s at most 4.7%. The highest 4-s sample was 10.1%, at a process's exit.
+    - The hosts ran at 3.7 to 4.6%, at most 6.8% over 60 s, their own start included. Each host's first 12 s read 12%, 23% and 10%, alike in all six.
+  - **What it can't see:** the sampler's other rule, one process taking 20 s in a minute (about 1% of the machine).
+  - **The fix:** `window.ps1`'s start line no longer holds the end line.
+- **The gate, met on every item.** P decides G1 and G2 (rec 2). A case is met when its rounds' ratio and both halves are at most 1.010. Tip/pre is step 10 alone; pre/base is steps 4 to 7, whose open nothing had timed.
+
+  | Item | Workbook | Base, then tip (P's medians) | Tip/base by rounds (halves) | Over the control | Tip/pre | Pre/base |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | G1, the table's load (`LoadTable` less `OpenPackage`, per process) | `PackageAssetsShared` | 0.312, 0.313 ms | 0.9984 (0.9952, 1.0032) | 1.0016 | 1.0032 | 0.9984 |
+  | | `Orders100k` | 17.384, 17.407 ms | 1.0009 (1.0003, 1.0022) | 1.0003 | 1.0008 | 0.9992 |
+  | | `Orders1M` | 177.787, 178.352 ms | 1.0040 (1.0041, 1.0027) | 0.9944 | 1.0022 | 1.0013 |
+  | G2, the open to the first record (`CsvHelper_FirstRecord`) | `PackageAssetsShared` | 0.494, 0.492 ms | 0.9980 (0.9929, 0.9980) | 0.9930 | 1.0020 | 0.9949 |
+  | | `Orders100k` | 17.799, 17.855 ms | 1.0031 (1.0022, 1.0042) | 1.0022 | 0.9971 | 1.0062 |
+  | | `Orders1M` | 178.512, 179.230 ms | 1.0029 (1.0039, 1.0022) | 1.0015 | 0.9983 | 1.0060 |
+
+  - **The worst case** is G1 on `Orders1M`: +0.40%, with halves of +0.41% and +0.27%. The builder's own share of it (tip/pre) is +0.22%.
+  - **The base agrees with W5 at the same code** to within 0.6%. W5 had G1 at 0.31, 17.35 and 177.5 ms, and G2 at 0.491, 17.85 and 178.5 ms.
+  - **The control,** `Sylvan_FirstRecord`, is the same code in every tree. Tip/base by rounds: +0.50%, +0.00% and +0.78%.
+    - On `Orders1M` its halves are +0.0% and +1.6%.
+    - That call takes 64 µs, and QuickRunner prints it to the microsecond, so one microsecond is 1.6%.
+- **G3, met:**
+  - **The figure:** `LoadTable` on `Orders1M` allocates 40,023,000 B at the tip in QuickRunner, against the budget's 41.7 MB. In BenchmarkDotNet it is 40,022,979 B (39,084.94 KB).
+  - **The base:** 40,022,888 B, W5's to the byte.
+  - **Every open allocates 112 B more at the tip than at the base,** in every method on every workbook:
+    - 8 B from steps 4 to 7 (`OpenPackage`: 20,432 B, then 20,440 B);
+    - 104 B from the builder.
+
+    The plan expected under 200 B.
+- **Context:**
+  - **`ExcelReportRead.RangeFirstRows`:**
+    - 1.572 ms at the base (W5: 1.574 ms) and 1.578 ms at the tip;
+    - tip/base +0.29% by rounds (halves +0.0% and +0.4%), tip/pre +0.03%, pre/base +0.51% (+0.4% and +0.7%);
+    - its allocation 1,266,552 B at the base and 1,266,736 B at the tip: 16 B from steps 4 to 7, and 168 B from step 10's builder and factories.
+  - **`OpenPackage`:**
+    - It takes 13 to 14 µs in every tree, and is the same by rounds.
+    - At QuickRunner's resolution of 1 µs, its ratios read to about ±4%, so they are context only.
+  - **Part A's pairs (BenchmarkDotNet),** tip/base over the clean pairs:
+    - **G2:** 0.9702, 0.9968 and 1.0058. The package assets' 0.9702 is from two rounds 11% apart.
+    - **G1:** 1.0037 on `Orders100k`, and 1.0078 on `Orders1M` from its one clean pair (1.0061 over both).
+    - **The package assets' `LoadTable`:** no clean pair. Its StdDev was 12 to 15% in all six hosts, as in W2 and W5.
+    - **The control:** 1.0079, 0.9927 and 0.9919.
+- **No top-up:** no case missed or straddled the line, so part T didn't run, and `g31s4` stayed idle.
+- **Afterwards:**
+  - The `g31*` trees are removed after this record's approval.
+  - The lane worktrees `p10k`, `p10p` and `p10x` were left as they were.
+  - Step 11 is next.
