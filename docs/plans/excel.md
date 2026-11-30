@@ -9205,7 +9205,7 @@ Filled in step by step; the code is the reference.
 
 ### Phase 9: performance (XL)
 
-Status: the detailed design below was written on 2026-11-20, after the Excel, LibreOffice and other readers' checks under "Checked on 2026-11-20", and approved that day, with every recommendation accepted; its "Changes elsewhere" are applied. It was designed with Phase 10's, as the user decided that day: seven lanes, prototyped in parallel worktrees and gated in exclusive benchmark windows, which Phase 10 shares where it touches the same paths (see "Order of work"). It makes the phase XL: three of its thirteen steps are L (the scanner's fast path, segment scanning and parallel writing). Phase 3's last gate item, its default path measured again, ran first; see "Phase 3's default path, measured again". Its step 1 (benchmarks) was built that day: every lane's measurement methods, the per-target runner, and a workbook cache that keeps other keys' files; and approved, with every recommendation, and committed that day, and pushed: CI's run 44861846632 passed every step. Its window W1 (the base) ran 2026-11-20 and 21 at that commit, and its record was approved, with every recommendation, and committed 2026-11-21, and pushed: CI's run 44915698156 passed every step. See "Window W1, the base" under "As built". Its step 2 (raw skips, and `<` in attribute values) was built 2026-11-21, and approved and committed that day, and pushed: CI's run 44942613620 passed every step; see "Step 2, raw skips and `<` in attribute values" under "As built". Its step 3 (the canonical-cell fast path) was built 2026-11-21, and approved and committed that day, and pushed: CI's run 44966004293 passed every step; two changes followed on review, committed and pushed after it: CI's run 44976844029 passed every step; see "Step 3, the canonical-cell fast path" under "As built". Its step 4 (shared strings: `PoolStrings`, and the table's text in chunks) was built 2026-11-22, and approved and committed that day, and pushed: CI's run 44989406787 passed every step; see "Step 4, shared strings" under "As built". Its window W2 (read candidates) ran 2026-11-21 and 22 against step 1's commit, and its record was approved, with every recommendation, and committed 2026-11-22, and pushed: CI's run 45044104512 passed every step; see "Window W2, read candidates" under "As built". Its step 5 (sheets without references, the cells' starts and templates, and auto-fit's held records) was built 2026-11-22, and approved and committed that day, and pushed: CI's run 45087603879 passed every step; see "Step 5, sheets without references" under "As built". Its step 6 (the own zip writer, serial) was built 2026-11-22, and approved and committed that day, and pushed: CI's run 45115293352 passed every step; see "Step 6, the own zip writer, serial" under "As built". Its follow-up (the wider CRC folds for stored entries on .NET 10) was built 2026-11-23, and approved and committed that day, and pushed: CI's run 45133974694 passed every step; see "Step 6's follow-up, the wider CRC folds" under "As built". Its step 7 (conversions and small wins: the digits from core's formatter, the password's hash, and the write-through for stored entries) was built 2026-11-23, and approved and committed that day, and pushed: CI's run 45184153550 passed every step; see "Step 7, conversions and small wins" under "As built". Its Excel window X1 ran 2026-11-23, and its follow-up to the zip writer (a stored entry's sizes patched into its header on a stream that seeks, and full Zip64 extras) was built and checked that day, and approved and committed that day, and pushed: CI's run 45225278002 passed every step; see "Window X1, the own writer's packages through the readers" under "As built". Its window W3 (write candidates) ran 2026-11-23 and 24 against the tip after step 4, and its record was approved, with every recommendation, and committed 2026-11-24, and pushed: CI's run 45423702080 passed every step; see "Window W3, write candidates" under "As built". Its step 8 (segment scanning: the sheet read in segments under `ParallelEnumerate`, with core's hook for it) was built 2026-11-25 and timed 2026-11-26, and approved and committed that day, and pushed: CI's run 45912473679 passed every step; see "Step 8, segment scanning" under "As built". Its step 9 (parallel deflate: `CompressionThreads`, each streamed part cut every 1 MB and deflated on threads of its own, the bytes the same at any count) was built 2026-11-26 and timed with step 10 that night, and approved, with every recommendation, and committed 2026-11-27; see "Step 9, parallel deflate" under "As built". Its step 10 (parallel writing: `ParallelWriteRecords` and `ParallelWrite` on a sheet's writer, workers writing the sheet's rows into chunks that the owner appends in order, the batches it can't append written again serially, with core's sink members) was built 2026-11-26 and timed with step 9 that night, and approved, with every recommendation, and committed 2026-11-27; see "Step 10, parallel writing" under "As built". Steps 9 and 10 were pushed together that day, and CI's run 45962012302 failed one of step 8's tests, `SurvivesStartsAndStopsAtRandom`, in both attempts: it asked for 20 iterations in 6 seconds, on a busy runner. The test was hardened (a held run opened by a thread of its own, and 20 iterations whatever the time), approved and committed that day, and pushed: CI's run 46030301613 passed every step; see "CI's run on steps 9 and 10" under "As built". Step 10's follow-up was built that day, as the user decided on W4's plan, and approved and committed that day, and pushed (CI's run 46100230929 passed every step): after a parallel write, the lists sheet and the shared strings, written as the package closes, deflate on its threads, as its sheet does, so that the package has the bytes of a serial write at `CompressionThreads` of its degree under `Shared` too; see "Step 10's follow-up" under "As built". Its second follow-up was built that day, as the user decided on X2's trial, and approved and committed that day, and pushed (CI's run 46107493725 passed every step): a sheet under one flush written in parallel deflates on the write's threads too, and `ParallelWriteAsync`'s callbacks no longer write the stream synchronously; see "Step 10's second follow-up" under "As built". Its window W4 (parallel candidates) ran 2026-11-27 and 28 against the tip after step 7, with steps 8, 9 and 10 each in a tree of its own, and its record was approved, with every recommendation, and committed 2026-11-28, with the two bench methods it timed for `Shared` under the parallel methods; see "Window W4, parallel candidates" under "As built". Its Excel window X2 ran that day at `4e321e13`, after W4: every reader gave every chunked and parallel package its serial twin's answer, and Excel and the readers that stream read a parallel-written sheet past 4 GiB. Its record was approved, with every recommendation, and committed that day, with the corpus tool's options it used, and pushed with W4's: CI's run 46188975545 passed every step; see "Window X2, chunked packages and parallel-written sheets through the readers" under "As built". Its step 11 (security, fuzzing and AOT) was built 2026-11-28, as planned that day, with every recommendation: the security and fuzz tests read bombs in segments with both scanner paths, hold chunked and parallel writes to a bounded buffer and fail their streams, and CI runs the writers' tests chunked. The NativeAOT app checks the async, parallel, raw-skip, stored and limit paths. A stream's failure in a full sheet's close under `NewSheet` is no longer lost, as the user decided that day. Its record was approved, with the fix to `PackageArchive`'s remark the user chose, and committed that day, and pushed: CI's run 46214867659 failed one allocation test of step 4's, which runs alone since, and CI's run 46216820454 on that passed every step; see "Step 11, security, fuzzing and AOT" under "As built".
+Status: the detailed design below was written on 2026-11-20, after the Excel, LibreOffice and other readers' checks under "Checked on 2026-11-20", and approved that day, with every recommendation accepted; its "Changes elsewhere" are applied. It was designed with Phase 10's, as the user decided that day: seven lanes, prototyped in parallel worktrees and gated in exclusive benchmark windows, which Phase 10 shares where it touches the same paths (see "Order of work"). It makes the phase XL: three of its thirteen steps are L (the scanner's fast path, segment scanning and parallel writing). Phase 3's last gate item, its default path measured again, ran first; see "Phase 3's default path, measured again". Its step 1 (benchmarks) was built that day: every lane's measurement methods, the per-target runner, and a workbook cache that keeps other keys' files; and approved, with every recommendation, and committed that day, and pushed: CI's run 44861846632 passed every step. Its window W1 (the base) ran 2026-11-20 and 21 at that commit, and its record was approved, with every recommendation, and committed 2026-11-21, and pushed: CI's run 44915698156 passed every step. See "Window W1, the base" under "As built". Its step 2 (raw skips, and `<` in attribute values) was built 2026-11-21, and approved and committed that day, and pushed: CI's run 44942613620 passed every step; see "Step 2, raw skips and `<` in attribute values" under "As built". Its step 3 (the canonical-cell fast path) was built 2026-11-21, and approved and committed that day, and pushed: CI's run 44966004293 passed every step; two changes followed on review, committed and pushed after it: CI's run 44976844029 passed every step; see "Step 3, the canonical-cell fast path" under "As built". Its step 4 (shared strings: `PoolStrings`, and the table's text in chunks) was built 2026-11-22, and approved and committed that day, and pushed: CI's run 44989406787 passed every step; see "Step 4, shared strings" under "As built". Its window W2 (read candidates) ran 2026-11-21 and 22 against step 1's commit, and its record was approved, with every recommendation, and committed 2026-11-22, and pushed: CI's run 45044104512 passed every step; see "Window W2, read candidates" under "As built". Its step 5 (sheets without references, the cells' starts and templates, and auto-fit's held records) was built 2026-11-22, and approved and committed that day, and pushed: CI's run 45087603879 passed every step; see "Step 5, sheets without references" under "As built". Its step 6 (the own zip writer, serial) was built 2026-11-22, and approved and committed that day, and pushed: CI's run 45115293352 passed every step; see "Step 6, the own zip writer, serial" under "As built". Its follow-up (the wider CRC folds for stored entries on .NET 10) was built 2026-11-23, and approved and committed that day, and pushed: CI's run 45133974694 passed every step; see "Step 6's follow-up, the wider CRC folds" under "As built". Its step 7 (conversions and small wins: the digits from core's formatter, the password's hash, and the write-through for stored entries) was built 2026-11-23, and approved and committed that day, and pushed: CI's run 45184153550 passed every step; see "Step 7, conversions and small wins" under "As built". Its Excel window X1 ran 2026-11-23, and its follow-up to the zip writer (a stored entry's sizes patched into its header on a stream that seeks, and full Zip64 extras) was built and checked that day, and approved and committed that day, and pushed: CI's run 45225278002 passed every step; see "Window X1, the own writer's packages through the readers" under "As built". Its window W3 (write candidates) ran 2026-11-23 and 24 against the tip after step 4, and its record was approved, with every recommendation, and committed 2026-11-24, and pushed: CI's run 45423702080 passed every step; see "Window W3, write candidates" under "As built". Its step 8 (segment scanning: the sheet read in segments under `ParallelEnumerate`, with core's hook for it) was built 2026-11-25 and timed 2026-11-26, and approved and committed that day, and pushed: CI's run 45912473679 passed every step; see "Step 8, segment scanning" under "As built". Its step 9 (parallel deflate: `CompressionThreads`, each streamed part cut every 1 MB and deflated on threads of its own, the bytes the same at any count) was built 2026-11-26 and timed with step 10 that night, and approved, with every recommendation, and committed 2026-11-27; see "Step 9, parallel deflate" under "As built". Its step 10 (parallel writing: `ParallelWriteRecords` and `ParallelWrite` on a sheet's writer, workers writing the sheet's rows into chunks that the owner appends in order, the batches it can't append written again serially, with core's sink members) was built 2026-11-26 and timed with step 9 that night, and approved, with every recommendation, and committed 2026-11-27; see "Step 10, parallel writing" under "As built". Steps 9 and 10 were pushed together that day, and CI's run 45962012302 failed one of step 8's tests, `SurvivesStartsAndStopsAtRandom`, in both attempts: it asked for 20 iterations in 6 seconds, on a busy runner. The test was hardened (a held run opened by a thread of its own, and 20 iterations whatever the time), approved and committed that day, and pushed: CI's run 46030301613 passed every step; see "CI's run on steps 9 and 10" under "As built". Step 10's follow-up was built that day, as the user decided on W4's plan, and approved and committed that day, and pushed (CI's run 46100230929 passed every step): after a parallel write, the lists sheet and the shared strings, written as the package closes, deflate on its threads, as its sheet does, so that the package has the bytes of a serial write at `CompressionThreads` of its degree under `Shared` too; see "Step 10's follow-up" under "As built". Its second follow-up was built that day, as the user decided on X2's trial, and approved and committed that day, and pushed (CI's run 46107493725 passed every step): a sheet under one flush written in parallel deflates on the write's threads too, and `ParallelWriteAsync`'s callbacks no longer write the stream synchronously; see "Step 10's second follow-up" under "As built". Its window W4 (parallel candidates) ran 2026-11-27 and 28 against the tip after step 7, with steps 8, 9 and 10 each in a tree of its own, and its record was approved, with every recommendation, and committed 2026-11-28, with the two bench methods it timed for `Shared` under the parallel methods; see "Window W4, parallel candidates" under "As built". Its Excel window X2 ran that day at `4e321e13`, after W4: every reader gave every chunked and parallel package its serial twin's answer, and Excel and the readers that stream read a parallel-written sheet past 4 GiB. Its record was approved, with every recommendation, and committed that day, with the corpus tool's options it used, and pushed with W4's: CI's run 46188975545 passed every step; see "Window X2, chunked packages and parallel-written sheets through the readers" under "As built". Its step 11 (security, fuzzing and AOT) was built 2026-11-28, as planned that day, with every recommendation: the security and fuzz tests read bombs in segments with both scanner paths, hold chunked and parallel writes to a bounded buffer and fail their streams, and CI runs the writers' tests chunked. The NativeAOT app checks the async, parallel, raw-skip, stored and limit paths. A stream's failure in a full sheet's close under `NewSheet` is no longer lost, as the user decided that day. Its record was approved, with the fix to `PackageArchive`'s remark the user chose, and committed that day, and pushed: CI's run 46214867659 failed one allocation test of step 4's, which runs alone since, and CI's run 46216820454 on that passed every step; see "Step 11, security, fuzzing and AOT" under "As built". Its window W5 (the final one) ran 2026-11-28 and 29, in two sittings, each on the user's go-ahead: step 1's commit against the tip after Phase 10's steps 1 and 2, with steps 3, 5 and 8 and Phase 9's last commit before Phase 10 in trees of their own. The read and write defaults, the orders' open, the own zip writer, the conversions, and core on core 4 and in NCsvPerf met the gate, and Phase 10's steps 1 and 2 met theirs. The inline workbook's scans with the fast path off stay 1.6% and 2.9% slower than at step 1, recorded as missed, and core's parallel writes on CCD0 are not resolved to 1%, as in W4. Its record was approved, with every recommendation, and committed 2026-11-29; see "Window W5, the final one" under "As built".
 
 Scope, as planned:
 
@@ -11288,9 +11288,277 @@ Filled in step by step; the code is the reference.
   - **Hardened, as the user decided that day:** the class runs in the `Timed` collection, alone, and the test takes the smaller of two loads of each size, as the class's other tests do. Alternatives: the run again alone, or the smaller of two loads alone.
   - **CI's run 46216820454 on the hardening (`df8652ff`) passed every step,** the new chunked step in 2 min 4 s.
 
+**Window W5, the final one** (run 2026-11-28 and 29: step 1's commit, `cbf0acba` with `FormulaText` patched in, against the tip, `0f10f774`, Phase 10's steps 1 and 2; as approved 2026-11-28 with the driver's eleven recommendations, in two sittings, each started on the user's go-ahead; its record approved, with every recommendation, and committed 2026-11-29; `Csv\_bench\results\phase9-10\w5\`: the plan in `plan.md`, the log in `steps.txt`, `steps-scan2.txt` and `load.txt`, the tables `pairs.txt`, `cases.txt`, `records.txt`, `alloc.txt`, `topup.txt`, `quick.txt`, `quickcore.txt`, `quickpar.txt`, `parwrite.txt`, `ncsvperf.txt`, `dispatch.txt` and `quickscan.txt`, the runner's outputs in `runner\`):
+
+- **How it ran:**
+  - **The trees:** six LF worktrees under `Csv\_bench`, sharing the workbook cache's key `b515e517f3ca7051`, each checked against the tree hash computed before it was made.
+    - `w5base`: `cbf0acba` with `patches\base-bench.patch` (`ExcelReportRead.FormulaText`, 11 lines; W2's recommendation 3), the base.
+    - `w5s3`: +3, `19575040` (`dfdcbf5a`), for step 4's `CellsFast` (R2).
+    - `w5s5`: +5, `3a1c2ad9` (`dedd4517`): r-less sheets through `ZipArchive`, for the own writer (G9, R4).
+    - `w5s8`: +8, `122fd293` (`645c5e1c`), NCsvPerf's middle copy.
+    - `w5pre10`: `df8652ff` (`7faf85b9`), Phase 9 complete before Phase 10: the dispatch pair's other side (D).
+    - `w5tip`: `0f10f774` (`4e840ac2`). CI's run 46222887225 on it passed.
+    - Three NCsvPerf copies, `w5nbase`, `w5ns8` and `w5ntip`, built against the base's, +8's and the tip's core.
+    - Checked before the window (`verify-*.txt`): both write classes read back as their data in `w5base`, `w5s5` and `w5tip`; the threads and parallel-write classes give one content hash at the tip; the NCsvPerf DLLs hold `ShortestDigits` and `BeginParallel` at +8 and the tip, and `TakeChunk` at the tip only.
+  - **Sitting 1,** part A, BenchmarkDotNet, a host per class and tree, 23:12 to 06:44 (7.5 h, against about 7.9):
+    - A1 on core 4: round 1 to 00:57, round 2 (each class's trees reversed) to 02:33, 15 hosts each.
+    - A2, the records, one round on core 4: 20 hosts to 04:42.
+    - A3, the other libraries at the tip on a short job: 8 hosts to 05:31.
+    - A4 on CCD0: 9 hosts at the tip and core's parallel classes on both trees to 06:31, then those again, reversed, to 06:44 (2 hosts).
+  - **Sitting 2,** 07:49 to 17:16 (9.5 h, against about 8-9):
+    - B1, the writes: 36 QuickRunner processes on core 4, base, +5 and the tip, to 10:47.
+    - B2, core's writes: 24, base and the tip, to 11:26.
+    - B3, core's parallel writes on CCD0: 12, to 11:45.
+    - B4, the parallel-write classes' CPU on CCD0: 6 at the tip, three under each GC, to 12:30.
+    - B5, NCsvPerf: 18 runs, base, +8 and the tip in six blocks, to 13:06.
+    - B6, the per-target runner: 16 processes, .NET 8 and .NET Framework, base and the tip, to 13:38.
+    - P, the dispatch pair: 24 processes, pre-10 and the tip, to 14:14.
+    - The top-up (part T): BenchmarkDotNet's two passes over A1's 14 cases (7 hosts each, the second reversed), 14:16 to 15:19; then `-Scan` for the scans still over 1% tip/+3 after them, `CellsFast` and `RowsFast` on the shared and report workbooks, 24 processes, 15:55 to 17:16.
+    - Not `-CoreAlone`: every core write in B2 was within 0.5%. Not `-CoreSplit`: after the top-up no core case was over 1% tip/base but one that B2 has level ("G12").
+    - The first `-Scan` run, 15:20 to 15:54, measured nothing and was set aside (`quickscan-empty\`; "Found").
+  - **All of it:** 83 BenchmarkDotNet hosts and 160 fresh processes kept, every one exit 0, each started with parent affinity 0xFFFF. All 126 QuickRunner processes logged `ProcessorCount 16`, on core 4 (`0x10`) or CCD0 (`0xFFFF`) as planned; the runner's .NET 8 processes logged 16 on core 4 and its .NET Framework ones 32 (that runtime's count ignores the affinity). 17.0 h in all, against about 16-17.
+  - Between the parts the driver ran only the analysis scripts and the drivers' `-List`. No agent, build, test or Excel session ran in the window.
+- **Clean runs** (StdDev under 2%, no logged disturbance): 142 of round 1's 170 and 144 of round 2's; 215 of A2's 218; 35 of A3's 39; 164 of A4's 186 and 34 of core's second round's 42; 51 and 51 of the top-up passes' 54. Every unclean run is unclean by its StdDev:
+  - `ExcelPackageAssetsRead.CsvHelper_Records` and its pooled twin at the tip, both strings, in all 8 runs, and Sylvan's at the base once;
+  - `ExcelReportRead`'s reads at the tip, all but `RangeFirstRows` in both rounds (`FillMergedCells` in one), and pre-10's `Range`; the base's are clean;
+  - core's `PackageAssetsRead` record reads (`Records`, `RecordsGenerated`, `RecordsAsync` and Sep's `Records`): 16 of their 20 runs;
+  - `ExcelSharedStringsOpen`'s calls, most on the shared package assets (`OpenPackage` 12 µs, `LoadTable` 0.33 ms): 15 runs;
+  - A2's base `Matches_Double`, Sylvan's inline `ToCsv` and `CsvHelper_Create`; A3's three `Csv_Records` and MiniExcel's inline `Records`;
+  - on CCD0, core's three `ParallelWriteRecords_File` (11 of 12 runs), 9 of the package assets' 48 parallel reads, 6 of `ExcelZipBenchmarks`' 40 and four more.
+- **Disturbed:**
+  - **The Installer's download,** at 00:46 (192 s of CPU in the minute) and 12:46 (359 s), both while the driver waited out its minutes: A1's core host had ended at 00:42, and NCsvPerf's runs (12:29-13:06) stood still from 12:43 to 12:51. The driver waited out the 03:44, 06:44, 09:44 and 15:44 minutes too, with no download logged.
+  - **A service host,** at 11:52 (`svchost`, 24 s), inside B4's first process (workstation GC), which is left out. So B4's workstation figures are the median of two processes.
+  - **Under the rule's thresholds:** two minutes the sampler counted as others' (05:59 and 06:24) were the window's own `dotnet`, which the scripts leave out; Task Manager, open throughout (about 3 s a minute). W2's scheduled task at 06:01 didn't show.
+  - **No memory wait or mark:** paged pool 6.49-6.59 GB, 30.9-33.4 GB free.
+  - **The load log has a gap** from 15:19 to 15:57: the scan stage's sampler stopped at once ("Found"). The empty run fell in it, and the rerun's first process (15:56-15:58) has its first minute unlogged; every process started after its quiet minute.
+- **How it is read:**
+  - **BenchmarkDotNet's pairs,** as W2's to W4's: two trees' runs of a case in the same round or pass. A comparison is the geometric mean of its clean pairs, else of all pairs, with each pair beside it. A gate case needs two clean pairs. `ExcelReportRead`'s reads and the controls are read by all their pairs.
+  - **The read classes' pooled twins** by what they do (W2's matching): `X` is the unpooled read in every tree and `X+pool` the pooled one; "the defaults as a user meets them" pairs the base's `X` with the tip's `X+pool`.
+  - **A ratio over 1% that rests on one pair** is given without that pair too. In each such pair one benchmark process ran steadily slow.
+  - **Fresh processes:** each side's median of its process medians ("sides"), and the median of the rounds' ratios with its two halves. B4's ratios are within each process.
+  - **NCsvPerf:** each side's median of its runs' means, and each block's ratio.
+  - **The writes' verdicts are B1's,** as planned: BenchmarkDotNet's process modes on stored writes are wider than 1% (W3). A2's one-pair records are good to a few percent.
+- **G4, the read defaults faster by the recorded amount** (9600): met. W2 recorded 0.23-0.50.
+
+  | Tip/base | Package assets, inline | Shared | Orders |
+  |---|---:|---:|---:|
+  | `Rows` | 0.263 | 0.236 | |
+  | `Strings` (unpooled; pooled) | 0.277; 0.281 | 0.262; 0.268 | 0.480; 0.486 |
+  | `Records` (unpooled; pooled; no clean pair on the package assets) | 0.394; 0.304 | 0.390; 0.292 | 0.490; 0.476 |
+  | `Values` (unpooled; pooled) | | | 0.479; 0.467 |
+  | The defaults as a user meets them: `Records` (no clean pair on the package assets); `Strings`; `Values` | 0.263; 0.281 | 0.246; 0.267 | 0.478; 0.487; 0.473 |
+  | `StringsFormatted` (A2, one pair) | 0.273 | 0.261 | 0.506 |
+  | Sylvan's `Records` (control) | 1.012 | 0.994 | 1.007 |
+
+  - **Every pair agrees within 1.8 points,** the package assets' `Records` too, whose runs are all over 2% StdDev at the tip.
+  - **Against Sylvan, within each host:** at the tip CsvHelper's default takes 0.263x Sylvan's time on the inline package assets' records, 0.382x on the shared and 0.480x on the orders (at the base 1.011x, 1.556x and 1.010x); `Rows` 0.210x and 0.285x, `Strings` 0.233x and 0.335x.
+  - **Against the others** (A3: one host each at the tip, five iterations; each one's time over the tip's CsvHelper default):
+
+    | | Package assets, inline | Shared | Orders |
+    |---|---:|---:|---:|
+    | ExcelDataReader: `Records`; `Rows`; `Strings` (the orders: `Records`; `Values`) | 10.8x; 9.4x; 9.0x | 7.5x; 9.0x; 7.6x | 4.7x; 4.8x |
+    | MiniExcel: `Records`; `Rows`; `Strings` | 12.2x; 10.9x; 10.0x | 9.3x; 11.3x; 9.6x | |
+    | OpenXml: `Records`; `Rows`; `Strings` | 15.6x; 14.3x; 14.0x | 11.6x; 13.2x; 12.4x | |
+
+    - Over Sylvan's time: ExcelDataReader 2.1-2.9x, MiniExcel 2.8-3.6x, OpenXml 3.7-4.4x.
+    - **The CSV of the same data** (`Csv_*`, core's reader and writer): the records in 0.70x (inline), 0.85x (shared) and 0.34x (orders) of the workbook's default time, the orders' values in 0.28x, the strings in 0.12-0.14x, the rows in 0.03-0.04x; written in 0.16x and 0.11x of CsvHelper's workbook write. Three of these runs are over 2% StdDev (4.9-5.8%).
+    - **The others' writes and conversions** (over the tip's CsvHelper): LargeXlsx writes in 1.71x (package assets) and 1.20x (orders), MiniExcel in 4.74x and 2.01x; MiniExcel's `ToCsv` 9.6-10.1x and 12.3x, its `ToExcel` 30.3x and 7.9x. Over SpreadCheetah's time: LargeXlsx 2.32x and 1.46x.
+  - **Pooling within a host** (the guide's `PoolStrings`): at the tip the pooled records take 0.668 (inline) and 0.631 (shared) of the unpooled read's time on the package assets, and 0.977 on the orders; the pooled strings 1.014 and 1.017 on the package assets and 1.015 on the orders, the orders' values 0.988. At the base pooling gave 0.866 and 0.843 on the package assets' records, and 1.002-1.013 on the orders.
+  - **Allocation** (BenchmarkDotNet's units) is unchanged on the package assets' reads: the records 1,162,529 KB unpooled and 228,580 KB pooled inline in both trees; `Rows` 25.0 → 27.0 KB inline and 139.8 → 142.2 KB shared. The orders' records take 299.2 MB unpooled at the tip (411.2 at the base) and 176.3 MB pooled (288.3); `Values` pooled 38.2 MB (150.2); the package assets' `StringsFormatted` 1.2-1.3 MB (913 MB).
+- **G4, the paths left on the fallback within 1% or faster** (9600; `ExcelReportRead`, by all pairs): met; they take about a quarter of the base's time.
+  - `Plain` 0.247, `PlainFillMergedCells` 0.217, `FillMergedCells` 0.245, `Range` 0.252, `Table` 0.252, `HeaderSearch` 0.255, `SkipHiddenRows` 0.247, `SkipHiddenColumns` 0.250, `FormulaText` 0.252, `RangeFirstRows` 0.357 (two clean pairs); every pair within 1.0 points of its comparison.
+- **G5, the orders' open within the table's budget** (9601): met. `ExcelSharedStringsOpen.LoadTable` on the million orders allocates 40.0 MB at the tip and at pre-10 (157.5 at the base), against the budget's 41.7; step 4 recorded 40.0. Its time is 0.970 of the base's (two clean pairs). The 100,000 orders' table: 3,927 KB in all three trees; the package assets' 132-133 KB.
+- **G6, `ParallelEnumerate`'s scaling on CCD0:** recorded.
+
+  | | Sequential | 1 worker | 2 | 4 | 8 | 16 | Stored copy, 8 |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | Package assets `Records`, workstation | 833 ms | 0.98x | 2.61x | 3.35x | 3.59x | 4.06x | |
+  | server | 867 ms | 0.98x | 2.72x | 3.79x | 4.24x | 4.42x | |
+  | `Rows`, workstation | 624 ms | | 2.49x | 4.21x | 4.43x | 4.43x | 6.70x |
+  | server | 628 ms | | 2.51x | 4.37x | 4.43x | 4.45x | 6.74x |
+  | Orders `Records`, workstation | 1,074 ms | 1.00x | 2.21x | 2.21x | 2.20x | 2.19x | |
+  | server | 1,091 ms | 0.99x | 2.19x | 2.17x | 2.20x | 2.16x | |
+  | `Rows`, workstation | 880 ms | | 1.86x | 1.87x | 1.87x | 1.87x | 6.60x |
+  | server | 888 ms | | 1.87x | 1.88x | 1.87x | 1.88x | 6.55x |
+
+  (BenchmarkDotNet at the tip; each degree's speedup over the same host's sequential read.)
+  - **Against W4's** (11000): within 0.17x at every degree and job; the most, the package assets' `Records` at 16 workers under workstation GC (4.06x against 3.89x) and at 2 (2.61x against 2.73x). The orders' deflated reads level off at about 2.2x from two workers, as in W4 and step 8.
+  - **CPU a call** 1.03-1.30x the sequential read's; the stored copy 0.78-1.37x.
+  - **Locks:** the records' reads take 1,700-2,490 lock contentions a call at 2-16 workers, the rows' 14-54 (stored 17-77). **Allocation:** `Records` the sequential read's plus 2-15 MB; `Rows` 2.2-14.6 MB on the package assets (141 KB sequential) and 40.7-52.0 MB on the orders (39.1).
+- **G8, the write defaults faster by the recorded amount** (9604): met.
+
+  | | Base | +5 | Tip | Tip/base | Tip/+5 | +5/base |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Package assets `Write` | 1,386.0 | 859.0 | 852.8 | −38.5% | −0.7% | −38.0% |
+  | `WriteStored` | 774.6 | 535.4 | 531.9 | −31.3% | −0.7% | −30.9% |
+  | `WriteProtected` | 1,553.8 | 936.3 | 929.2 | −40.2% | −0.8% | −39.7% |
+  | SpreadCheetah's `Write` (control) | 710.2 | 709.8 | 709.3 | −0.1% | −0.1% | −0.1% |
+  | Orders `Write` | 1,572.3 | 1,231.2 | 1,223.6 | −22.2% | −0.6% | −21.7% |
+  | `WriteStored` | 672.5 | 532.9 | 526.8 | −21.7% | −1.1% | −20.8% |
+  | `WriteProtected` | 1,726.7 | 1,261.1 | 1,256.8 | −27.2% | −0.4% | −27.0% |
+  | SpreadCheetah's `Write` (control) | 990.0 | 992.9 | 989.6 | 0.0% | −0.3% | +0.3% |
+
+  (B1: .NET 10, ms, the median of 12 processes a tree; the ratios by the sides.) The rounds' ratios agree with the sides' within 0.5 points, and their halves within 1.7.
+  - **Against W3's** (10362): −38.4% and −21.1% then, −38.5% and −22.2% now. CsvHelper takes 1.20x SpreadCheetah's time on the package assets (1.95x at the base) and 1.24x on the orders (1.59x); W3 had 1.20x and 1.25x.
+  - **The recorded writes** (A2, BenchmarkDotNet, one pair each, the package assets): `WriteTable` 0.638, `WriteLinks` 0.617, `WriteLinksAsText` 0.624, `WritePresentation` 0.602, `WriteNoAutoFit` 0.657, `WritePlain` 0.643, `WritePlainStored` 0.724, `WriteProtectedStored` 0.687, `WriteShared` 0.715, `WriteSharedStored` 0.922, `WriteOptimal` 0.342. On the orders `WriteOptimal` takes 3.47x SpreadCheetah's time (4.96x at the base), `WritePresentation` 1.25x.
+  - **Held records, within their budget:** met. The wide sheet's 1,000 columns allocate 49.0 KB at 100 rows, 49.2 KB at 1,000 and 50.1 KB at 10,000 (`WriteStored` 47.5), within `HeldRecordsTests`' 64 KiB; 8,240 KB each at the base. The sparse sheet: 5.7-8.6 KB (70-71 KB). The shapes' writes take 0.68-0.78 of the base's time, SpreadCheetah 0.998 and 1.023.
+  - **The template:** `CsvHelper_Create` 0.699, `CsvHelper_CreatePassword` 0.768 (24.4 → 18.7 ms, the password's hash), `CsvHelper_WriteSheet` 0.963.
+- **G9, the own zip writer not slower than `ZipArchive` on .NET 10** (9605): met. Against +5, the last tree to write through `ZipArchive` (on r-less sheets), every write is faster at the tip: −0.4% to −1.1% (the table above).
+  - **The stored stage alone** (`ExcelZipBenchmarks` at the tip, CCD0): `PackageWriter_NoCompression` 7.2 ms on the orders' sheet and 18.0 on the package assets' against `ZipArchive_NoCompression`'s 8.1 and 19.2 (0.888 and 0.939). Deflated (`_Fastest`): 663.2 against 662.9 ms (1.000) and 316.0 against 312.0 (1.013), one host.
+  - **The .NET 8 and .NET Framework times** (B6, the per-target runner; ms, each process's median of 7 rounds after one, on core 4): recorded.
+
+    | | .NET 8, base | Tip | Tip/base | .NET Framework, base | Tip | Tip/base |
+    |---|---:|---:|---:|---:|---:|---:|
+    | Shared package assets, `rows` | 3,092.5 | 904.6 | 0.293 | 8,206.7 | 4,227.6 | 0.515 |
+    | `records` | 3,895.9 | 1,116.5 | 0.287 | 9,843.2 | 4,750.3 | 0.483 |
+    | Orders, `rows` | 2,341.8 | 1,067.6 | 0.456 | 5,475.1 | 3,660.1 | 0.668 |
+    | `records` | 2,606.3 | 1,275.3 | 0.489 | 6,210.3 | 4,312.3 | 0.694 |
+    | Package assets, `write` | 1,998.0 | 1,163.7 | 0.582 | 6,876.0 | 4,259.2 | 0.619 |
+    | `write-stored` | 973.9 | 598.2 | 0.614 | 5,116.3 | 3,017.8 | 0.590 |
+    | Orders, `write` | 2,592.5 | 2,040.2 | 0.787 | 6,480.4 | 4,641.9 | 0.716 |
+    | `write-stored` | 783.5 | 593.5 | 0.757 | 4,295.5 | 2,969.6 | 0.691 |
+
+    - The tip's reads were never timed on these targets before; W3's writes (10413) were +5 against its tip.
+    - Bytes written at the tip: the package assets 40.1 MB deflated and 923.0 MB stored on .NET 8 (101.7 and 1,090.2 at the base), the orders 92.4 and 421.0 (129.9 and 569.4); on .NET Framework 41.7 and 100.8 MB deflated.
+- **G10, parallel deflate and parallel writes on CCD0:** recorded.
+
+  | `CompressionThreads` | 1 | 2 | 4 | 8 | 16 | CPU a call, 2-16 |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Package assets, workstation | 835 ms | 1.66x (501) | 1.65x (506) | 1.58x (529) | 1.79x (466) | 1.14-1.28x |
+  | server | 820 ms | 1.60x (514) | 1.58x (518) | 1.60x (511) | 1.75x (470) | 1.17-1.27x |
+  | Orders, workstation | 1,169 ms | 2.24x (522) | 2.35x (498) | 2.34x (500) | 2.35x (497) | 1.30-1.34x |
+  | server | 1,198 ms | 2.28x (525) | 2.39x (502) | 2.33x (515) | 2.29x (524) | 1.11-1.25x |
+
+  (`Excel*ThreadsWrite.CsvHelper_Write`, BenchmarkDotNet at the tip; each count's speedup over the same host's count 1.) Each write is bound by its XML thread from two threads on, as W4 and step 9 found: W4 had 1.49-1.66x and 2.23-2.38x.
+  - **The zip stage alone:** `PackageWriter_Threads_16` writes the package assets' XML in 43.6 ms against `PackageWriter_Fastest`'s 316.0 (7.25x), and the orders' in 95.1 against 663.2 (6.97x); W4 had 7.2x and 7.0x. A bare chunked deflate on 16 threads: 10.2x and 11.1x.
+
+  | Parallel writes | `WriteRecords` | 2 workers | 4 | 8 | 16 |
+  |---|---:|---:|---:|---:|---:|
+  | Package assets, workstation | 829 ms | 3.09x (268) | 5.43x (153) | 7.08x (117) | 7.71x (108) |
+  | server | 781 ms | 2.79x (280) | 5.07x (154) | 6.55x (119) | 7.23x (108) |
+  | Orders, workstation | 1,151 ms | 2.20x (524) | 4.24x (271) | 6.91x (167) | 7.84x (147) |
+  | server | 1,173 ms | 2.23x (526) | 4.31x (272) | 7.07x (166) | 7.79x (151) |
+
+  (`Excel*ParallelWrite.ParallelWriteRecords_*`, BenchmarkDotNet at the tip, the defaults; each degree's speedup over the same host's `WriteRecords`.)
+  - **Against W4's** (11040): within 0.15x but the package assets under server GC, whose serial `WriteRecords` ran 781 ms here against 836 (so 2.79-7.23x against 3.08-7.71x, for the same 108-280 ms).
+  - **CPU** (R8): below.
+  - **A `Shared` write under the parallel methods takes the serial time** (B4, within each process; W4's G8): `ParallelWriteRecords_Shared_8` over `WriteRecords_SharedThreads_8` 1.005 (workstation) and 1.008 (server) on the package assets, 1.006 and 1.015 on the orders; W4 had 1.008 and 1.013. At the defaults the parallel call is 1.14x and 1.89-1.90x as fast as a serial `Shared` write (W4: 1.17x and 1.94x).
+  - **Beside SpreadCheetah** (B1, one thread on core 4: 709 and 990 ms), eight workers write 6.1x and 5.9x as fast.
+- **G11, the conversions** (9607): met.
+  - **To CSV, within 1%:** they take 0.297-0.323 of the base's time on the inline package assets, 0.295-0.311 on the shared and 0.489-0.513 on the orders (`ToCsv`, `ToCsvFormatted`, `ToCsvStrings`); `Rows` and `TextUtf8` 0.231-0.490. Sylvan's `ToCsv` 1.005-1.036. At the tip CsvHelper's `ToCsv` takes 0.29-0.43x Sylvan's time (0.88-1.26x at the base).
+  - **The inferred conversion, faster by the recorded amount:** `CsvHelper_ToExcel` 0.733 on the orders (1,640 → 1,202 ms) and 0.602 on the package assets (1,300 → 783); W3 recorded 0.757 on the orders. `ToExcelText` 0.728 and 0.595, `ToExcelTyped` 0.816 and 0.727, `ToExcelStored` 0.702, `ToExcelTextStored` 0.655, `CsvReadFormat` 0.750. Sylvan's `ToExcel` 0.991 and 1.008.
+  - **`ExcelColumnTypes`:** `Matches_Double` 0.442 and `Format_Double` 0.446 (step 7: −53% and −52%); the others 0.956-1.011, each within 0.5 ns.
+  - **The import** (`ExcelOrdersImport`, R9): `Import` 0.457, `GetRecords` 0.472, `ImportErrors` 0.571, `GetRecordsSkipping` 0.561; allocation 411 → 176 MB.
+  - **The renderer** (`ExcelCellRender`): `Digits` 0.218 (step 7's `ShortestDigits`), the renders 0.557-0.782, `Parse` 0.996, .NET's own 0.979.
+- **G12, core within 1% across the phase** (9608; steps 7, 8 and 10 change core): met on core 4 and in NCsvPerf; core's parallel writes on CCD0 not resolved to 1%, as in W4.
+  - **The core host on core 4** (tip/base; four pairs for the top-up's cases, two for the rest):
+
+    | | BenchmarkDotNet | B2, sides (rounds) |
+    |---|---:|---:|
+    | `PackageAssetsRead.CsvHelper_Rows` | 0.901 (0.995 without round 1) | |
+    | `CsvHelper_Cols`; `CsvHelper_RowsAsync` | 1.003; 0.997 | |
+    | `CsvHelper_Records`; `RecordsGenerated`; `RecordsAsync` (no clean pair) | 0.996; 0.990; 1.006 | |
+    | `FormattedDatesRead.CsvHelper_Records`; `CsvHelper_ParseExact` | 1.008; 0.984 | |
+    | `PackageAssetsWrite.CsvHelper_Write`; `WriteAsync` | 0.999; 1.002 | +0.1% (+0.4%); −0.1% (−0.1%) |
+    | `CsvHelper_WriteRecords`; `WriteRecordsAsync` | 0.997; 0.995 | −0.2% (−0.3%); −0.1% (−0.3%) |
+    | `CsvHelper_WriteRecordsByHand` | 1.012 (1.005 without the second pass) | +0.1% (−0.1%) |
+    | `FloatsWrite.CsvHelper_Write` | 1.008 (0.999 without the second pass) | −0.4% (−0.7%) |
+    | Sep's seven (control) | 0.992-1.035 | −0.4% to +0.1% (three) |
+
+    - **Two over 1% rest on one slow process each:** `CsvHelper_Rows`, whose base ran 1.868 ms in round 1 against 1.525-1.541 in its other three runs; `WriteRecordsByHand`, whose tip ran 7.977 ms in the top-up's second pass against 7.658-7.754 (and `FloatsWrite`'s tip 22.59 there, against 21.80-22.43).
+    - **`FormattedDatesRead.CsvHelper_Records`,** 1.021 after A1 (1.002 and 1.039), 1.008 on four clean pairs.
+    - **Sep's controls** move as much in the same hosts: `Sep_Cols` 1.035 (1.028 and 1.042).
+  - **Core's parallel writes on CCD0** (tip/base; BenchmarkDotNet's two rounds, two clean pairs each but `_File`; B3's six processes a side, by the sides):
+
+    | | Floats, BDN | Floats, B3 | Orders, BDN | Orders, B3 | Package assets, BDN | Package assets, B3 |
+    |---|---:|---:|---:|---:|---:|---:|
+    | `WriteRecords` | 0.999 | +1.5% | 1.024 | −1.6% | 1.004 | +0.4% |
+    | `WriteRecords_File` | 0.998 | +1.2% | 1.008 | −2.2% | 1.028 (one clean pair; all 1.008) | −1.5% |
+    | `ParallelWriteRecords_4` | 1.007 | +1.9% | 1.006 | −2.6% | 1.027 | +0.5% |
+    | `ParallelWriteRecords_8` | 0.998 | +0.8% | 1.034 | +4.3% | 1.055 (one clean pair; all 1.051) | +2.3% |
+    | `ParallelWriteRecords_16` | 1.000 | +0.2% | 0.995 | +0.1% | 1.029 | −1.4% |
+    | `ParallelWriteRecords_All` | 1.010 | +0.4% | 0.994 | −1.5% | 1.022 | −1.4% |
+    | `ParallelWriteRecords_File` (no clean pair) | 1.007 | +0.3% | 1.020 | −0.4% | 1.000 | +1.2% |
+
+    - **The two tools disagree again,** by up to 4.3 points (the package assets' `_16`: 1.029 against −1.4%), and B3's halves by up to 8 (the orders' `_All`: +6.2 and −1.9). These calls take 1-25 ms; neither reads 1% on them (W4, 10995).
+    - **`ParallelWriteRecords_8` reads slower in every reading on the orders and the package assets:** +2.7% and +4.1%, +5.5% and +4.7% in BenchmarkDotNet's rounds, +4.3% and +2.3% in B3 (halves +5.6 and +0.2, +3.8 and +1.6). B3's package-assets processes overlap (the base 1.78-1.97 ms, the tip 1.87-2.01). W4 had 1.052 in BenchmarkDotNet and +0.2% in B3 for the same method, tip/+8. Recommendation 3.
+    - **`FloatsParallelWrite.WriteRecords`,** core's serial write of the floats' records: +1.5% in B3 (rounds +1.6%, halves +1.5 and +1.8), every tip process (24.25-24.40 ms) slower than every base one (23.76-23.99), as in W4; 0.999 in BenchmarkDotNet. W4's recommendation 3 found it level on core 4 with the same code (11101). Recorded as placement again.
+  - **NCsvPerf** (B5, the median of six runs a side; blocks of base, +8 and the tip, each reversed from the one before):
+
+    | | Base | +8 | Tip | Tip/base | +8/base | Tip/+8 |
+    |---|---:|---:|---:|---:|---:|---:|
+    | `CsvHelperLocal` | 352.7 | 348.6 | 354.2 | +0.4% (blocks +0.7%) | −1.2% (−1.4%) | +1.6% (+1.6%) |
+    | `CsvHelperLocal_MT` | 201.2 | 205.4 | 202.9 | +0.9% (+1.2%) | +2.1% (+1.5%) | −1.2% (−1.4%) |
+
+    - **R7, W4's `_MT` +3.8%:** not reproduced; the tip against +8 is −1.2% (blocks −4.6 to +1.6).
+    - **The `_MT` runs spread 196.4-209.4 ms** (6%), the serial ones 344.5-363.6; the blocks' ratios run −5.4 to +2.7 for tip/base. The allocations are the same on every side (263.25-263.28 and 261.35 MB).
+- **R1, the scans with the switch off on the inline workbook** (W2's recommendation 1: `Cells` +1.1%, `Rows` +2.1%): measured again, missed by more. `Cells` 1.016 and `Rows` 1.029 tip/base, on four clean pairs each (1.008-1.025 and 1.018-1.040).
+
+  | Tip/base | Shared | Inline | Orders | Report |
+  |---|---:|---:|---:|---:|
+  | `Cells` | 0.932 | 1.016 | 0.947 | 0.963 |
+  | `Rows` | 0.925 | 1.029 | 0.956 | 0.966 |
+
+  - The other three workbooks are 3-8% faster than at the base. `Inflate` alone is level (0.996-1.004), and the merged pre-read takes 0.12-0.31 of the base's time (`MergedPreRead`, R9).
+  - The tip's `Rows` opens through `ExcelWorkbook.Open`, under a millisecond (W2) of the inline scan's 3.2 s (3,083 ms at the base), so the open doesn't account for it. Recommendation 1.
+- **R2, step 4's `CellsFast` +1.4% on the shared workbook** (W2's recommendation 2): measured again, at about 1%.
+  - **BenchmarkDotNet** (tip/+3, four clean pairs): `CellsFast` 1.012 on the shared workbook and 1.010 on the report; `RowsFast` 1.019 on the report (1.010, 1.011, 1.045 and 1.012), 1.007 on the shared; the inline and the orders 0.990-1.000.
+  - **Fresh processes** (12 a side, on the two workbooks still over 1%): `CellsFast` +0.98% on the shared workbook (575.98 → 581.59 ms; rounds +0.96%, halves +1.1 and +0.8) and +1.04% on the report (770.30 → 778.28; rounds +0.83%, halves +1.2 and +0.7); `RowsFast` +0.27% and +0.20%.
+  - The pair spans steps 4 to 11 and Phase 10's steps 1 and 2; W2's +1.4% was step 4's own. Allocation +320 bytes a `CellsFast` scan and +1,200 a `RowsFast`. Recommendation 2.
+- **R3, `Protect`'s share on the package assets** (W3's recommendation 1: +8.9%, against 1.2-4.5%): recorded, unchanged since step 5.
+
+  | | Base | +5 | Tip |
+  |---|---:|---:|---:|
+  | Package assets | +12.0% | +9.0% | +9.0% |
+  | Orders | +9.9% | +2.6% | +2.6% |
+
+  (`WriteProtected` over `Write` in each process, the median of 12.) Tip/+5 −0.04% and −0.01%. In time, `Protect` costs the package assets 76 ms at the tip against 168 at the base.
+- **R4, the orders' `WriteStored` against `ZipArchive`** (W3's recommendation 2, ±1.6%; W4's recommendation 1, step 8's +1.2%): settled. The tip is 1.1% faster than +5 (rounds −1.1%, halves −2.1 and −0.4), and the stored stage alone 0.888 of `ZipArchive`'s time (G9). Across the phase −21.7%.
+- **R5, W4's G3 cases** (W4's recommendation 2): within 1%. `FormattedDatesRead.CsvHelper_ParseExact` 0.984 tip/base (two clean pairs, 0.987 and 0.981), `PackageAssetsRead.CsvHelper_Records` 0.996 (no clean pair: 0.984 and 1.007).
+- **R6, `FloatsParallelWrite.WriteRecords` on CCD0** (W4's recommendation 3): as before, +1.5% in fresh processes and level in BenchmarkDotNet (G12).
+- **R7, NCsvPerf's `_MT`** (W4's recommendation 4): settled; see G12.
+- **R8, the parallel-write classes' CPU from QuickRunner** (W4's recommendation 6): recorded. Each degree's CPU a call over the same process's `WriteRecords`, with its speedup (B4, at the tip on CCD0; workstation, the median of two processes, and server, of three):
+
+  | | 2 workers | 4 | 8 | 16 |
+  |---|---:|---:|---:|---:|
+  | Package assets, workstation | 1.35x (2.90x) | 1.41x (5.40x) | 1.97x (6.77x) | 2.06x (7.40x) |
+  | server | 1.31x (2.94x) | 1.37x (5.56x) | 1.94x (6.75x) | 2.13x (7.44x) |
+  | Orders, workstation | 1.45x (2.22x) | 1.52x (4.27x) | 1.83x (6.93x) | 2.00x (7.79x) |
+  | server | 1.45x (2.22x) | 1.47x (4.33x) | 1.87x (6.96x) | 1.99x (7.79x) |
+
+  - The serial `WriteRecords` takes its wall time in CPU (889.8 and 1,225.7 ms for 890.6 and 1,214.5), where BenchmarkDotNet's column counted the forced GCs (W4, "Found"). Step 10's QuickRunner had 1.94x at eight workers on the package assets.
+  - At the defaults under `Shared` the parallel call takes 1.09-1.14x a serial `Shared` write's CPU on the package assets and 1.42-1.45x on the orders.
+- **R9, left out of W2 to W4:** recorded above: the other libraries (G4), `Csv_*` (G4), `WriteOptimal` (G8), the import and the renderer (G11), the scan stages (R1), `ExcelSharedStringsOpen` (G5 and D), the rest of `ExcelReportRead` (G4).
+  - **`ExcelSharedStringsOpen` tip/base:** the first record 0.535 on the shared package assets, 0.977 and 0.967 on the orders; `LoadTable` 0.970 on the million orders, 1.009 on the 100,000, 1.021 on the package assets (no clean pair); `OpenPackage` 1.013-1.026, one 12 µs call (D below); Sylvan's first record 0.994-1.007.
+- **D, Phase 10's steps 1 and 2: the read defaults and the open within 1%** (11958, 12039; `p10s12\plan.md` recommendation 15): met.
+
+  | Tip/pre-10 | A1 and the top-up (four pairs) | P, sides (rounds) |
+  |---|---:|---:|
+  | `ExcelReportRead.RangeFirstRows` | 0.998 (A1's two) | −0.2% (0.0%) |
+  | `Range` (no clean pair) | 0.990 (A1's two) | |
+  | The first record: shared package assets; 100,000 orders; million | 1.021; 0.993; 0.993 | −0.3% (−0.2%); 0.0% (+0.2%); −0.1% (−0.1%) |
+  | `LoadTable`: the same three | (A1's two) 0.973; 0.994; 1.002 | −0.3% (−0.3%); −0.3% (−0.2%); −0.2% (−0.1%) |
+  | `OpenPackage`: the same three | 1.003 (one clean pair; all 1.028); 1.005; 1.006 | under QuickRunner's resolution |
+  | Sylvan's first record (control) | 0.996-1.006 | 0.0% to +0.3% |
+
+  - **The shared package assets' first record, 1.021,** rests on A1's round 1 (1.091); the top-up's two read 0.997 and 1.001, and P −0.3%. Over Sylvan's first record within each process, P has −0.6% (rounds −1.1%).
+  - **`OpenPackage` on the shared package assets:** 11.66-11.87 µs at pre-10 and 11.76-12.53 at the tip, so about +0.3 µs (+2%) by the medians, with one clean pair of four (1.003). On the orders it is level (1.005 and 1.006). QuickRunner prints whole microseconds (13 and 14 µs), so P's +7.7% is its rounding. What a user meets, the open to the first record, is level on all three workbooks. Allocation +40 bytes an open (20,392 → 20,432), the input's object. Recommendation 4.
+- **Found:**
+  - **The scan stage's workbooks reached QuickRunner as one value.** `partT.ps1 -Scan -ScanAssign 'Workbook=Shared','Workbook=Report'` through `pwsh -File` passes the list as one string, `Workbook=Shared,Workbook=Report`, which names no workbook: its 24 processes timed nothing, 6 s each. `-List` printed the string with its comma, but no run's check read it. It ran again through `pwsh -Command`, which passes two values (`steps.txt` holds both runs; `quick.py` reads the later spans).
+  - **The scan stage's sampler stopped at once:** it ends when `steps.txt` holds its part's done line anywhere, and the top-up's passes had written `partT done` at 15:19. A sampler on a file of its own (`steps-scan2.txt`) logged the rerun from 15:57.
+  - **The top-up's estimate held:** T took 1.1 h of passes and 1.35 h of fresh scans, against 1-2 h; the empty run cost 0.6 h more.
+  - **Sylvan's `Values` on the orders** read 1.136 tip/base in A2's one pair, the same code; A2's one-pair records are good to a few percent, as planned.
+- **Recommendations:**
+  1. **R1 is recorded as missed, and closed:** the inline workbook's scans with the fast path off take 1.6% (`Cells`) and 2.9% (`Rows`) more than at step 1, on four clean pairs each. The fallback reads only formulas, `FormulaText`'s rows, merged ranges' top-left cells and the corpus table's forms; on the other three workbooks it is 3-8% faster, and the reads that take it (`ExcelReportRead`) take a quarter of the base's time. Alternative: a follow-up on step 2's two-value search with its own pairs (W2's alternative), after Phase 10.
+  2. **R2 is recorded at about 1%, and closed:** `CellsFast` +1.0% against step 3 on the shared and report workbooks in fresh processes (both halves over 0.7), `RowsFast` level; the read defaults it serves take 0.24-0.49 of the base's time. Alternative: the Tier-1 code of `CellsFast`'s loop at +3 and the tip, compared as W4's recommendation 3 did (about 1 h).
+  3. **G12 is recorded as met on core 4 and in NCsvPerf,** and core's parallel writes on CCD0 as not resolved to 1%, as W4 recorded them: the tools disagree by up to 4 points, and `ParallelWriteRecords_8`'s +2-5% sits inside B3's process spread. `FloatsParallelWrite.WriteRecords` stays recorded as placement. Alternative: before step 12, `ParallelWriteRecords_8` of the orders and the package assets alone in 24 fresh processes a side on CCD0, base and tip (about 1.5 h).
+  4. **D is recorded as met,** with `OpenPackage`'s +0.3 µs on the small package beside it: the open to the first record is level on every workbook, in A1, the top-up and P. Alternative: QuickRunner's `OpenPackage` in nanoseconds, a bench change, and P again (about 1.5 h).
+  5. **With the record:** it goes into Phase 9's "As built" after step 11's, with Phase 9's status sentence (W5 run; Phase 9's gate answered) and Phase 10's (steps 1 and 2's gate met in W5), and CI's run 46222887225 on Phase 10's steps, recorded since. After approval: the six worktrees and the three NCsvPerf copies removed; the logs, tables and BenchmarkDotNet's artifacts stay.
+  6. **Step 12 (the guide) quotes this window:** the writes' times by `Strings` and level (G8's `WriteShared`, `WriteOptimal`), `CompressionThreads` (G10's first table), `Protect`'s cost (R3), the password's hash (`CsvHelper_CreatePassword`, 18.7 ms), `PoolStrings` (G4's pooling within a host) and `ParallelEnumerate` (G6), with core's in-flight batches.
+
 ### Phase 10: other formats (XL)
 
-Status: the detailed design below was written on 2026-11-20, together with Phase 9's (the user's choice that day), after the checks of Excel, LibreOffice, Apache POI, msoffcrypto-tool and Windows' structured storage under "Checked on 2026-11-20", and approved that day, with every recommendation accepted; its "Changes elsewhere" are applied. It keeps the phase XL: two lanes, the container and its passwords (lane P) and the binary formats with their shared formula decompiler (lane X), meet at the open's dispatch, and share the corpus, fuzzing, AOT, benchmarks and the guide. No core change. Its steps 1 and 2 (the input's dispatch and the workbook's source) were built 2026-11-28, after Phase 9's step 11, with their plan's 17 recommendations: compound files, Excel 2.x-4.0 files, HTML and SpreadsheetML are told apart and rejected by name, `ExcelWorkbook.Format` tells the format, and `.xlsx` reads as before. Their record was approved, with every recommendation, and they were committed that day, step 1 and step 2 apart, and pushed; their gate runs in W5; see "Steps 1 and 2, the input's dispatch and the workbook's source" under "As built".
+Status: the detailed design below was written on 2026-11-20, together with Phase 9's (the user's choice that day), after the checks of Excel, LibreOffice, Apache POI, msoffcrypto-tool and Windows' structured storage under "Checked on 2026-11-20", and approved that day, with every recommendation accepted; its "Changes elsewhere" are applied. It keeps the phase XL: two lanes, the container and its passwords (lane P) and the binary formats with their shared formula decompiler (lane X), meet at the open's dispatch, and share the corpus, fuzzing, AOT, benchmarks and the guide. No core change. Its steps 1 and 2 (the input's dispatch and the workbook's source) were built 2026-11-28, after Phase 9's step 11, with their plan's 17 recommendations: compound files, Excel 2.x-4.0 files, HTML and SpreadsheetML are told apart and rejected by name, `ExcelWorkbook.Format` tells the format, and `.xlsx` reads as before. Their record was approved, with every recommendation, and they were committed that day, step 1 and step 2 apart, and pushed (CI's run 46222887225 passed every step); their gate was met in W5, as Phase 9's "Window W5, the final one" records; see "Steps 1 and 2, the input's dispatch and the workbook's source" under "As built".
 
 Scope, as planned:
 
@@ -11965,7 +12233,7 @@ Chosen during planning, and still open to change:
 
 #### As built
 
-**Steps 1 and 2, the input's dispatch and the workbook's source** (built 2026-11-28, after Phase 9's step 11, with the plan's 17 recommendations, on the user's "Approve. Go" that day; its record approved that day, with every recommendation, and committed that day, step 1 and step 2 apart, and pushed; `Csv\_bench\results\phase9-10\p10s12\`: the plan in `plan.md`, the inventories in `inventory-input.md` and `inventory-source.md`, the lanes' notes in `notes-i.md` and `notes-s.md`, the suites in `suites\`, the mutation check in `mutate12.py` and its `mutations12*.txt`):
+**Steps 1 and 2, the input's dispatch and the workbook's source** (built 2026-11-28, after Phase 9's step 11, with the plan's 17 recommendations, on the user's "Approve. Go" that day; its record approved that day, with every recommendation, and committed that day, step 1 and step 2 apart, and pushed: CI's run 46222887225 passed every step; `Csv\_bench\results\phase9-10\p10s12\`: the plan in `plan.md`, the inventories in `inventory-input.md` and `inventory-source.md`, the lanes' notes in `notes-i.md` and `notes-s.md`, the suites in `suites\`, the mutation check in `mutate12.py` and its `mutations12*.txt`):
 
 - **How it was built:** two read-only inventories against the design, which was written before Phase 9's segment scanning, and a plan of 17 recommendations from them. Then two lanes at once, each in its own worktree at `df8652ff`: I (step 1) and S (step 2), sharing only `ExcelWorkbook.cs`, in different methods. Both patches applied cleanly.
 - **Step 1, `WorkbookInput`** (`Internal/Container/`; lane I, `notes-i.md`):
@@ -12020,7 +12288,7 @@ Chosen during planning, and still open to change:
   - step 1's: a compound file not recognized; BIFF2 told by its two bytes alone; the kilobyte never read; SpreadsheetML never told from HTML; a rejected non-seekable input copied first; `LeaveOpen` leaving nothing open; a seekable stream read from where it is; a failed zip open disposing the caller's stream;
   - step 2's: no `.bin` fallback without a content type; the `.xlsb` content type not told; segments allowed over any scanner; an `.xlsx` source reporting `.xlsb`; the shared strings loaded by every reader, which `ChecksEachCallAgainstItsOwnLimits` catches.
 - **The plan's text, corrected:** "Sync and async" now says `ZipArchive` reads the central directory synchronously on every target, as `PackageArchive`'s remark does since `242bf2b4`. Steps 1 and 2 are gated in W5 against their own base, since W2 ran before them.
-- **The gate, still to run:** the read defaults and the open within 1%, by `RangeFirstRows` and `ExcelSharedStringsOpen`, as a pair in W5 against `df8652ff`. What changes at run time:
+- **The gate, met in W5** (Phase 9's "Window W5, the final one", item D): the read defaults and the open within 1%, by `RangeFirstRows` and `ExcelSharedStringsOpen`, as a pair against `df8652ff`. The open to the first record is level on every workbook; `OpenPackage` alone, on the small shared package, is about 0.3 µs slower. What changes at run time:
   - one interface dispatch and one virtual `IsDisposed` a fill;
   - one `SheetScanOptions` a scanner;
   - one input object an open, and one more async frame at the open's load.
