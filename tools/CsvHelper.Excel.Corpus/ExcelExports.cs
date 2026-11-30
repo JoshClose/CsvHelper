@@ -20,8 +20,10 @@ namespace CsvHelper.Excel.Corpus;
 /// one first, since Excel exports the active sheet. For each it keeps the sheet's name, its used range, from whose
 /// top-left cell the export starts, whether the file began with a byte-order mark, and the CSV's text. A written
 /// workbook's answers hold its <see cref="Written.PartsHash"/>, and <c>cultures.xlsx</c>'s the fingerprint of the
-/// culture data it read, as <c>excel-written/</c>'s do. <see cref="ExportSet"/> limits a run to the corpus or to the
-/// written set, whose answers are <c>excel-csv/excel-written/</c>: the other's answers are kept as they are.
+/// culture data it read, as <c>excel-written/</c>'s do. <see cref="AnswerSet"/> limits a run to the corpus, to Phase 10's
+/// other formats (<see cref="CorpusSets.IsFormatsWorkbook"/>: an encrypted one opened with its password, but POI's that
+/// Excel might prompt for) or to the written set, whose answers are <c>excel-csv/excel-written/</c>: the others' answers
+/// are kept as they are.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class ExcelExports
@@ -48,55 +50,41 @@ internal static class ExcelExports
 	private static readonly byte[] ByteOrderMark = [0xEF, 0xBB, 0xBF];
 
 	/// <summary>
-	/// The corpus workbooks left out, as <see cref="ExcelOracle"/> leaves them out: the encrypted one, and the benchmarks'
-	/// cross-checks.
-	/// </summary>
-	private static readonly string[] LeftOut = ["excel/encrypted.xlsx", "excel/packageassets-1695.xlsx", "excel/orders-1000.xlsx", "excel/packageassets-report-250.xlsx"];
-
-	/// <summary>
-	/// Writes the exports of the corpus and of the written set, or of one of them: its answers are deleted and made again,
-	/// the other's kept.
+	/// Writes the exports of the corpus, of the other formats and of the written set, or of one of them: its answers are
+	/// deleted and made again, the others' kept.
 	/// </summary>
 	/// <param name="files">The corpus folder.</param>
 	/// <param name="set">The workbooks to export.</param>
-	public static void Write(string files, ExportSet set = ExportSet.All)
+	public static void Write(string files, AnswerSet set = AnswerSet.All)
 	{
 		var folder = Path.Combine(files, "excel-csv");
-		var writtenFolder = Path.Combine(folder, "excel-written");
 		if (Directory.Exists(folder))
 		{
-			foreach (var entry in Directory.EnumerateFileSystemEntries(folder).ToList())
+			foreach (var answer in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).ToList())
 			{
-				var isWritten = string.Equals(Path.GetFullPath(entry), Path.GetFullPath(writtenFolder), StringComparison.OrdinalIgnoreCase);
-				if (set == ExportSet.All || (set == ExportSet.Written) == isWritten)
+				var name = Path.GetRelativePath(folder, answer).Replace(Path.DirectorySeparatorChar, '/');
+				if (InSet(set, name.Substring(0, name.Length - ".json".Length)))
 				{
-					if (Directory.Exists(entry))
-					{
-						Directory.Delete(entry, true);
-					}
-					else
-					{
-						File.Delete(entry);
-					}
+					File.Delete(answer);
 				}
 			}
 		}
 
-		var corpus = Directory.EnumerateFiles(files, "*", SearchOption.AllDirectories)
-			.Where(p => Path.GetExtension(p) is ".xlsx" or ".xlsm" or ".xltx")
+		var workbooks = Directory.EnumerateFiles(files, "*", SearchOption.AllDirectories)
 			.Select(p => Path.GetRelativePath(files, p).Replace(Path.DirectorySeparatorChar, '/'))
-			.Where(p => !LeftOut.Contains(p) && !p.StartsWith("excel-written/", StringComparison.Ordinal) && !p.StartsWith("display/", StringComparison.Ordinal))
+			.Where(p => ((set is AnswerSet.All or AnswerSet.Corpus) && CorpusSets.IsAnsweredCorpusWorkbook(p))
+				|| ((set is AnswerSet.All or AnswerSet.Formats) && CorpusSets.IsFormatsWorkbook(p) && Encrypted.Find(p) is not { MayPrompt: true }))
 			.OrderBy(p => p, StringComparer.Ordinal)
 			.ToList();
 		var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CsvHelper.Excel.Corpus." + Guid.NewGuid().ToString("N"))).FullName;
 		try
 		{
-			if (set != ExportSet.Written)
+			if (workbooks.Count > 0)
 			{
-				ExcelProducer.Run(excel => Each(excel, CalculationManual, corpus.Select(f => (f, Path.Combine(files, f), (WrittenWorkbook?)null, (byte[]?)null)), folder, temp));
+				ExcelProducer.Run(excel => Each(excel, CalculationManual, workbooks.Select(f => (f, Path.Combine(files, f), (WrittenWorkbook?)null, (byte[]?)null)), folder, temp));
 			}
 
-			if (set != ExportSet.Corpus)
+			if (set is AnswerSet.All or AnswerSet.Written)
 			{
 				var written = Written.Workbooks.Select(w => (Workbook: w, Bytes: Written.Write(w))).ToList();
 				foreach (var (workbook, bytes) in written)
@@ -111,6 +99,27 @@ internal static class ExcelExports
 		{
 			Directory.Delete(temp, true);
 		}
+	}
+
+	/// <summary>
+	/// Whether an answer of <c>excel-csv/</c> is a set's: the written set's are under <c>excel-written/</c>, the other
+	/// formats' are those <see cref="CorpusSets.IsFormatsWorkbook"/> names, and the corpus's the rest, whatever their
+	/// workbook is now.
+	/// </summary>
+	/// <param name="set">The set.</param>
+	/// <param name="name">The answer's workbook, relative to the corpus folder (or to the written set's folder).</param>
+	/// <returns>Whether it is the set's.</returns>
+	private static bool InSet(AnswerSet set, string name)
+	{
+		var written = name.StartsWith("excel-written/", StringComparison.Ordinal);
+
+		return set switch
+		{
+			AnswerSet.All => true,
+			AnswerSet.Written => written,
+			AnswerSet.Formats => !written && CorpusSets.IsFormatsWorkbook(name),
+			_ => !written && !CorpusSets.IsFormatsWorkbook(name),
+		};
 	}
 
 	/// <summary>Exports workbooks in one run of Excel, with calculation as given.</summary>
@@ -171,9 +180,21 @@ internal static class ExcelExports
 			}
 
 			dynamic workbook;
+			var encrypted = Encrypted.Find(name);
 			try
 			{
-				workbook = excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false);
+				workbook = encrypted is null
+					? excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false)
+					: excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Password: encrypted.Password, Editable: true, AddToMru: false);
+			}
+			catch (COMException) when (encrypted is not null)
+			{
+				// Never repaired: Excel's repair of an encrypted workbook might ask for its password.
+				json.WriteBoolean("refused", true);
+				json.WriteEndObject();
+				json.Flush();
+
+				return stream.ToArray();
 			}
 			catch (COMException)
 			{
@@ -265,15 +286,18 @@ internal static class ExcelExports
 	}
 }
 
-/// <summary>The workbooks <see cref="ExcelExports.Write"/> exports: the tool's <c>--set</c>.</summary>
-internal enum ExportSet
+/// <summary>The workbooks <see cref="ExcelOracle.Write"/> answers about and <see cref="ExcelExports.Write"/> exports: the tool's <c>--set</c>.</summary>
+internal enum AnswerSet
 {
-	/// <summary>The corpus's and the written set's: <c>excel-csv/</c> whole.</summary>
+	/// <summary>Every set's: <c>excel-oracle/</c> or <c>excel-csv/</c> whole.</summary>
 	All,
 
-	/// <summary>The corpus's, with Excel's answers: <c>excel-csv/</c> but <c>excel-written/</c>.</summary>
+	/// <summary>The corpus workbooks Excel is asked about (<see cref="CorpusSets.IsAnsweredCorpusWorkbook"/>).</summary>
 	Corpus,
 
-	/// <summary>The written set's (<see cref="Corpus.Written"/>): <c>excel-csv/excel-written/</c>.</summary>
+	/// <summary>Phase 10's other formats (<see cref="CorpusSets.IsFormatsWorkbook"/>): binary, encrypted, and the probes' twins.</summary>
+	Formats,
+
+	/// <summary>The written set's (<see cref="Corpus.Written"/>): <c>excel-csv/excel-written/</c>; the exports only.</summary>
 	Written,
 }

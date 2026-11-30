@@ -1,9 +1,15 @@
 # The exact versions of the corpus's Python producers (Python 3.14.10), and of what they install: pip freeze
-# after installing them.
+# after installing them. msoffcrypto-tool encrypts and decrypts the encrypted workbooks (msoffcrypto and decrypted),
+# and olefile lists the compound files (compound).
+cffi==2.1.1
+cryptography==50.0.2
 et_xmlfile==2.0.0
+msoffcrypto-tool==6.1.0
 numpy==2.5.4
+olefile==0.47
 openpyxl==3.1.5
 pandas==3.1.0
+pycparser==3.12
 python-dateutil==4.0.0
 tzdata==2026.6
 XlsxWriter==3.3.1

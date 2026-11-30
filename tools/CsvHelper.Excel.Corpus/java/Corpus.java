@@ -344,7 +344,7 @@ public final class Corpus
 	 * @param value the value, or null
 	 * @return the array
 	 */
-	private static List<Object> listOf(Object value)
+	static List<Object> listOf(Object value)
 	{
 		return value == null ? List.of() : asList(value);
 	}
@@ -648,7 +648,7 @@ public final class Corpus
 	 * @return the object
 	 */
 	@SuppressWarnings("unchecked")
-	private static Map<String, Object> asMap(Object value)
+	static Map<String, Object> asMap(Object value)
 	{
 		return (Map<String, Object>)value;
 	}
@@ -660,7 +660,7 @@ public final class Corpus
 	 * @return the array
 	 */
 	@SuppressWarnings("unchecked")
-	private static List<Object> asList(Object value)
+	static List<Object> asList(Object value)
 	{
 		return (List<Object>)value;
 	}
@@ -669,7 +669,7 @@ public final class Corpus
 	 * A reader of the JSON the corpus tool's {@code spec} writes: objects as maps in order, arrays as lists, numbers as
 	 * doubles, and strings, booleans and null. Java has no JSON reader of its own, and the spec is small.
 	 */
-	private static final class Json
+	static final class Json
 	{
 		/** The JSON text. */
 		private final String text;
@@ -682,7 +682,7 @@ public final class Corpus
 		 *
 		 * @param text the text
 		 */
-		private Json(String text)
+		Json(String text)
 		{
 			this.text = text;
 		}
@@ -692,7 +692,7 @@ public final class Corpus
 		 *
 		 * @return the value
 		 */
-		private Object read()
+		Object read()
 		{
 			var value = value();
 			skipWhitespace();

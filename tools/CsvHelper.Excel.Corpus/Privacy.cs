@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -12,14 +13,20 @@ namespace CsvHelper.Excel.Corpus;
 /// Checks that the corpus's files identify no one: producers record the author (Excel records the Office account's
 /// email address), the folder a file was saved in, and the like, and the files are committed to a public repository.
 /// </summary>
+[SupportedOSPlatform("windows")]
 internal static partial class Privacy
 {
+	/// <summary>The name of an encrypted package's stream, as a compound file's directory holds it, in UTF-16.</summary>
+	private static readonly byte[] EncryptedPackage = Encoding.Unicode.GetBytes("EncryptedPackage");
+
 	/// <summary>
 	/// Fails when a file in a folder holds the user's name, the machine's name, the user's profile folder, or an email
 	/// address, in any part of a zip, or anywhere in another file: as UTF-8, Latin-1, or UTF-16 at either byte alignment.
+	/// The check can't see inside an encrypted file, so it also fails on one whose plaintext the folder's
+	/// <c>excel-encrypted.json</c> doesn't record as checked for its bytes (the <c>decrypted</c> command checks them).
 	/// </summary>
 	/// <param name="folder">The folder of files to check.</param>
-	/// <exception cref="InvalidOperationException">A file holds one of them.</exception>
+	/// <exception cref="InvalidOperationException">A file holds one of them, or an encrypted file's plaintext isn't checked.</exception>
 	public static void Check(string folder)
 	{
 		var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -28,8 +35,14 @@ internal static partial class Privacy
 			.Distinct(StringComparer.OrdinalIgnoreCase)
 			.ToList();
 		var problems = new List<string>();
+		var decrypted = Decrypted.Checked(folder);
 		foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
 		{
+			if (IsEncrypted(file) && !decrypted.Contains((Path.GetRelativePath(folder, file).Replace(Path.DirectorySeparatorChar, '/'), Downloads.Sha256(File.ReadAllBytes(file)))))
+			{
+				problems.Add($"{file}: encrypted, and {Decrypted.Record} doesn't record its plaintext as checked (run the decrypted command)");
+			}
+
 			foreach (var (part, bytes) in Contents(file))
 			{
 				foreach (var text in Decodings(bytes))
@@ -51,8 +64,37 @@ internal static partial class Privacy
 
 		if (problems.Count > 0)
 		{
-			throw new InvalidOperationException("Files hold personal information; don't commit them:\n  " + string.Join("\n  ", problems.Distinct()));
+			throw new InvalidOperationException("Files hold personal information, or hide what they hold; don't commit them:\n  " + string.Join("\n  ", problems.Distinct()));
 		}
+	}
+
+	/// <summary>
+	/// Whether a file is encrypted: a compound file with an encrypted package's stream, or an <c>.xls</c> whose
+	/// <c>Workbook</c> stream's <c>BOF</c> is followed by a <c>FilePass</c>.
+	/// </summary>
+	/// <param name="file">The file.</param>
+	/// <returns>Whether it is.</returns>
+	private static bool IsEncrypted(string file)
+	{
+		if (!Program.IsCompoundFile(file))
+		{
+			return false;
+		}
+
+		if (File.ReadAllBytes(file).AsSpan().IndexOf(EncryptedPackage) >= 0)
+		{
+			return true;
+		}
+
+		var workbook = Storage.ReadStream(file, "Workbook");
+		if (workbook is not { Length: >= 8 })
+		{
+			return false;
+		}
+
+		var bof = 4 + BitConverter.ToUInt16(workbook, 2);
+
+		return workbook.Length >= bof + 2 && BitConverter.ToUInt16(workbook, bof) == 0x002F;
 	}
 
 	/// <summary>The parts of a zip, or the whole of another file.</summary>

@@ -305,14 +305,15 @@ internal static class ExcelProducer
 	/// Starts Excel, runs <paramref name="work"/>, and quits Excel whatever happens. Excel stays running while any of its
 	/// objects is referenced, so every object the work used is released (collected) before Excel quits; and since Excel
 	/// still stays running after some runs (the <c>written</c> command's, at every commit tried), the process this run
-	/// started, found by its window, is stopped when it hasn't exited a few seconds after. No other Excel is touched.
+	/// started, found by its window, is stopped when it hasn't exited a few seconds after. No other Excel is touched. An
+	/// Excel a <see cref="Watchdog"/> stopped can't quit, and the work's failure is what the caller sees.
 	/// </summary>
 	/// <param name="work">What to do with Excel.</param>
 	internal static void Run(Action<dynamic> work)
 	{
 		var type = Type.GetTypeFromProgID("Excel.Application") ?? throw new InvalidOperationException("Excel is not installed.");
 		dynamic excel = Activator.CreateInstance(type) ?? throw new InvalidOperationException("Excel didn't start.");
-		var process = ProcessOf(excel);
+		Process? process = ProcessOf(excel);
 		try
 		{
 			RunWork(excel, work);
@@ -320,7 +321,11 @@ internal static class ExcelProducer
 		finally
 		{
 			Collect();
-			excel.Quit();
+			if (process is not { HasExited: true })
+			{
+				excel.Quit();
+			}
+
 			Marshal.FinalReleaseComObject(excel);
 			Collect();
 			Stop(process);
@@ -330,7 +335,7 @@ internal static class ExcelProducer
 	/// <summary>The process of the Excel this tool started, by its main window, or <see langword="null"/> when it can't be found.</summary>
 	/// <param name="excel">Excel.</param>
 	/// <returns>The process.</returns>
-	private static Process? ProcessOf(dynamic excel)
+	internal static Process? ProcessOf(dynamic excel)
 	{
 		int window = excel.Hwnd;
 		GetWindowThreadProcessId(new IntPtr(window), out var id);

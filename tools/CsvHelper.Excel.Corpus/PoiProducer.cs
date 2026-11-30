@@ -7,8 +7,10 @@ using System.Net.Http;
 namespace CsvHelper.Excel.Corpus;
 
 /// <summary>
-/// The corpus's Apache POI files: <c>java/Corpus.java</c>, run by a JDK outside the repository with the jars that
-/// <c>java/jars.txt</c> pins, each downloaded once from Maven Central and checked against its SHA-256.
+/// The corpus's Apache POI files: <c>java/Corpus.java</c>'s and <c>java/PoiXls.java</c>'s, run by a JDK outside the
+/// repository with the jars that <c>java/jars.txt</c> pins, each downloaded once from Maven Central and checked against
+/// its SHA-256. <c>PoiXls.java</c> uses <c>Corpus.java</c>'s JSON reader, which the source launcher compiles with it
+/// (JEP 458), so it needs Java 22 or later.
 /// </summary>
 internal static class PoiProducer
 {
@@ -24,12 +26,52 @@ internal static class PoiProducer
 	/// <param name="java">A <c>java.exe</c> or a JDK's folder, from <c>--java</c>; <see langword="null"/> for the default.</param>
 	public static void Write(string files, string scripts, string? java)
 	{
-		var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CsvHelper.Excel.Corpus");
-		var program = FindJava(home, java);
-		var jars = Jars(Path.Combine(scripts, "jars.txt"), Path.Combine(home, "jars"));
+		var (program, classPath) = Java(scripts, java);
 
 		// The source launcher compiles Corpus.java in memory, so nothing is written beside it.
-		Program.WithSpecs((basic, typed, messy) => Program.Run(program, "-cp", string.Join(Path.PathSeparator, jars), Path.Combine(scripts, "Corpus.java"), basic, typed, messy, files));
+		Program.WithSpecs((basic, typed, messy) => Program.Run(program, "-cp", classPath, Path.Combine(scripts, "Corpus.java"), basic, typed, messy, files));
+	}
+
+	/// <summary>
+	/// Writes POI's files of Phase 10 with <c>java/PoiXls.java</c>: HSSF's <c>poi/hssf.xls</c>, <c>poi/typed.xls</c> and
+	/// <c>poi/messy.xls</c>, XSSF's <c>poi/tiny.xlsx</c>, and the encrypted <c>encrypted/poi-*</c>, POI's encryption of
+	/// <c>excel/basic.xlsx</c>'s and <c>poi/tiny.xlsx</c>'s bytes and HSSF's of <c>poi/hssf.xls</c>.
+	/// </summary>
+	/// <param name="files">The corpus folder.</param>
+	/// <param name="scripts">The folder of <c>PoiXls.java</c>, <c>Corpus.java</c> (whose JSON reader it uses) and <c>jars.txt</c>.</param>
+	/// <param name="java">A <c>java.exe</c> or a JDK's folder, from <c>--java</c>; <see langword="null"/> for the default.</param>
+	public static void WriteXls(string files, string scripts, string? java)
+	{
+		var (program, classPath) = Java(scripts, java);
+		Program.WithSpecs((basic, typed, messy) => Program.Run(program, "-cp", classPath, Path.Combine(scripts, "PoiXls.java"), "write", basic, typed, messy, files));
+	}
+
+	/// <summary>Decrypts an encrypted package with POI (<c>PoiXls.java decrypt</c>), the oracle of Office-made files' plaintexts.</summary>
+	/// <param name="scripts">The folder of <c>PoiXls.java</c>.</param>
+	/// <param name="java">A <c>java.exe</c> or a JDK's folder; <see langword="null"/> for the default.</param>
+	/// <param name="file">The encrypted file.</param>
+	/// <param name="password">Its password.</param>
+	/// <param name="plaintext">Where the plaintext goes.</param>
+	/// <returns>POI's line: <c>ok</c>, the plaintext's length and SHA-256; or <c>refused</c> and why.</returns>
+	public static string Decrypt(string scripts, string? java, string file, string password, string plaintext)
+	{
+		var (program, classPath) = Java(scripts, java);
+
+		// The Java launcher decodes the command line in the ANSI code page, which a password past it doesn't survive.
+		var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(password));
+
+		return Program.Output(program, "-cp", classPath, Path.Combine(scripts, "PoiXls.java"), "decrypt", file, encoded, plaintext).Trim();
+	}
+
+	/// <summary>The <c>java.exe</c> to run and the class path of the jars <c>jars.txt</c> pins, downloading those missing.</summary>
+	/// <param name="scripts">The folder of <c>jars.txt</c>.</param>
+	/// <param name="java">A <c>java.exe</c> or a JDK's folder; <see langword="null"/> for the default.</param>
+	/// <returns>The program and the class path.</returns>
+	private static (string Program, string ClassPath) Java(string scripts, string? java)
+	{
+		var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CsvHelper.Excel.Corpus");
+
+		return (FindJava(home, java), string.Join(Path.PathSeparator, Jars(Path.Combine(scripts, "jars.txt"), Path.Combine(home, "jars"))));
 	}
 
 	/// <summary>Finds the <c>java.exe</c> to run: the one given, or the newest JDK unpacked into the tool's folder.</summary>
@@ -55,7 +97,7 @@ internal static class PoiProducer
 			: null;
 
 		return found ?? throw new InvalidOperationException(
-			$"There is no JDK in {home}. Unpack the zip of a JDK 17 or later there (Eclipse Temurin's, for one), or pass --java with its java.exe or folder.");
+			$"There is no JDK in {home}. Unpack the zip of a JDK 22 or later there (Eclipse Temurin's, for one), or pass --java with its java.exe or folder.");
 	}
 
 	/// <summary>

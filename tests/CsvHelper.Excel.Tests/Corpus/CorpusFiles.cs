@@ -1,4 +1,5 @@
 using System.Text;
+using CsvHelper.Excel.Corpus;
 using CsvHelper.Excel.Tests.Package;
 using CsvHelper.Excel.Tests.Sheet;
 
@@ -81,18 +82,22 @@ internal static class CorpusFiles
 	/// <summary>The corpus folder in the test output.</summary>
 	public static string Folder => Path.Combine(AppContext.BaseDirectory, "Files");
 
-	/// <summary>
-	/// The workbooks CsvHelper.Excel reads, by path relative to <see cref="Folder"/>, with <c>/</c> between folders. Not the
-	/// written set's filled templates (<c>excel-written/filled/</c>), which Excel saved from the set's own workbooks: the
-	/// import's tests read them against Excel's answers about each text typed (<c>TemplateAnswersTests</c>). Nor the display
-	/// set (<c>display/</c>), the probes of number formats, which <c>DisplayAnswersTests</c> reads against Excel's text.
-	/// </summary>
-	public static IReadOnlyList<string> Workbooks { get; } =
+	/// <summary>Every file of the corpus, by path relative to <see cref="Folder"/>, with <c>/</c> between folders.</summary>
+	public static IReadOnlyList<string> Files { get; } =
 		[.. Directory.EnumerateFiles(Folder, "*", SearchOption.AllDirectories)
-			.Where(p => Path.GetExtension(p) is ".xlsx" or ".xlsm" or ".xltx")
 			.Select(p => p.Substring(Folder.Length + 1).Replace(Path.DirectorySeparatorChar, '/'))
-			.Where(p => p != "excel/encrypted.xlsx" && !p.StartsWith("excel-written/", StringComparison.Ordinal) && !p.StartsWith("display/", StringComparison.Ordinal))
 			.OrderBy(p => p, StringComparer.Ordinal)];
+
+	/// <summary>
+	/// The workbooks CsvHelper.Excel reads, by path relative to <see cref="Folder"/>, with <c>/</c> between folders: the
+	/// corpus tool's corpus workbooks (<see cref="CorpusSets.IsCorpusWorkbook"/>). Not the written set's filled templates
+	/// (<c>excel-written/filled/</c>), which Excel saved from the set's own workbooks: the import's tests read them against
+	/// Excel's answers about each text typed (<c>TemplateAnswersTests</c>). Nor the display set (<c>display/</c>), the probes
+	/// of number formats, which <c>DisplayAnswersTests</c> reads against Excel's text. Nor Phase 10's encrypted workbooks
+	/// (<c>excel/encrypted.xlsx</c> and <c>encrypted/</c>) and the probes' plain twins, which its later steps read against
+	/// their binary and encrypted copies.
+	/// </summary>
+	public static IReadOnlyList<string> Workbooks { get; } = [.. Files.Where(CorpusSets.IsCorpusWorkbook)];
 
 	/// <summary>The workbooks, as theory data.</summary>
 	public static IEnumerable<object[]> WorkbookData => Workbooks.Select(w => new object[] { w });

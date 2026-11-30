@@ -1,4 +1,4 @@
-# The jars java/Corpus.java runs with: Apache POI 6.0.0 (poi, poi-ooxml, poi-ooxml-lite) and the runtime dependencies
+# The jars java/Corpus.java and java/PoiXls.java run with: Apache POI 6.0.0 (poi, poi-ooxml, poi-ooxml-lite) and the runtime dependencies
 # their POMs declare, resolved as Maven resolves them, where the nearest version wins (log4j-api's comes from the
 # log4j-bom that POI's POM imports). Each line is group:artifact:version and the jar's SHA-256. The hashes were pinned
 # on 2026-11-02, after each jar matched the .sha512 or .sha1 that Maven Central publishes for it.

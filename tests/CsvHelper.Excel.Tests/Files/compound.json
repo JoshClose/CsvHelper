@@ -1,0 +1,1899 @@
+{
+  "olefile": "0.47",
+  "files": [
+    {
+      "file": "encrypted/excel-long.xls",
+      "sha256": "978a3a54da3329506ed1c4a2a39ef6a2a0240678bf7f211d98a3bbad5dea848a",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "2a3b2542f900a54bea83f7a66c272c43a47243525c2656b0968ef456488340a3"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "15d5776d5ef3a3f1f1d00272f2509308de5874384c1db27769739ce9b4bbffaf"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15909,
+          "sha256": "331b03895206e27f3d7da3f04fa6276c27aed6229f0bcebfbda53a0f65babac2"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/excel-long.xlsx",
+      "sha256": "0a2082620ee530990c04501abeab98ddce325a3a575a42d6e7d7264da3ebb012",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 8712,
+          "sha256": "1d1b0cf68500d5d45de174e1936147f67210836c59acedb52b6a7a63700c6fe1"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1289,
+          "sha256": "8278cb00c3d74c0b67586ee139e0c138867300924087521d437b26de51225ff6"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/excel-unicode.xls",
+      "sha256": "e23b252c7a05f10e4d9f34664dbd6b468d448f7a541733f79574cebacf13bf2f",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "2a3b2542f900a54bea83f7a66c272c43a47243525c2656b0968ef456488340a3"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "15d5776d5ef3a3f1f1d00272f2509308de5874384c1db27769739ce9b4bbffaf"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15909,
+          "sha256": "319eaf8e90ec1f7d41130c692ff9d6f8907b22cf262a222bfba4272f60afcc26"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/excel-unicode.xlsx",
+      "sha256": "d59da7e20622e066c76586930f2dd2fc7e8d23a4ddc848ac5123ae0e28e43593",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 8712,
+          "sha256": "8e5c6a7eca966b276f0abbab81e949009c20b2602e3acc87b3327afcf6e38631"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1289,
+          "sha256": "25caa98fee1a80ae34cc612ab4cce22965572471892564a7f0db457d5435a3b9"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/excel-velvet.xls",
+      "sha256": "e94523820a60c9bb81148bda8b0ce5f3da5e79fb4874c090f94cd98e152c4c14",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "2a3b2542f900a54bea83f7a66c272c43a47243525c2656b0968ef456488340a3"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "15d5776d5ef3a3f1f1d00272f2509308de5874384c1db27769739ce9b4bbffaf"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15763,
+          "sha256": "cb69c244247b46eb5d417db8d609d962de1ef0db330a4fcc22322ef6dcf33444"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/excel.xls",
+      "sha256": "0738bb7800dc75619f451000c1b6b2faaf3a767d4430fff0b04e2bf50985c9d7",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "728f082ba1679866cc905245062ede87cffc5359ce59f837790554a670675107"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "c35db25502e4cce816fcaa8d0d992ef6c4a21a459a84de2851d0b2da24d14785"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 57833,
+          "sha256": "79d464e216ecdc02a4601c0afceca63e0ce2e071da30b76e0c1477ad9d6e8561"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/excel.xlsb",
+      "sha256": "2c019d01b402d08deb1251e484630671ac9e5b931c93fdf91a0962626551dd59",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17576,
+          "sha256": "eceacaa9c92c563118b4cffa73284202ae3b75554c77af35dd5430ea9ad80461"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1289,
+          "sha256": "b6dd149fb4b4d1b930ede78d8f92d87bb3114089a206da8227e261d8c443dc65"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/libreoffice-chart.xls",
+      "sha256": "83673747c6da9a55ed3159dc5197f96922c5ce4772e85ca7f9683cefa097383d",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020810-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0001CompObj",
+          "type": "stream",
+          "size": 73,
+          "sha256": "3b782f2ba4979fe212fc7bb0a985de42c31212a1802b70acf9d274116612476d"
+        },
+        {
+          "path": "\u0001Ole",
+          "type": "stream",
+          "size": 20,
+          "sha256": "c36c8a4b7dee703b9ce6e288032033b718feef01ca283cfaa4332a8334b2adf3"
+        },
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "f0286a1ade4971c883124e5e026f19c5e4068f1fe15b6887839d082e11bfa324"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "2b178d42312616a92a12f26014cab51ab79db5fc684f5afd38c84070e11e46a5"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 42755,
+          "sha256": "eb966451781100e88868172cce6f6c6417245c0b50acf76b4057d252ac2bb8c0"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/libreoffice.xls",
+      "sha256": "3847554233ac7babaedd05a2210e0d41dbd9bcc9c4b76dcb236e33f926b8f8fb",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020810-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0001CompObj",
+          "type": "stream",
+          "size": 73,
+          "sha256": "3b782f2ba4979fe212fc7bb0a985de42c31212a1802b70acf9d274116612476d"
+        },
+        {
+          "path": "\u0001Ole",
+          "type": "stream",
+          "size": 20,
+          "sha256": "c36c8a4b7dee703b9ce6e288032033b718feef01ca283cfaa4332a8334b2adf3"
+        },
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "f0286a1ade4971c883124e5e026f19c5e4068f1fe15b6887839d082e11bfa324"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "7111e3a12f7538db49b74afa000a0ae17e70cfb974a9a74745f63752ed618c88"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 19017,
+          "sha256": "d030489f425ca51d8bcf94015afed7bc54e3650bab83f5ece9e85de6c9e7e245"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/libreoffice.xlsx",
+      "sha256": "0bf78c0ad492b496137f136759702dfac4630d7544e0f5519ef0a27d5395e626",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 18648,
+          "sha256": "b9d6d8493c626b58efad4e6fc925a2c8abaf9a981018287fb13a2d507255cc12"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 224,
+          "sha256": "216e80db3b0c52ae1a8d949876318edb392250ff67201ead57dbf0811c562c52"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/msoffcrypto.xlsx",
+      "sha256": "f156c3c4cac04e994ebf6bd6e167a58180863bbea454c450c1dc05f499e4d4a2",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "0f304a7bbd41c300d425c6e59baaf8aeedbad33749f9fa9db9bd97bbfdf2c0d9"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1441,
+          "sha256": "607efeeea0f8fbd62c02c294b7e94d7c334a2b7507e7c890ab3255913619b54d"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-agile-3des.xlsx",
+      "sha256": "0087ceab70ad69fcb99eac119b25c428b4c33d77a9a087f04b43703263314a98",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "f35b3e2ac1b07f6a3f8d08538033da377f5e18c67870837431e09419535935e9"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 989,
+          "sha256": "f259a7b7c825e03bd2b2785eafa56e676bac166c16c2fe7d5cac05b802c3a4d3"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-agile-aes128-sha1.xlsx",
+      "sha256": "7eff9bae02b4e03995fe21db9d83e432a97135bf1eba5eff29a1bc5d72c21205",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "3a07b2b20a357e6af311db32a0eb9d2812c0fb397fe4f7c16ecb8abb6c912469"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1055,
+          "sha256": "84ab1a0e8841e00f9dc41a29b6d56b87307fa9bcb38431938868e35d10699eb3"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-agile-aes192-sha256.xlsx",
+      "sha256": "3487816d0a8709def698c7ddc13a58ee8944e903f300c2a56545117b35224408",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "22559392d60def4e682ca82bac47f2018929af2f50e5ea2f69830904388d1fd9"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1079,
+          "sha256": "e5565caaee3be813a71453a72d41e63d62b37f2c8a850130009848441ba1fb75"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-agile-aes256-sha384.xlsx",
+      "sha256": "1b33694e228821c4df86da72d41bbc0b876cfeb7356608e7fe8a11b1c1e8730f",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "3aabd28117ba1947dcab8a613de7eb9a6fb6819283b3d71b1c990bf4915446d6"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1139,
+          "sha256": "17c93b00fbdf61d4eff921dfbd410dd2f76c5c84010a380bb51354e56bbfd015"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-agile-cfb.xlsx",
+      "sha256": "f50027ae5cbe69ec415edbddc4c3ccf910851a7b847832a383beecbd7b908e46",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "6f4c70f4d8698cb09cfef8dc10efdaba6c80295a01876a9f34d555ad94b3c979"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1055,
+          "sha256": "f275c23bfdbb0e7d6efb89bf3aae8f1de2e4d4bd6e3596498e628cc502a868d7"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-agile-md5.xlsx",
+      "sha256": "d7b5752f31e7da20ca873c0652dc3476b9a9c813e3dae6c591bcaf053b170f6b",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "b9eb75ee252947b65913b8b86866343e4e4da590074f9ad95088e1747091f6c0"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 993,
+          "sha256": "b0c68c8ec4e4f05a079c5a6ea31272b29eb742ea082ccf38acd09f4493e41f84"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-agile-rc2.xlsx",
+      "sha256": "2eb355154885a8353b406504b06e1c451bb6d6845e06fe6f0b5bd941ed7db82f",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "670ac25ff7253a2b71db6282c18bf68a272ca2c6faabc8beed668bf4c93bda07"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 979,
+          "sha256": "0356f632f34c6717e882445aac5dd80c878691fe4b8c3138a523eaf6fef3ea0f"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-cryptoapi.xls",
+      "sha256": "3d6ca05a4b3e19eb7a4906d7d4916fdb9e8510ec6a48d0063960e29c7d96798b",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 56,
+          "sha256": "2f129c7fae2b4f521d7789afd259633a90e8c3aa015f2af95b657a3fbea43aeb"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 39418,
+          "sha256": "a97b6d705e91a78a68e15ed8e72f0288a0b6ed1a1565e3600106a94d45196b87"
+        },
+        {
+          "path": "encryption",
+          "type": "stream",
+          "size": 12,
+          "sha256": "e1aa23649a3d99f1e0ca87ce0c44ea11b4c4ebd094db9a4a827322f5ecb352c0"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-rc4.xls",
+      "sha256": "c5af3ef87a4676bf776abfd49c4d4dbd74558e9846f42211587bd643a4d4ce7f",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 39280,
+          "sha256": "7fa5524bd532e94cb584bb2a8a1deb2674129b144f3ca5497af2d51d33af841e"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-standard-aes128.xlsx",
+      "sha256": "b556c348c0e31bc60e41a18e2465977c98c58acb68a3a8bb00e6211a22a8bfca",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "d878a771ca3f4e34d0fbceda3f6d09a39d101606b5f11e2ce7cd6f6e90499766"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 224,
+          "sha256": "913e8c8d0c06b47a18d418bfb6671a5a890ff9a116cfa54a4dc26d8f282395b4"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-standard-aes256.xlsx",
+      "sha256": "b58166fb72357160f8f995291221bcf38d09fd2c71a8632430a8b2400686a0e0",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "54436bbc3c212ee4dd1e8873a3eaeae8d9b4544ac7f401361f309cacd3d66d91"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 224,
+          "sha256": "1354e00e0f384d30eb201b2969362d66b7564b18f5234c4e614614ac530f83da"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/poi-tiny-agile.xlsx",
+      "sha256": "61a91e72a68a41844546e7cac0a2a23f5cf3aeb14f1ee5337843256c7cce9361",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 3320,
+          "sha256": "50eb09568e22fff3efcddd79aed9cd82a5258065654a41a36b50cb8fb985f7c1"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1211,
+          "sha256": "e2edd90d2d6dcf3e87746f63e5fa5887ba3cdcb483ef4d25046aa21f3b90a5aa"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/velvetsweatshop.xlsx",
+      "sha256": "a84c9d03c1c6f218858343896ef7a6d6b9516d37c3023fb1ec63bd327c8127da",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "f5dc0bea48554072f8f162842b39b7b1dae569dd49170359bf142dd9f38b5732"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1441,
+          "sha256": "c897d108840ad25ea2b875b2836c6bb61ca3895d6eb809b2d773a94db36f0f9c"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/windows-v3.xlsx",
+      "sha256": "db4c07ae3cf1a06eb04d71fb316d5e9d555d9ee056b8b2cf99b66398259b8fce",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "2f425b42949a530a475f5404fafe86130ada814108688e6a98fa00a7a8b894ff"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1289,
+          "sha256": "53ef77042372b052cae38c2f2761a8b72ed025e0faa850da6b4e037f118a646a"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/windows-v4.xlsx",
+      "sha256": "b745174693ea4ff19e51782e6f433e85e024d11dda6989e55b422959e9b6dabd",
+      "version": 4,
+      "sectorSize": 4096,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "2f425b42949a530a475f5404fafe86130ada814108688e6a98fa00a7a8b894ff"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1289,
+          "sha256": "53ef77042372b052cae38c2f2761a8b72ed025e0faa850da6b4e037f118a646a"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "encrypted/xor-encryption-abc.xls",
+      "sha256": "c61c8714ae9cb77251235606cbfc84e5d289c7ce6bef940da57dd2518f3c90fa",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 1620,
+          "sha256": "0cfe4c0ffea9c677ac95c05b0b01a567610cfa9b753b818b430c75968174f791"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/basic.xls",
+      "sha256": "75389cb3594a4dcf7f09f055351a6e40aef24305fa5f359eeaee3a0f02057c48",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "728f082ba1679866cc905245062ede87cffc5359ce59f837790554a670675107"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "2500850bcfe7757616ead8f233aad2819a7d3eaa41bd4ff51b7ab4c5e0d78fb2"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 57629,
+          "sha256": "17121064f4c2eb5fc278c0879e44d99c337120d24e9b7e1fcba2b88287422a73"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/dialog.xls",
+      "sha256": "08a04ef1170a3c4439f78070049eaad566d27513f2f0ee208b862972c69be615",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "17d615b841d4bc2af239bef883d95785abee2e5e3bf3888c12c6a9424a531aef"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "83b36014a02445ca39c4188987908055a0910653f9001483800016e0aeacc4ca"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 18263,
+          "sha256": "78bead4815fcaa5fcdbea27e41d3866346ec97a06eda09458498857405791a29"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/encrypted.xlsx",
+      "sha256": "7cfc423a16a935447f0065082f5568e8fb8682128f2506efc2fe14a7d99a1aa4",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "\u0006DataSpaces",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace",
+          "type": "stream",
+          "size": 64,
+          "sha256": "167181108f6fd083cd67d569e9906a592ca923bc2d4c571ed1242caf92ed48f8"
+        },
+        {
+          "path": "\u0006DataSpaces/DataSpaceMap",
+          "type": "stream",
+          "size": 112,
+          "sha256": "b520d7662070c97304b0bbff09af9f61baaa6872976663ed1a886abc7c29cb15"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform",
+          "type": "storage"
+        },
+        {
+          "path": "\u0006DataSpaces/TransformInfo/StrongEncryptionTransform/\u0006Primary",
+          "type": "stream",
+          "size": 200,
+          "sha256": "990349482cd707ba3093d6fff5bb72167a38f0831e58789a92c25cdeb01f7f93"
+        },
+        {
+          "path": "\u0006DataSpaces/Version",
+          "type": "stream",
+          "size": 76,
+          "sha256": "e81d2d7f4d8b4aa96a9d1ac9aad489caa06f24c3de2b66471479daf34672ce3a"
+        },
+        {
+          "path": "EncryptedPackage",
+          "type": "stream",
+          "size": 17448,
+          "sha256": "2f425b42949a530a475f5404fafe86130ada814108688e6a98fa00a7a8b894ff"
+        },
+        {
+          "path": "EncryptionInfo",
+          "type": "stream",
+          "size": 1289,
+          "sha256": "53ef77042372b052cae38c2f2761a8b72ed025e0faa850da6b4e037f118a646a"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/errors.xls",
+      "sha256": "8ddd39fabeaf75ebc62590edf710f09fa6bbf2b478b6feb1155b7f41aedd4f53",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "1234adfbfbdfdd33901f2d3b5e9165bbe3d67fdea3b1cc1cc7b19a36eae307f9"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "aff6a4f0ce72902d9959ed3914ca6c86d09b35fc5e3e25d55643747e006d894c"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 18054,
+          "sha256": "c3f2c78d827e542f71ab97dd2fffb246851e1625c502f54da9f77043f96091c5"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/fill.xls",
+      "sha256": "72cb2c469216591108de8c69b5be2a9d74b33408a9839126aff84827e5141f13",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "716e64614340603dcec16d1d7131c509b99015403e88b3842acff5c1ae9d57e4"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "365786a0bf16cfabc4d29b290e6660e77acb6b0b8267063153fc0af53c1bd8e0"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 19652,
+          "sha256": "3d47940e93af38ff650519a6565c1986b9c118ea30a2503d4d4df1a335f6976d"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/hidden-norow.xls",
+      "sha256": "05d4b753f0aeb4f424095b41a4a1ca753a5e0f51f5df2d02f19828cdae36f57e",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "77d56fa66f51d57fab275dd0da0539cd3b0f63ddeea4e32945806edc01eaede1"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "aff6a4f0ce72902d9959ed3914ca6c86d09b35fc5e3e25d55643747e006d894c"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 18053,
+          "sha256": "a7bfac1a01796d8de33a18e0d83a75b14d3f317a148f732d8aefc4985c0ba563"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/hidden.xls",
+      "sha256": "9f75d8c207c0703dc4c197bb85238e87f9a8d1109931b9da1730e2aacc6a432a",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "77d56fa66f51d57fab275dd0da0539cd3b0f63ddeea4e32945806edc01eaede1"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "aff6a4f0ce72902d9959ed3914ca6c86d09b35fc5e3e25d55643747e006d894c"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 18097,
+          "sha256": "ec595078d35df253b2fdf7549720577f44affa7e2a98ad7567cc6eb4c8db5e0b"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/legacy.xls",
+      "sha256": "a865a30953dcf355e3f7fbe59f5cd623335df935b3a657d78f6f3711e13f71cb",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "728f082ba1679866cc905245062ede87cffc5359ce59f837790554a670675107"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "c7788f7939f8026adf59d883f8151b9955870c58d6ccedb1b91604d99bb75d05"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 57599,
+          "sha256": "772ce1edcb26d5b075cb3966a4aaeff93eb242b4f379c2cd764c1a500d63688e"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/messy.xls",
+      "sha256": "d46726cc7932e8d7e81b597c32d45f5ccf7358ff6e893ff86b771de1ebdd2200",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "015c40fd2a6560d3f75181f098474dddbdf31456d4f632ffe53bca7c7a2a1f80"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "e97a997388566a2a39cc8c65fc07039778508782f759fa616ceea9c3e8b54670"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 26237,
+          "sha256": "d6fa690320333887d949b82f9af915627a0b106753c0cca4e0e33e4a5885e8c6"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/text.xls",
+      "sha256": "f592fb1516e70052aada129628bcb54bf1dbdcdaed6404ebc435d7b6d72823c5",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "86310f7627829ca251bcfd32ad12cf037fd36c997c0b9b948f9e3050dd68b3cd"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "83b36014a02445ca39c4188987908055a0910653f9001483800016e0aeacc4ca"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 24810,
+          "sha256": "0db23556cb1ffbb2ff8e8bbdd33c5a9a978a6574fcf7fb7455489f2e5fd25acb"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/typed-1904.xls",
+      "sha256": "6be18dee6bf559f85042b03f60b33008592c0ca767c077186b9d6a111476009a",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "a213587bb9f88bb839308a1478f8cc2c56b9338e142cea5c887cd4837c977a3a"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "2941599455f8e9c71ba442772bc8cbbe87ee61d243a14927e8d6407195e134d8"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 35791,
+          "sha256": "8f62eafd9f4efa48e8b2a042c959fbc3e59332b79a6a9f98ab06e2829cb2d528"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/typed.xls",
+      "sha256": "23fb906d372ac7ee23209849fa597b31a51a5ecf46859a923f379b6a817f528b",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "a213587bb9f88bb839308a1478f8cc2c56b9338e142cea5c887cd4837c977a3a"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "d8d3eb489a675adfff348e001257babdca9982d5159b02d9f39f259a35ad1c8f"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 35819,
+          "sha256": "ece13d1a36c360a962e133264252aca762aa553b1ab48be1cb3a6fd5feee6949"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "libreoffice/basic.xls",
+      "sha256": "ab562089c58267476523314132bf0af4bd9779ee77e4dd96491c9ca52c16a49a",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020810-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0001CompObj",
+          "type": "stream",
+          "size": 73,
+          "sha256": "3b782f2ba4979fe212fc7bb0a985de42c31212a1802b70acf9d274116612476d"
+        },
+        {
+          "path": "\u0001Ole",
+          "type": "stream",
+          "size": 20,
+          "sha256": "c36c8a4b7dee703b9ce6e288032033b718feef01ca283cfaa4332a8334b2adf3"
+        },
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "f0286a1ade4971c883124e5e026f19c5e4068f1fe15b6887839d082e11bfa324"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "2b178d42312616a92a12f26014cab51ab79db5fc684f5afd38c84070e11e46a5"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 42697,
+          "sha256": "03a58f7e33bd0241705bc15dd4b318619790b59cc40108d15362d5974faa5ed1"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "libreoffice/messy.xls",
+      "sha256": "cd8d7eca5f4a45934d20b3c333a938e3bcd435eda36a136078bdbbc2a04adcf4",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020810-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0001CompObj",
+          "type": "stream",
+          "size": 73,
+          "sha256": "3b782f2ba4979fe212fc7bb0a985de42c31212a1802b70acf9d274116612476d"
+        },
+        {
+          "path": "\u0001Ole",
+          "type": "stream",
+          "size": 20,
+          "sha256": "c36c8a4b7dee703b9ce6e288032033b718feef01ca283cfaa4332a8334b2adf3"
+        },
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "f0286a1ade4971c883124e5e026f19c5e4068f1fe15b6887839d082e11bfa324"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "fa2a797845f3c3f4dc8504ae55f769e37d5332ee6a1bc115592a89dcbd9ad0ab"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 9525,
+          "sha256": "e20a17d64149111d208a46a7f96fec4c9503b7072c6d9458690db58e55c60f36"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "libreoffice/typed.xls",
+      "sha256": "16f345bccae7a4c1765d1fc3e30a4bbc15a83191147b86eda377530c4355186b",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020810-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0001CompObj",
+          "type": "stream",
+          "size": 73,
+          "sha256": "3b782f2ba4979fe212fc7bb0a985de42c31212a1802b70acf9d274116612476d"
+        },
+        {
+          "path": "\u0001Ole",
+          "type": "stream",
+          "size": 20,
+          "sha256": "c36c8a4b7dee703b9ce6e288032033b718feef01ca283cfaa4332a8334b2adf3"
+        },
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "f0286a1ade4971c883124e5e026f19c5e4068f1fe15b6887839d082e11bfa324"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 172,
+          "sha256": "7111e3a12f7538db49b74afa000a0ae17e70cfb974a9a74745f63752ed618c88"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 18959,
+          "sha256": "9041839b0bf3ee65e4cf0f8f138308b316dac72fb9255fd686cd46d20e2d5110"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "poi/hssf.xls",
+      "sha256": "b71a96833f99149df85a354cbf6ac8c08ff2dc6abd42d5399458a8d041f20cd5",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 39222,
+          "sha256": "63793f94bb46e65f42f3425ed7f979574e2dc3794e505cf8e958eceb06b89b31"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "poi/messy.xls",
+      "sha256": "2baa8b80f632e01224ed765f22eec5ca4ad4f114e488a318d7b348f626adca1b",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 6711,
+          "sha256": "662bded5f6876ee99285497831f86bc8f1bd8cabea47d53d8f0bd2488ddaed6a"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "poi/typed.xls",
+      "sha256": "1e968903a0217d86ce4ec1dd92ac97fad44054808fdb795d6e08feb27b59b352",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "",
+      "entries": [
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 21300,
+          "sha256": "fad1aca77e8408ff1ed78076db03115b4cb40ea8335b85e515979368bf8bd34f"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "windows/legacy-v4.xls",
+      "sha256": "fc90af4c59456245d025cba31b08d9c2a624415c8760b0c7ea1489b9f0dea3db",
+      "version": 4,
+      "sectorSize": 4096,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "728f082ba1679866cc905245062ede87cffc5359ce59f837790554a670675107"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "c7788f7939f8026adf59d883f8151b9955870c58d6ccedb1b91604d99bb75d05"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 57599,
+          "sha256": "772ce1edcb26d5b075cb3966a4aaeff93eb242b4f379c2cd764c1a500d63688e"
+        }
+      ],
+      "issues": []
+    }
+  ]
+}

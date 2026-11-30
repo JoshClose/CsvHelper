@@ -8,3 +8,5 @@ google/64450.xlsx https://raw.githubusercontent.com/apache/poi/81ab52621cb3ecaf9
 google/66365.xlsx https://raw.githubusercontent.com/apache/poi/81ab52621cb3ecaf9cb96a5a92edcb2e5fd60408/test-data/spreadsheet/66365.xlsx 244452f8198102b2191646cca864afdf243620c95988869f31c82ac2fc8be6b8
 excel-mac/github-321.xlsx https://raw.githubusercontent.com/apache/poi/81ab52621cb3ecaf9cb96a5a92edcb2e5fd60408/test-data/spreadsheet/github-321.xlsx d21baec31e606f2d5b59ada58e91430347ca85a1395bc256c03d905bd8b17da0
 excel-mac/test_conditional_formatting.xlsx https://raw.githubusercontent.com/apache/poi/81ab52621cb3ecaf9cb96a5a92edcb2e5fd60408/test-data/spreadsheet/test_conditional_formatting.xlsx dca9ea05ea5cf2a52941e10c1e1ce44ee2416b309771b5e93ae6fdb625010ebe
+# The XOR obfuscation sample, the only one of its kind that names no one (password abc), from the same commit.
+encrypted/xor-encryption-abc.xls https://raw.githubusercontent.com/apache/poi/81ab52621cb3ecaf9cb96a5a92edcb2e5fd60408/test-data/spreadsheet/xor-encryption-abc.xls c61c8714ae9cb77251235606cbfc84e5d289c7ce6bef940da57dd2518f3c90fa

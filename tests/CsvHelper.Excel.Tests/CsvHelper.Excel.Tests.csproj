@@ -67,6 +67,11 @@
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\WrittenTemplates.cs" Link="Corpus\WrittenTemplates.cs" />
 	</ItemGroup>
 
+	<!-- Which corpus files are which set's, so that the workbooks the tests read are the ones the corpus tool answers about. -->
+	<ItemGroup>
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\CorpusSets.cs" Link="Corpus\CorpusSets.cs" />
+	</ItemGroup>
+
 	<!-- The benchmarks' workbook writers of text and of the report, and NCsvPerf's data, for the tests that check the writers
 	     against Excel's files. -->
 	<ItemGroup>

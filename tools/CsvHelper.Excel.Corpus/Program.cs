@@ -8,8 +8,9 @@ using Microsoft.Win32;
 namespace CsvHelper.Excel.Corpus;
 
 /// <summary>
-/// Writes the corpus of <c>tests/CsvHelper.Excel.Tests/Files</c>. Each command writes one producer's files; <c>all</c>
-/// writes every one, Excel first, since LibreOffice converts Excel's basic workbook.
+/// Writes the corpus of <c>tests/CsvHelper.Excel.Tests/Files</c>. Each command writes one producer's files and leaves the
+/// others' alone; <c>all</c> writes every one, each after the files it reads: Excel's first, since the other producers
+/// convert, encrypt or copy Excel's workbooks, and the oracles last.
 /// </summary>
 internal static class Program
 {
@@ -17,7 +18,9 @@ internal static class Program
 	private const string Usage =
 		"""
 		Usage: CsvHelper.Excel.Corpus <command> [--files <folder>] [--csv <PackageAssets.csv>] [--java <java.exe or JDK>]
-		       CsvHelper.Excel.Corpus exports [--set <all|corpus|written>] [--files <folder>]
+		       CsvHelper.Excel.Corpus oracle [--set <all|corpus|formats>] [--out <folder>] [--files <folder>]
+		       CsvHelper.Excel.Corpus exports [--set <all|corpus|formats|written>] [--files <folder>]
+		       CsvHelper.Excel.Corpus display [--set <all|binary>] [--files <folder>]
 		       CsvHelper.Excel.Corpus written [--threads <n> | --parallel <n>] [--out <folder>] [--files <folder>]
 		       CsvHelper.Excel.Corpus fuzzed <folder>
 		       CsvHelper.Excel.Corpus fuzzed-text <folder>
@@ -25,27 +28,54 @@ internal static class Program
 		Commands:
 		  excel          Excel through COM: excel/ (the basic workbook in each format, and .xlsb, encrypted and .xls; the
 		                 typed workbook as .xlsx, in the 1904 date system, and as Strict Open XML; the messy workbook)
+		  excel-binary   Excel through COM: excel/'s typed, typed-1904 and messy workbooks saved as .xlsb and .xls, and the
+		                 probes (hidden, errors, fill, text and dialog) built and saved as .xlsx or .xlsm, .xlsb and .xls,
+		                 and hidden-norow.xls, hidden.xls without two Row records
+		  excel-encrypted
+		                 Excel through COM: encrypted/excel.xlsb and excel.xls, excel/basic.xlsx saved with a password, and
+		                 excel/basic.xls, their plain twin; excel-velvet.xls (Excel's default password); excel-unicode and
+		                 excel-long, .xlsx and .xls
 		  packageassets  Excel: excel/packageassets-1695.xlsx from NCsvPerf's PackageAssets.csv, every column as text
 		  orders         Excel: excel/orders-1000.xlsx, the typed benchmark's first 1,000 orders entered with their types
 		  report         Excel: excel/packageassets-report-250.xlsx, NCsvPerf's first 250 lines laid out as the report
 		                 benchmark's report
 		  libreoffice    LibreOffice: libreoffice/, converted from excel/basic.xlsx, typed.xlsx and messy.xlsx
+		  libreoffice-xls
+		                 LibreOffice: libreoffice/basic.xls, typed.xls and messy.xls, converted from excel/'s, and
+		                 encrypted/libreoffice.xlsx, libreoffice.xls and libreoffice-chart.xls, saved with a password through
+		                 UNO by python/libreoffice.py, which LibreOffice's own Python runs
 		  python         openpyxl, XlsxWriter and pandas, in a venv outside the repository: openpyxl/, xlsxwriter/, pandas/
+		  msoffcrypto    msoffcrypto-tool, in the venv: encrypted/msoffcrypto.xlsx and velvetsweatshop.xlsx, excel/basic.xlsx
+		                 encrypted
 		  poi            Apache POI's XSSF and SXSSF, run by a JDK outside the repository: poi/
+		  poi-xls        Apache POI: poi/hssf.xls, typed.xls and messy.xls (HSSF), poi/tiny.xlsx, and encrypted/poi-*, POI's
+		                 encryption of excel/basic.xlsx, poi/tiny.xlsx and poi/hssf.xls
+		  windows        Windows' structured storage: encrypted/windows-v3.xlsx and windows-v4.xlsx, copies of
+		                 excel/encrypted.xlsx, and windows/legacy-v4.xls, of excel/legacy.xls, in Windows' layout
 		  dotnet         ClosedXML, the Open XML SDK, EPPlus, MiniExcel, SpreadCheetah and LargeXlsx
-		  downloads      Other projects' test files that downloads.txt pins: google/, excel-mac/
+		  downloads      Other projects' test files that downloads.txt pins: google/, excel-mac/,
+		                 encrypted/xor-encryption-abc.xls
+		  compound       olefile, in the venv: compound.json, the entries, sizes and streams' SHA-256 of every compound file
+		  decrypted      POI and msoffcrypto-tool: excel-encrypted.json, each encrypted workbook's password, twin and
+		                 plaintexts' SHA-256, after the privacy check of every plaintext, which every command's check then
+		                 requires of each encrypted file
 		  formats        Excel through COM: excel-formats.json, which number formats Excel takes for dates
-		  oracle         Excel through COM: excel-oracle/, what every corpus workbook's cells hold as Excel reads them
+		  oracle         Excel through COM: excel-oracle/, what every corpus workbook's cells hold as Excel reads them, and
+		                 whether Excel opens each encrypted one with its password, a wrong one and none; --set corpus or
+		                 --set formats answers one set again (formats: every .xlsb and .xls, the encrypted workbooks and the
+		                 probes' twins) and keeps the other's, and --out answers into another folder than excel-oracle/
 		  written        Excel through COM: excel-written/, what Excel reads in each workbook CsvHelper.Excel writes
 		                 (Written.cs), with each workbook's SHA-256; --threads writes each workbook at that
 		                 CompressionThreads and --parallel with the parallel write methods at that degree (Phase 9's window
 		                 X2: their answers must be the serial write's), and --out answers into another folder than
 		                 excel-written/
 		  display        Python and Excel through COM: display/, the workbooks of Phase 8's probes of number formats
-		                 (python/display.py), and excel-display.json, the text Excel shows in each case and its CSV export's
+		                 (python/display.py), and excel-display.json, the text Excel shows in each case and its CSV export's;
+		                 then each saved as .xlsb and .xls, and excel-display-binary.json, where Excel's text of a case in
+		                 them differs; --set binary makes only the binary copies and their answers again
 		  exports        Excel through COM: excel-csv/, Excel's own CSV UTF-8 export of every worksheet of the corpus workbooks
-		                 the oracle answers about, and of the written set; --set corpus or --set written makes one set's
-		                 again (excel-csv/excel-written/ is the written set's) and keeps the other's
+		                 the oracle answers about, and of the written set; --set corpus, --set formats or --set written makes
+		                 one set's again (excel-csv/excel-written/ is the written set's) and keeps the others'
 		  fuzzed         Excel through COM: opens each workbook the writer's fuzzers saved in a folder (their
 		                 CSVHELPER_EXCEL_FUZZ_SAVE), and reports which Excel repairs or refuses, and the numbers it shows
 		                 as ########, to standard output and the folder's fuzzed.txt; nothing is committed
@@ -102,6 +132,14 @@ internal static class Program
 				ExcelProducer.Write(files);
 
 				break;
+			case "excel-binary":
+				ExcelBinary.Write(files);
+
+				break;
+			case "excel-encrypted":
+				ExcelEncrypted.Write(files);
+
+				break;
 			case "packageassets":
 				ExcelProducer.WritePackageAssets(files, csv);
 
@@ -118,12 +156,28 @@ internal static class Program
 				LibreOffice(files);
 
 				break;
+			case "libreoffice-xls":
+				LibreOfficeXls(files, python);
+
+				break;
 			case "python":
 				Python(files, python);
 
 				break;
+			case "msoffcrypto":
+				Msoffcrypto(files, python);
+
+				break;
 			case "poi":
 				PoiProducer.Write(files, java, jdk);
+
+				break;
+			case "poi-xls":
+				PoiProducer.WriteXls(files, java, jdk);
+
+				break;
+			case "windows":
+				Windows(files);
 
 				break;
 			case "dotnet":
@@ -134,12 +188,27 @@ internal static class Program
 				Downloads.Write(files, downloads);
 
 				break;
+			case "compound":
+				Compound(files, python);
+
+				break;
+			case "decrypted":
+				Decrypted.Write(files, python, java, jdk);
+
+				break;
 			case "formats":
 				ExcelFormats.Write(files);
 
 				break;
 			case "oracle":
-				ExcelOracle.Write(files);
+				if (Set(args) is not ({ } oracleSet and not AnswerSet.Written))
+				{
+					Console.Error.WriteLine(Usage);
+
+					return 1;
+				}
+
+				ExcelOracle.Write(files, oracleSet, Option(args, "--out"));
 
 				break;
 			case "written":
@@ -147,32 +216,25 @@ internal static class Program
 
 				break;
 			case "display":
-				ExcelDisplay.Write(files, python);
+				if (Option(args, "--set") is not (null or "all" or "binary"))
+				{
+					Console.Error.WriteLine(Usage);
+
+					return 1;
+				}
+
+				ExcelDisplay.Write(files, python, Option(args, "--set") == "binary");
 
 				break;
 			case "exports":
-				ExportSet set;
-				switch (Option(args, "--set"))
+				if (Set(args) is not { } exportSet)
 				{
-					case null or "all":
-						set = ExportSet.All;
+					Console.Error.WriteLine(Usage);
 
-						break;
-					case "corpus":
-						set = ExportSet.Corpus;
-
-						break;
-					case "written":
-						set = ExportSet.Written;
-
-						break;
-					default:
-						Console.Error.WriteLine(Usage);
-
-						return 1;
+					return 1;
 				}
 
-				ExcelExports.Write(files, set);
+				ExcelExports.Write(files, exportSet);
 
 				break;
 			case "spec":
@@ -186,11 +248,19 @@ internal static class Program
 				ExcelProducer.WritePackageAssets(files, csv);
 				ExcelProducer.WriteOrders(files);
 				ExcelProducer.WriteReport(files, csv);
+				ExcelBinary.Write(files);
+				ExcelEncrypted.Write(files);
 				LibreOffice(files);
+				LibreOfficeXls(files, python);
 				Python(files, python);
+				Msoffcrypto(files, python);
 				PoiProducer.Write(files, java, jdk);
+				PoiProducer.WriteXls(files, java, jdk);
+				Windows(files);
 				DotNetProducers.Write(files);
 				Downloads.Write(files, downloads);
+				Compound(files, python);
+				Decrypted.Write(files, python, java, jdk);
 				ExcelFormats.Write(files);
 				ExcelOracle.Write(files);
 				ExcelWritten.Write(files);
@@ -260,6 +330,19 @@ internal static class Program
 	[SupportedOSPlatform("windows")]
 	private static void Python(string files, string scripts)
 	{
+		var python = Venv(scripts);
+		WithSpecs((basic, typed, messy) => Run(python, "-I", Path.Combine(scripts, "corpus.py"), basic, typed, messy, files));
+	}
+
+	/// <summary>
+	/// The Python producers' venv outside the repository, made when it's missing, with the exact versions of
+	/// <c>requirements.txt</c> installed (pip needs no network once they are).
+	/// </summary>
+	/// <param name="scripts">The folder of <c>requirements.txt</c>.</param>
+	/// <returns>The venv's interpreter.</returns>
+	[SupportedOSPlatform("windows")]
+	internal static string Venv(string scripts)
+	{
 		var venv = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CsvHelper.Excel.Corpus", "venv");
 		var python = Path.Combine(venv, "Scripts", "python.exe");
 		if (!File.Exists(python))
@@ -268,7 +351,104 @@ internal static class Program
 		}
 
 		Run(python, "-I", "-m", "pip", "install", "--disable-pip-version-check", "--quiet", "-r", Path.Combine(scripts, "requirements.txt"));
-		WithSpecs((basic, typed, messy) => Run(python, "-I", Path.Combine(scripts, "corpus.py"), basic, typed, messy, files));
+
+		return python;
+	}
+
+	/// <summary>
+	/// Converts Excel's basic, typed and messy workbooks to <c>.xls</c> with LibreOffice's "MS Excel 97" filter, as
+	/// <see cref="LibreOffice"/> converts them to <c>.xlsx</c>, and saves the encrypted ones through UNO with
+	/// <c>python/libreoffice.py</c>, which LibreOffice's own Python runs in isolated mode, each in a throwaway profile.
+	/// </summary>
+	/// <param name="files">The corpus folder.</param>
+	/// <param name="scripts">The folder of <c>libreoffice.py</c>.</param>
+	[SupportedOSPlatform("windows")]
+	private static void LibreOfficeXls(string files, string scripts)
+	{
+		var soffice = AppPath("soffice.exe") ?? @"C:\Program Files\LibreOffice\program\soffice.exe";
+		var folder = Directory.CreateDirectory(Path.Combine(files, "libreoffice")).FullName;
+		foreach (var name in new[] { "basic", "typed", "messy" })
+		{
+			var source = Path.Combine(files, "excel", name + ".xlsx");
+			var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CsvHelper.Excel.Corpus." + Guid.NewGuid().ToString("N"))).FullName;
+			try
+			{
+				var profile = new Uri(Path.Combine(temp, "profile")).AbsoluteUri;
+				var output = Path.Combine(temp, "out");
+				Run(soffice, "--headless", "--norestore", $"-env:UserInstallation={profile}", "--convert-to", "xls:MS Excel 97", "--outdir", output, source);
+				var target = Path.Combine(folder, name + ".xls");
+				File.Copy(Path.Combine(output, name + ".xls"), target, true);
+				Console.WriteLine($"  {target}");
+			}
+			finally
+			{
+				Directory.Delete(temp, true);
+			}
+		}
+
+		var encryptedTemp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CsvHelper.Excel.Corpus." + Guid.NewGuid().ToString("N"))).FullName;
+		try
+		{
+			var python = Path.Combine(Path.GetDirectoryName(soffice)!, "python.exe");
+			Run(python, "-I", Path.Combine(scripts, "libreoffice.py"), soffice, files, Path.Combine(encryptedTemp, "profile"));
+		}
+		finally
+		{
+			Directory.Delete(encryptedTemp, true);
+		}
+	}
+
+	/// <summary>Encrypts Excel's basic workbook with msoffcrypto-tool (<c>python/encrypted.py</c>), in the venv.</summary>
+	/// <param name="files">The corpus folder.</param>
+	/// <param name="scripts">The folder of <c>encrypted.py</c> and <c>requirements.txt</c>.</param>
+	[SupportedOSPlatform("windows")]
+	private static void Msoffcrypto(string files, string scripts) =>
+		Run(Venv(scripts), "-I", Path.Combine(scripts, "encrypted.py"), "encrypt", Path.Combine(files, "excel", "basic.xlsx"), files);
+
+	/// <summary>
+	/// Copies Excel's encrypted workbook into Windows' layout as a version 3 and a version 4 compound file, and its
+	/// <c>.xls</c> as a version 4 one (<see cref="Storage.Copy"/>).
+	/// </summary>
+	/// <param name="files">The corpus folder.</param>
+	[SupportedOSPlatform("windows")]
+	private static void Windows(string files)
+	{
+		Directory.CreateDirectory(Path.Combine(files, "encrypted"));
+		Directory.CreateDirectory(Path.Combine(files, "windows"));
+		foreach (var (source, target, sectorSize) in new[] { ("excel/encrypted.xlsx", "encrypted/windows-v3.xlsx", 512u), ("excel/encrypted.xlsx", "encrypted/windows-v4.xlsx", 4096u), ("excel/legacy.xls", "windows/legacy-v4.xls", 4096u) })
+		{
+			var path = Path.Combine(files, target.Replace('/', Path.DirectorySeparatorChar));
+			Storage.Copy(Path.Combine(files, source.Replace('/', Path.DirectorySeparatorChar)), path, sectorSize);
+			Console.WriteLine($"  {path}");
+		}
+	}
+
+	/// <summary>
+	/// Writes <c>compound.json</c>: olefile's listing (<c>python/compound.py</c>, in the venv) of every compound file of the
+	/// corpus, found by its signature.
+	/// </summary>
+	/// <param name="files">The corpus folder.</param>
+	/// <param name="scripts">The folder of <c>compound.py</c> and <c>requirements.txt</c>.</param>
+	[SupportedOSPlatform("windows")]
+	private static void Compound(string files, string scripts)
+	{
+		var compound = Directory.EnumerateFiles(files, "*", SearchOption.AllDirectories)
+			.Where(IsCompoundFile)
+			.Select(p => Path.GetRelativePath(files, p).Replace(Path.DirectorySeparatorChar, '/'))
+			.OrderBy(p => p, StringComparer.Ordinal)
+			.ToArray();
+		Run(Venv(scripts), ["-I", Path.Combine(scripts, "compound.py"), files, Path.Combine(files, "compound.json"), .. compound]);
+	}
+
+	/// <summary>Whether a file begins with a compound file's signature.</summary>
+	/// <param name="path">The file.</param>
+	/// <returns>Whether it does.</returns>
+	internal static bool IsCompoundFile(string path)
+	{
+		Span<byte> header = stackalloc byte[8];
+		using var file = File.OpenRead(path);
+
+		return file.Read(header) == 8 && BitConverter.ToUInt64(header) == 0xE11AB1A1E011CFD0;
 	}
 
 	/// <summary>Runs work with the basic, typed and messy workbooks' JSON in temporary files, for the producers outside .NET.</summary>
@@ -349,6 +529,42 @@ internal static class Program
 			throw new InvalidOperationException($"{Path.GetFileName(file)} exited with {process.ExitCode}: {error.Result}");
 		}
 	}
+
+	/// <summary>Runs a program and waits for it, failing with its output when it fails.</summary>
+	/// <param name="file">The program.</param>
+	/// <param name="args">Its arguments.</param>
+	/// <returns>Its standard output, as UTF-8.</returns>
+	internal static string Output(string file, params string[] args)
+	{
+		var info = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+		foreach (var arg in args)
+		{
+			info.ArgumentList.Add(arg);
+		}
+
+		using var process = Process.Start(info) ?? throw new InvalidOperationException($"{file} didn't start.");
+		var output = process.StandardOutput.ReadToEndAsync();
+		var error = process.StandardError.ReadToEndAsync();
+		process.WaitForExit();
+		if (process.ExitCode != 0)
+		{
+			throw new InvalidOperationException($"{Path.GetFileName(file)} exited with {process.ExitCode}: {output.Result}{error.Result}");
+		}
+
+		return output.Result;
+	}
+
+	/// <summary>The set of answers <c>--set</c> names, <see cref="AnswerSet.All"/> when it isn't given.</summary>
+	/// <param name="args">The arguments.</param>
+	/// <returns>The set, or <see langword="null"/> for a name that isn't one.</returns>
+	private static AnswerSet? Set(string[] args) => Option(args, "--set") switch
+	{
+		null or "all" => AnswerSet.All,
+		"corpus" => AnswerSet.Corpus,
+		"formats" => AnswerSet.Formats,
+		"written" => AnswerSet.Written,
+		_ => null,
+	};
 
 	/// <summary>The value of an option, such as <c>--files folder</c>.</summary>
 	/// <param name="args">The arguments.</param>

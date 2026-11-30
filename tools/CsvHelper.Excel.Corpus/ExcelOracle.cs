@@ -7,6 +7,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 
 namespace CsvHelper.Excel.Corpus;
@@ -20,8 +21,18 @@ namespace CsvHelper.Excel.Corpus;
 /// times and elapsed times from numbers (see <c>excel-formats.json</c>). A workbook Excel opens only by repairing it is
 /// answered as repaired, with the records of Excel's repair log, and one it can't open even so as refused. For each
 /// worksheet it also writes the rows and columns Excel hides and the merged ranges, and for the workbook its defined names
-/// and tables.
+/// and tables. Each answer holds its file's SHA-256 and Excel's version and build.
 /// </summary>
+/// <remarks>
+/// Phase 10's other formats (<see cref="CorpusSets.IsFormatsWorkbook"/>) are answered the same way, an encrypted one
+/// opened with its password (<see cref="Encrypted"/>), which its answer names, and never repaired, since Excel's repair
+/// might ask for the password; the hidden rows and columns are over the sheet's own grid, 65,536 by 256 in an
+/// <c>.xls</c>. Each encrypted workbook's answer also holds Excel's verdicts under <c>opens</c>: with its password, with a
+/// wrong one, and for the files of Excel's default password without one. An open that could prompt (one without a
+/// password, or one of POI's algorithms never opened in Excel) comes last, each in an Excel of its own under a
+/// <see cref="Watchdog"/>, which stops that Excel if it doesn't answer. <see cref="AnswerSet"/> limits a run to the corpus
+/// or to the other formats, keeping the other's answers.
+/// </remarks>
 [SupportedOSPlatform("windows")]
 internal static class ExcelOracle
 {
@@ -55,20 +66,14 @@ internal static class ExcelOracle
 	/// <summary><c>xlSheetVisible</c>.</summary>
 	private const int SheetVisible = -1;
 
-	/// <summary>The rows of the grid.</summary>
-	private const int MaxRows = 1048576;
+	/// <summary>The wrong password the verdicts try.</summary>
+	private const string WrongPassword = "wrong";
 
-	/// <summary>The columns of the grid.</summary>
-	private const int MaxColumns = 16384;
+	/// <summary>How long an open that could prompt has, with the answers that follow it, before its Excel is stopped.</summary>
+	private static readonly TimeSpan PromptLimit = TimeSpan.FromSeconds(120);
 
 	/// <summary>The SCODE of an error value as COM passes it, less Excel's code: <c>0x800A0000</c>.</summary>
 	private const int ErrorScode = unchecked((int)0x800A0000);
-
-	/// <summary>
-	/// The corpus workbooks left out: the encrypted one Excel can't open without its password, and the benchmarks'
-	/// cross-checks, of 42,000 text cells, 12,000 typed cells and the report's 6,800 cells.
-	/// </summary>
-	private static readonly string[] LeftOut = ["excel/encrypted.xlsx", "excel/packageassets-1695.xlsx", "excel/orders-1000.xlsx", "excel/packageassets-report-250.xlsx"];
 
 	/// <summary>The texts of Excel's error values, by their codes.</summary>
 	private static readonly Dictionary<int, string> Errors = new()
@@ -89,52 +94,194 @@ internal static class ExcelOracle
 		[2050] = "#CALC!",
 	};
 
-	/// <summary>Writes the answers for every workbook of the corpus.</summary>
+	/// <summary>
+	/// Writes the answers for every workbook of a set: its answers are deleted and made again, the other set's kept, in the
+	/// corpus's <c>excel-oracle/</c> or another folder.
+	/// </summary>
 	/// <param name="files">The corpus folder.</param>
-	public static void Write(string files)
+	/// <param name="set">The workbooks to answer about: every set's, the corpus's or the other formats'.</param>
+	/// <param name="output">The answers' folder, or <see langword="null"/> for <c>excel-oracle/</c>.</param>
+	public static void Write(string files, AnswerSet set = AnswerSet.All, string? output = null)
 	{
 		var workbooks = Directory.EnumerateFiles(files, "*", SearchOption.AllDirectories)
-			.Where(p => Path.GetExtension(p) is ".xlsx" or ".xlsm" or ".xltx")
 			.Select(p => Path.GetRelativePath(files, p).Replace(Path.DirectorySeparatorChar, '/'))
-			.Where(p => !LeftOut.Contains(p) && !p.StartsWith("display/", StringComparison.Ordinal))
+			.Where(p => ((set is AnswerSet.All or AnswerSet.Corpus) && CorpusSets.IsAnsweredCorpusWorkbook(p)) || ((set is AnswerSet.All or AnswerSet.Formats) && CorpusSets.IsFormatsWorkbook(p)))
 			.OrderBy(p => p, StringComparer.Ordinal)
 			.ToList();
-		var folder = Path.Combine(files, "excel-oracle");
+		var folder = output ?? Path.Combine(files, "excel-oracle");
 		if (Directory.Exists(folder))
 		{
-			Directory.Delete(folder, true);
-		}
-
-		ExcelProducer.Run(excel =>
-		{
-			// Calculation is the application's, set by the first workbook open: a blank one, kept open throughout.
-			var blank = excel.Workbooks.Add();
-			try
+			foreach (var answer in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).ToList())
 			{
-				excel.Calculation = CalculationManual;
-				excel.AutomationSecurity = MacrosDisabled;
-				excel.EnableEvents = false;
-				foreach (var file in workbooks)
+				var name = Path.GetRelativePath(folder, answer).Replace(Path.DirectorySeparatorChar, '/');
+				var formats = CorpusSets.IsFormatsWorkbook(name.Substring(0, name.Length - ".json".Length));
+				if (set == AnswerSet.All || (set == AnswerSet.Formats) == formats)
 				{
-					var target = Path.Combine(folder, file.Replace('/', Path.DirectorySeparatorChar) + ".json");
-					Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-					File.WriteAllBytes(target, Answer(excel, files, file));
-					Console.WriteLine($"  {target}");
+					File.Delete(answer);
 				}
 			}
-			finally
+		}
+
+		var answers = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+		var opens = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+		var prompting = workbooks.Where(f => Encrypted.Find(f) is { MayPrompt: true }).ToList();
+		if (workbooks.Count > prompting.Count)
+		{
+			ExcelProducer.Run(excel => Each(excel, files, workbooks.Except(prompting), answers, opens, null));
+		}
+
+		// Last, the opens that could prompt, each in an Excel of its own under a watchdog: POI's algorithms that Excel may
+		// not decrypt, and the files of Excel's default password opened without one.
+		foreach (var file in prompting)
+		{
+			RunWatched(file, watchdog => excel => Each(excel, files, new[] { file }, answers, opens, watchdog), answers, opens);
+		}
+
+		foreach (var encrypted in workbooks.Select(Encrypted.Find).Where(e => e is { OpensWithout: true }))
+		{
+			var path = Path.Combine(files, encrypted!.File);
+			RunWatched(
+				encrypted.File,
+				watchdog => excel =>
+				{
+					string verdict = Verdict(excel, path, null, watchdog);
+					opens[encrypted.File]["none"] = verdict;
+				},
+				answers,
+				opens);
+		}
+
+		foreach (var file in workbooks)
+		{
+			var target = Path.Combine(folder, file.Replace('/', Path.DirectorySeparatorChar) + ".json");
+			Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+			File.WriteAllBytes(target, WithOpens(answers[file], opens.GetValueOrDefault(file)));
+			Console.WriteLine($"  {target}");
+		}
+	}
+
+	/// <summary>Answers about workbooks in one run of Excel, with calculation manual and macros disabled.</summary>
+	/// <param name="excel">Excel.</param>
+	/// <param name="files">The corpus folder.</param>
+	/// <param name="workbooks">The workbooks, relative to it.</param>
+	/// <param name="answers">Each workbook's answers, as they are made.</param>
+	/// <param name="opens">Each encrypted workbook's verdicts, as they are made.</param>
+	/// <param name="watchdog">The watchdog of an Excel of a workbook's own, or <see langword="null"/>.</param>
+	private static void Each(dynamic excel, string files, IEnumerable<string> workbooks, Dictionary<string, byte[]> answers, Dictionary<string, JsonObject> opens, Watchdog? watchdog)
+	{
+		var version = (string)excel.Version;
+		var build = Convert.ToString(excel.Build, System.Globalization.CultureInfo.InvariantCulture);
+		Console.WriteLine($"  Excel {version} build {build}");
+
+		// Calculation is the application's, set by the first workbook open: a blank one, kept open throughout.
+		var blank = excel.Workbooks.Add();
+		try
+		{
+			excel.Calculation = CalculationManual;
+			excel.AutomationSecurity = MacrosDisabled;
+			excel.EnableEvents = false;
+			foreach (var file in workbooks)
 			{
-				blank.Close(false);
+				var encrypted = Encrypted.Find(file);
+				answers[file] = Answer(excel, files, file, version, build, encrypted?.Password, out string verdict);
+				if (encrypted is not null)
+				{
+					string wrong = Verdict(excel, Path.Combine(files, file), WrongPassword, watchdog);
+					opens[file] = new JsonObject { ["password"] = verdict, ["wrong"] = wrong };
+				}
 			}
-		});
+		}
+		finally
+		{
+			blank.Close(false);
+		}
+	}
+
+	/// <summary>
+	/// Runs work in an Excel of its own under a watchdog, which stops that Excel when the work hasn't ended in
+	/// <see cref="PromptLimit"/>; the workbook's verdicts then say so, and its answers that it prompted.
+	/// </summary>
+	/// <param name="file">The workbook, relative to the corpus folder.</param>
+	/// <param name="work">Makes the work, given the watchdog.</param>
+	/// <param name="answers">Each workbook's answers.</param>
+	/// <param name="opens">Each encrypted workbook's verdicts.</param>
+	private static void RunWatched(string file, Func<Watchdog, Action<dynamic>> work, Dictionary<string, byte[]> answers, Dictionary<string, JsonObject> opens)
+	{
+		Watchdog? watchdog = null;
+		try
+		{
+			ExcelProducer.Run(excel =>
+			{
+				using (watchdog = new Watchdog(ExcelProducer.ProcessOf(excel), PromptLimit))
+				{
+					work(watchdog)(excel);
+				}
+			});
+		}
+		catch (COMException) when (watchdog is { Fired: true })
+		{
+			var stopped = $"prompted: no answer in {PromptLimit.TotalSeconds} s, so its Excel was stopped";
+			Console.WriteLine($"  {file}: {stopped}");
+			var verdicts = opens.TryGetValue(file, out var known) ? known : opens[file] = new JsonObject();
+			foreach (var key in new[] { "password", "wrong", "none" }.Where(k => !verdicts.ContainsKey(k)))
+			{
+				verdicts[key] = stopped;
+			}
+
+			answers.TryAdd(file, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { file, prompted = true })));
+		}
+	}
+
+	/// <summary>Whether Excel opens a workbook with a password, or with none.</summary>
+	/// <param name="excel">Excel.</param>
+	/// <param name="path">The workbook.</param>
+	/// <param name="password">The password, or <see langword="null"/> to open it with none.</param>
+	/// <param name="watchdog">The watchdog of an Excel of the workbook's own, or <see langword="null"/>.</param>
+	/// <returns><c>opens</c>, or <c>refused</c> and Excel's message.</returns>
+	private static string Verdict(dynamic excel, string path, string? password, Watchdog? watchdog)
+	{
+		try
+		{
+			var workbook = password is null
+				? excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, AddToMru: false)
+				: excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Password: password, AddToMru: false);
+			workbook.Close(false);
+
+			return "opens";
+		}
+		catch (COMException e) when (watchdog is not { Fired: true })
+		{
+			return "refused: " + e.Message.Split('\n')[0].Trim();
+		}
+	}
+
+	/// <summary>An answer's JSON with the workbook's verdicts after its other properties, indented as the answers are.</summary>
+	/// <param name="answer">The answer's UTF-8.</param>
+	/// <param name="opens">The verdicts, or <see langword="null"/> for a workbook that isn't encrypted.</param>
+	/// <returns>The UTF-8 to write.</returns>
+	private static byte[] WithOpens(byte[] answer, JsonObject? opens)
+	{
+		if (opens is null)
+		{
+			return answer;
+		}
+
+		var node = JsonNode.Parse(answer)!.AsObject();
+		node["opens"] = opens;
+
+		return JsonSerializer.SerializeToUtf8Bytes(node, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 	}
 
 	/// <summary>Excel's answers for one workbook, as indented JSON.</summary>
 	/// <param name="excel">Excel.</param>
 	/// <param name="files">The corpus folder.</param>
 	/// <param name="file">The workbook, relative to it.</param>
+	/// <param name="version">Excel's version.</param>
+	/// <param name="build">Excel's build.</param>
+	/// <param name="password">The password that opens it, or <see langword="null"/> when it isn't encrypted.</param>
+	/// <param name="verdict"><c>opens</c>, or <c>refused</c> and Excel's message, for an encrypted workbook.</param>
 	/// <returns>The JSON's UTF-8.</returns>
-	private static byte[] Answer(dynamic excel, string files, string file)
+	private static byte[] Answer(dynamic excel, string files, string file, string version, string build, string? password, out string verdict)
 	{
 		using var stream = new MemoryStream();
 		using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
@@ -143,9 +290,23 @@ internal static class ExcelOracle
 			var started = DateTime.Now.AddSeconds(-1);
 			List<string>? repairs = null;
 			dynamic workbook;
+			verdict = "opens";
 			try
 			{
-				workbook = excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false);
+				workbook = password is null
+					? excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false)
+					: excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Password: password, Editable: true, AddToMru: false);
+			}
+			catch (COMException e) when (password is not null)
+			{
+				// Never repaired: Excel's repair of an encrypted workbook might ask for its password.
+				verdict = "refused: " + e.Message.Split('\n')[0].Trim();
+				WriteHead(json, file, path, version, build, password);
+				json.WriteBoolean("refused", true);
+				json.WriteEndObject();
+				json.Flush();
+
+				return stream.ToArray();
 			}
 			catch (COMException)
 			{
@@ -157,8 +318,7 @@ internal static class ExcelOracle
 				}
 				catch (COMException)
 				{
-					json.WriteStartObject();
-					json.WriteString("file", file);
+					WriteHead(json, file, path, version, build, password);
 					json.WriteBoolean("refused", true);
 					json.WriteEndObject();
 					json.Flush();
@@ -171,8 +331,7 @@ internal static class ExcelOracle
 
 			try
 			{
-				json.WriteStartObject();
-				json.WriteString("file", file);
+				WriteHead(json, file, path, version, build, password);
 				json.WriteBoolean("date1904", (bool)workbook.Date1904);
 				if (repairs is not null)
 				{
@@ -203,6 +362,26 @@ internal static class ExcelOracle
 		}
 
 		return stream.ToArray();
+	}
+
+	/// <summary>Starts an answer: the workbook, its SHA-256, Excel's version and build, and the password it was opened with.</summary>
+	/// <param name="json">The JSON.</param>
+	/// <param name="file">The workbook, relative to the corpus folder.</param>
+	/// <param name="path">Its file.</param>
+	/// <param name="version">Excel's version.</param>
+	/// <param name="build">Excel's build.</param>
+	/// <param name="password">The password, or <see langword="null"/>.</param>
+	private static void WriteHead(Utf8JsonWriter json, string file, string path, string version, string build, string? password)
+	{
+		json.WriteStartObject();
+		json.WriteString("file", file);
+		json.WriteString("sha256", Downloads.Sha256(File.ReadAllBytes(path)));
+		json.WriteString("excel", version);
+		json.WriteString("build", build);
+		if (password is not null)
+		{
+			json.WriteString("password", password);
+		}
 	}
 
 	/// <summary>
@@ -267,17 +446,17 @@ internal static class ExcelOracle
 	}
 
 	/// <summary>
-	/// Writes a worksheet's hidden rows and columns, over the whole grid, as runs such as <c>8:8</c> and <c>D:XFD</c>: the
-	/// rows and columns that no visible cell is in, from <c>SpecialCells(xlCellTypeVisible)</c> over every cell, which
-	/// hides what Excel hides however the file says so (a filter, a collapsed group, a height or width of 0, a sheet's
-	/// defaults).
+	/// Writes a worksheet's hidden rows and columns, over the sheet's whole grid (1,048,576 by 16,384, or an <c>.xls</c>'s
+	/// 65,536 by 256), as runs such as <c>8:8</c> and <c>D:XFD</c>: the rows and columns that no visible cell is in, from
+	/// <c>SpecialCells(xlCellTypeVisible)</c> over every cell, which hides what Excel hides however the file says so (a
+	/// filter, a collapsed group, a height or width of 0, a sheet's defaults).
 	/// </summary>
 	/// <param name="json">The JSON.</param>
 	/// <param name="sheet">The worksheet.</param>
 	private static void WriteHidden(Utf8JsonWriter json, dynamic sheet)
 	{
-		var rows = new bool[MaxRows];
-		var columns = new bool[MaxColumns];
+		var rows = new bool[(int)sheet.Rows.Count];
+		var columns = new bool[(int)sheet.Columns.Count];
 		try
 		{
 			// Excel can still be busy with a workbook it has just opened (building a pivot table's cells), and says so.

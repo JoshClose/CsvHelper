@@ -20,6 +20,13 @@ namespace CsvHelper.Excel.Corpus;
 /// the column's width and the export drops; Buddhist years, Hijri and Thai dates, which the export writes as Gregorian
 /// ones; and a text of 255 characters that a column of 255 shows as <c>#</c> by its pixels.
 /// </summary>
+/// <remarks>
+/// Then (Phase 10) Excel saves each workbook as <c>.xlsb</c> and <c>.xls</c> beside it, whose formats it numbers its own
+/// way, and answers about every case of each copy the same way, in <c>excel-display-binary.json</c>: a case is there only
+/// where its text, its <c>NumberFormat</c> or its export differs from the <c>.xlsx</c>'s answer in
+/// <c>excel-display.json</c>. A run of the binary copies alone keeps <c>display/</c>'s workbooks and
+/// <c>excel-display.json</c>, after checking that <c>display.py</c> writes the same workbooks again.
+/// </remarks>
 [SupportedOSPlatform("windows")]
 internal static class ExcelDisplay
 {
@@ -32,48 +39,161 @@ internal static class ExcelDisplay
 	/// <summary>The cases' column: C.</summary>
 	private const int CaseColumn = 3;
 
+	/// <summary><c>xlCalculationManual</c>.</summary>
+	private const int CalculationManual = -4135;
+
+	/// <summary><c>msoAutomationSecurityForceDisable</c>: no macro runs.</summary>
+	private const int MacrosDisabled = 3;
+
 	/// <summary>The JSON's options: compact, with text past ASCII as it is.</summary>
 	private static readonly JsonWriterOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-	/// <summary>Writes the display set's workbooks and Excel's answers about them.</summary>
+	/// <summary>Writes the display set's workbooks and Excel's answers about them, then their binary copies and Excel's answers about those.</summary>
 	/// <param name="files">The corpus folder.</param>
 	/// <param name="scripts">The folder of <c>display.py</c>.</param>
-	public static void Write(string files, string scripts)
+	/// <param name="binaryOnly">Whether to write only the binary copies and their answers, keeping the workbooks and <c>excel-display.json</c>.</param>
+	public static void Write(string files, string scripts, bool binaryOnly = false)
 	{
 		var folder = Path.Combine(files, "display");
-		if (Directory.Exists(folder))
-		{
-			Directory.Delete(folder, true);
-		}
-
 		var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CsvHelper.Excel.Corpus." + Guid.NewGuid().ToString("N"))).FullName;
 		try
 		{
 			var casesPath = Path.Combine(temp, "cases.json");
-			Program.Run(Program.FindPython(), "-I", Path.Combine(scripts, "display.py"), folder, casesPath);
-			var workbooks = Cases(casesPath);
-			var answers = new List<string>();
-			string? head = null;
-			ExcelProducer.Run(excel =>
+			List<(string File, bool Date1904, List<JsonElement> Cases)> workbooks;
+			if (binaryOnly)
 			{
-				head = Head(excel);
-				foreach (var (file, date1904, cases) in workbooks)
+				// The cases are display.py's, so the workbooks must be the ones it writes.
+				var again = Path.Combine(temp, "display");
+				Program.Run(Program.FindPython(), "-I", Path.Combine(scripts, "display.py"), again, casesPath);
+				workbooks = Cases(casesPath);
+				foreach (var (file, _, _) in workbooks)
 				{
-					answers.Add(Answer(excel, Path.Combine(folder, file), temp, file, date1904, cases));
-					Console.WriteLine($"  {Path.Combine(folder, file)}");
+					if (!File.ReadAllBytes(Path.Combine(again, file)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(folder, file))))
+					{
+						throw new InvalidOperationException($"display/{file} isn't the workbook display.py writes: run display without --set binary.");
+					}
 				}
-			});
+			}
+			else
+			{
+				if (Directory.Exists(folder))
+				{
+					Directory.Delete(folder, true);
+				}
 
-			var json = new StringBuilder();
-			json.Append(head).Append(",\n\t\"workbooks\": [\n").Append(string.Join(",\n", answers)).Append("\n\t]\n}\n");
-			var target = Path.Combine(files, "excel-display.json");
-			File.WriteAllText(target, json.ToString(), new UTF8Encoding(false));
-			Console.WriteLine($"  {target}");
+				Program.Run(Program.FindPython(), "-I", Path.Combine(scripts, "display.py"), folder, casesPath);
+				workbooks = Cases(casesPath);
+				var answers = new List<string>();
+				string? head = null;
+				ExcelProducer.Run(excel =>
+				{
+					head = Head(excel);
+					foreach (var (file, date1904, cases) in workbooks)
+					{
+						answers.Add(Answer(excel, Path.Combine(folder, file), temp, file, date1904, cases));
+						Console.WriteLine($"  {Path.Combine(folder, file)}");
+					}
+				});
+
+				var json = new StringBuilder();
+				json.Append(head).Append(",\n\t\"workbooks\": [\n").Append(string.Join(",\n", answers)).Append("\n\t]\n}\n");
+				var target = Path.Combine(files, "excel-display.json");
+				File.WriteAllText(target, json.ToString(), new UTF8Encoding(false));
+				Console.WriteLine($"  {target}");
+			}
+
+			WriteBinary(files, folder, temp, workbooks);
 		}
 		finally
 		{
 			Directory.Delete(temp, true);
 		}
+	}
+
+	/// <summary>
+	/// Saves each workbook of the set as <c>.xlsb</c> and <c>.xls</c>, as Excel saves a workbook it opened, and writes
+	/// <c>excel-display-binary.json</c>: Excel's answers about each copy's cases where they differ from the <c>.xlsx</c>'s.
+	/// </summary>
+	/// <param name="files">The corpus folder.</param>
+	/// <param name="folder">The display set's folder.</param>
+	/// <param name="temp">A folder for the CSV exports.</param>
+	/// <param name="workbooks">Each workbook's file, date system and cases.</param>
+	private static void WriteBinary(string files, string folder, string temp, List<(string File, bool Date1904, List<JsonElement> Cases)> workbooks)
+	{
+		var xlsx = XlsxAnswers(Path.Combine(files, "excel-display.json"));
+		foreach (var copy in Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f) is ".xlsb" or ".xls").ToList())
+		{
+			File.Delete(copy);
+		}
+
+		var answers = new List<string>();
+		string? head = null;
+		ExcelProducer.Run(excel =>
+		{
+			head = Head(excel);
+
+			// Calculation is the application's, set by the first workbook open: a blank one, kept open throughout.
+			var holder = excel.Workbooks.Add();
+			try
+			{
+				excel.Calculation = CalculationManual;
+				excel.CalculateBeforeSave = false;
+				excel.AutomationSecurity = MacrosDisabled;
+				foreach (var (file, date1904, cases) in workbooks)
+				{
+					foreach (var (format, extension) in new[] { (ExcelBinary.Xlsb, ".xlsb"), (ExcelBinary.Xls, ".xls") })
+					{
+						var name = Path.ChangeExtension(file, extension);
+						var path = Path.Combine(folder, name);
+						ExcelBinary.SaveCopy(excel, Path.Combine(folder, file), path, format, null);
+						List<(string Text, string NumberFormat, string Export)> texts = Read(excel, path, temp, name, cases);
+						var lines = new List<string>();
+						for (var i = 0; i < cases.Count; i++)
+						{
+							var row = cases[i].GetProperty("row").GetInt32();
+							if (texts[i] != xlsx[(file, row)])
+							{
+								lines.Add("\t\t\t" + BinaryCellJson(row, texts[i]));
+							}
+						}
+
+						answers.Add($"\t\t{{\"file\": {JsonSerializer.Serialize(name)}, \"date1904\": {(date1904 ? "true" : "false")}, \"cells\": [{(lines.Count > 0 ? "\n" + string.Join(",\n", lines) + "\n\t\t" : "")}]}}");
+					}
+				}
+			}
+			finally
+			{
+				holder.Close(false);
+			}
+		});
+
+		var json = new StringBuilder();
+		json.Append(head).Append(",\n\t\"workbooks\": [\n").Append(string.Join(",\n", answers)).Append("\n\t]\n}\n");
+		var target = Path.Combine(files, "excel-display-binary.json");
+		File.WriteAllText(target, json.ToString(), new UTF8Encoding(false));
+		Console.WriteLine($"  {target}");
+	}
+
+	/// <summary>The answers of <c>excel-display.json</c> about each case: its text, Excel's <c>NumberFormat</c>, and its export's text.</summary>
+	/// <param name="path">The answers.</param>
+	/// <returns>Each case's, by its workbook and row.</returns>
+	private static Dictionary<(string File, int Row), (string Text, string NumberFormat, string Export)> XlsxAnswers(string path)
+	{
+		using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+		var answers = new Dictionary<(string, int), (string, string, string)>();
+		foreach (var workbook in document.RootElement.GetProperty("workbooks").EnumerateArray())
+		{
+			var file = workbook.GetProperty("file").GetString()!;
+			foreach (var cell in workbook.GetProperty("cells").EnumerateArray())
+			{
+				var text = cell.GetProperty("text").GetString()!;
+				var numberFormat = cell.TryGetProperty("numberFormat", out var format) ? format.GetString()! : cell.GetProperty("code").GetString()!;
+				var export = cell.TryGetProperty("export", out var exported) ? exported.GetString()! : text;
+				answers[(file, cell.GetProperty("row").GetInt32())] = (text, numberFormat, export);
+			}
+		}
+
+		return answers;
 	}
 
 	/// <summary>The cases <c>display.py</c> wrote, by workbook in its order.</summary>
@@ -124,8 +244,31 @@ internal static class ExcelDisplay
 	/// <returns>The JSON.</returns>
 	private static string Answer(dynamic excel, string path, string temp, string file, bool date1904, List<JsonElement> cases)
 	{
+		List<(string Text, string NumberFormat, string Export)> texts = Read(excel, path, temp, file, cases);
+		var lines = new List<string>();
+		for (var i = 0; i < cases.Count; i++)
+		{
+			var (text, numberFormat, export) = texts[i];
+			lines.Add("\t\t\t" + CellJson(cases[i], text, numberFormat, export));
+		}
+
+		return $"\t\t{{\"file\": {JsonSerializer.Serialize(file)}, \"date1904\": {(date1904 ? "true" : "false")}, \"cells\": [\n{string.Join(",\n", lines)}\n\t\t]}}";
+	}
+
+	/// <summary>
+	/// What Excel shows of each case of one workbook of the set (or of a binary copy of one): its <c>Range.Text</c> with
+	/// column C 255 characters wide, its <c>NumberFormat</c>, and its field in Excel's CSV UTF-8 export of the workbook.
+	/// </summary>
+	/// <param name="excel">Excel.</param>
+	/// <param name="path">The workbook's file.</param>
+	/// <param name="temp">A folder for its CSV export.</param>
+	/// <param name="file">Its name.</param>
+	/// <param name="cases">Its cases.</param>
+	/// <returns>Each case's, in order.</returns>
+	private static List<(string Text, string NumberFormat, string Export)> Read(dynamic excel, string path, string temp, string file, List<JsonElement> cases)
+	{
 		var texts = new List<(string Text, string NumberFormat)>();
-		var csv = Path.Combine(temp, Path.ChangeExtension(file, ".csv"));
+		var csv = Path.Combine(temp, file + ".csv");
 		dynamic workbook = excel.Workbooks.Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Editable: true, AddToMru: false);
 		try
 		{
@@ -145,17 +288,35 @@ internal static class ExcelDisplay
 		}
 
 		var exports = Exports(csv);
-		var lines = new List<string>();
+		var result = new List<(string, string, string)>();
 		for (var i = 0; i < cases.Count; i++)
 		{
-			var item = cases[i];
-			var id = item.GetProperty("id").GetString()!;
-			var (text, numberFormat) = texts[i];
+			var id = cases[i].GetProperty("id").GetString()!;
 			var export = exports.TryGetValue(id, out var exported) ? exported : throw new InvalidOperationException($"Excel's export of {file} has no {id}.");
-			lines.Add("\t\t\t" + CellJson(item, text, numberFormat, export));
+			result.Add((texts[i].Text, texts[i].NumberFormat, export));
 		}
 
-		return $"\t\t{{\"file\": {JsonSerializer.Serialize(file)}, \"date1904\": {(date1904 ? "true" : "false")}, \"cells\": [\n{string.Join(",\n", lines)}\n\t\t]}}";
+		return result;
+	}
+
+	/// <summary>A binary copy's case where Excel's answers about it differ from the <c>.xlsx</c>'s, as compact JSON: its row, and all three.</summary>
+	/// <param name="row">The case's row.</param>
+	/// <param name="answer">Its <c>Range.Text</c>, its <c>NumberFormat</c> and its export's text in the copy.</param>
+	/// <returns>The JSON.</returns>
+	private static string BinaryCellJson(int row, (string Text, string NumberFormat, string Export) answer)
+	{
+		using var stream = new MemoryStream();
+		using (var json = new Utf8JsonWriter(stream, Compact))
+		{
+			json.WriteStartObject();
+			json.WriteNumber("row", row);
+			json.WriteString("text", answer.Text);
+			json.WriteString("numberFormat", answer.NumberFormat);
+			json.WriteString("export", answer.Export);
+			json.WriteEndObject();
+		}
+
+		return Encoding.UTF8.GetString(stream.ToArray());
 	}
 
 	/// <summary>The text Excel's CSV export wrote for each case, by its id in column A.</summary>
