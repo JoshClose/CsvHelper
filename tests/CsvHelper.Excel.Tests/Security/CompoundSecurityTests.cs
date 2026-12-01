@@ -7,8 +7,9 @@ namespace CsvHelper.Excel.Tests.Security;
 
 /// <summary>
 /// The compound-file reader against hostile files (Phase 10's "Limits"): nothing allocated from a count or a size a file
-/// claims, a directory a hundred thousand entries deep walked without recursion, and every loop ended by its visited set,
-/// sync and async.
+/// claims, but the visited set, sized by the input's length: up to 256 MB for a seekable stream that claims about 1 TB,
+/// held while the workbook is open (step 18p); a directory a hundred thousand entries deep walked without recursion; and
+/// every loop ended by its visited set, sync and async.
 /// </summary>
 public class CompoundSecurityTests
 {
@@ -83,6 +84,39 @@ public class CompoundSecurityTests
 			Assert.Equal(e.Message, open.Message);
 			Assert.True(claimed.CanRead);
 		}
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task HoldsALyingStreamsVisitedSetAtTheAcceptedBound(bool async)
+	{
+		// A seekable stream that claims the most a FAT can hold, 2,147,483,591 sectors (about 1 TB of 512-byte sectors), over
+		// a small file: the open allocates the visited set for every sector claimed, 256 MB, as step 4's review accepted
+		// (sizing it by the FAT read instead wasn't built), and no more; the file's own bytes then read as they are, sync and
+		// async (step 18p, recommendation 42). It is the bound: a byte more is refused before anything is allocated.
+		var bytes = new TestCompoundFile().Add("Workbook", Compounds.Pattern(5000, 1)).Add("small", Compounds.Pattern(100, 2)).ToArray();
+		const long MostSectors = 0x7FFFFFC7;
+		var length = (MostSectors * 512) + 512;
+		var visitedSet = ((MostSectors + 63) >> 6) * 8;
+		Assert.Equal(256L << 20, visitedSet);
+		var stream = new ClaimingStream(bytes, length);
+		var input = await Packages.Run(async, a => WorkbookInput.OpenAsync(stream, false, Packages.Limits, a, CancellationToken.None));
+		var before = Allocated();
+		using (var file = await Packages.Run(async, a => CompoundFile.OpenAsync(input, Packages.Limits, a, CancellationToken.None)))
+		{
+			var allocated = Allocated() - before;
+			Assert.Equal(Compounds.Pattern(5000, 1), await Compounds.ReadAsync(file, "Workbook", async));
+			Assert.Equal(Compounds.Pattern(100, 2), await Compounds.ReadAsync(file, "small", async));
+#if NET
+			Assert.InRange(allocated, visitedSet, visitedSet + (64 * 1024));
+#endif
+		}
+
+		var past = new ClaimingStream(bytes, length + 1);
+		var pastInput = await Packages.Run(async, a => WorkbookInput.OpenAsync(past, false, Packages.Limits, a, CancellationToken.None));
+		var e = await Assert.ThrowsAsync<InvalidDataException>(() => Packages.Run(async, a => CompoundFile.OpenAsync(pastInput, Packages.Limits, a, CancellationToken.None)));
+		Assert.StartsWith("The compound file is too large: ", e.Message);
 	}
 
 	[Theory]

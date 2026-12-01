@@ -310,12 +310,14 @@ public class XlsSheetSecurityTests
 			return allocated;
 		}
 
-		// The smaller of two reads of each size, as the shared strings' allocation tests take: another test's collection can
-		// trim the array pool the window is rented from, and a read that rents its 64 KB window anew counts it (65,560 bytes
-		// more for 20,000 rows under the budget, once, in the merge's run of CI's chunked step).
-		AllocatedFor(100);
-		var small = Math.Min(AllocatedFor(2000), AllocatedFor(2000));
-		var large = Math.Min(AllocatedFor(20000), AllocatedFor(20000));
+		// The least of several reads of each size, a pause before each, until two in a row agree, the large size first
+		// (SettledAllocation, step 18p's review): on .NET 8 the unoptimized code of the budget's charge and the merged fill
+		// allocates 256 bytes a row until the runtime tiers it up, which takes time, not reads, so the test failed run alone;
+		// and another test's collection can trim the array pool the window is rented from, and a read that rents its 64 KB
+		// window anew counts it (65,560 bytes more for 20,000 rows under the budget, once, in the merge's run of CI's chunked
+		// step).
+		var (large, _) = SettledAllocation.Settled(() => AllocatedFor(20000));
+		var (small, _) = SettledAllocation.Settled(() => AllocatedFor(2000));
 #if NET
 		Assert.True(large - small < 16 * 1024, $"{path}: {small} bytes for 2,000 rows, {large} for 20,000");
 #endif

@@ -17,7 +17,10 @@ namespace CsvHelper.Excel;
 /// <b>What it holds.</b> The FAT, one entry per sector of the file and no more, however many FAT sectors the header
 /// declares (Excel declares 3 for 46 sectors): the file's size / 128 in version 3, / 1,024 in version 4. The directory
 /// and the mini FAT, each a held part under <see cref="PartLimits.MaxPartSize"/>. A visited set of the file's sectors, for
-/// the chains' walks. Nothing is allocated from a count or a size the file claims.
+/// the chains' walks: a bit for each sector the input's length gives, held while the file is open, so a seekable stream
+/// that claims a length its bytes don't have costs up to 256 MB for the most a FAT can hold (about 1 TB of 512-byte
+/// sectors), and a longer one is refused before anything is allocated. Nothing else is allocated from a count or a size the
+/// file or its input claims.
 /// </para>
 /// <para>
 /// <b>What it accepts</b> (Phase 10's decisions 5 to 7): the oddities of every producer checked: Excel's extra FAT sectors

@@ -453,12 +453,14 @@ internal sealed record TestEncryptor
 
 	/// <summary>
 	/// A plain <c>Workbook</c> stream given a password to modify, as Excel saves one: a <c>WriteProtect</c> (no body) inserted
-	/// right after its globals' <c>BOF</c>, and the offsets after it moved past it.
+	/// right after its globals' <c>BOF</c>, and the offsets after it moved past it; or as many as asked, one after another,
+	/// as no producer writes them (step 18p's security case).
 	/// </summary>
 	/// <param name="workbook">The plain stream, its globals' <c>BOF</c> first.</param>
-	/// <returns>The stream with its <c>WriteProtect</c>.</returns>
+	/// <param name="count">The <c>WriteProtect</c>s: 1, Excel's, by default.</param>
+	/// <returns>The stream with its <c>WriteProtect</c>s.</returns>
 	/// <exception cref="ArgumentException">The stream doesn't start with a <c>BOF</c>, or a record passes its end.</exception>
-	public static byte[] AddWriteProtect(byte[] workbook)
+	public static byte[] AddWriteProtect(byte[] workbook, int count = 1)
 	{
 		var records = BiffRecords(workbook);
 		if (records.Count == 0 || records[0].Type != BofType)
@@ -467,8 +469,9 @@ internal sealed record TestEncryptor
 		}
 
 		var at = 4 + records[0].Length;
-		byte[] stream = [.. workbook.Take(at), .. UInt16(WriteProtectType), .. UInt16(0), .. workbook.Skip(at)];
-		MoveOffsets(stream, 4);
+		byte[] writeProtect = [.. UInt16(WriteProtectType), .. UInt16(0)];
+		byte[] stream = [.. workbook.Take(at), .. Enumerable.Repeat(writeProtect, count).SelectMany(r => r), .. workbook.Skip(at)];
+		MoveOffsets(stream, 4 * count);
 
 		return stream;
 	}

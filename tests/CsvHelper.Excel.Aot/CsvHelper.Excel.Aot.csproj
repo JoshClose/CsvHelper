@@ -37,6 +37,18 @@
 		</ItemGroup>
 	</Target>
 
+	<!-- Phase 10's step 18 (recommendation 44 of the plan of steps 14 to 21): corpus workbooks the app reads under NativeAOT,
+	     embedded by their corpus paths, each named once in Program's EmbeddedWorkbooks with what it must read as. Step 18p's
+	     four are encrypted: agile with SHA-512 and an HMAC, standard with AES in ECB, an agile .xlsb, and binary RC4 with
+	     Excel's default password. Another file is another item here and another entry there: a plain one an entry of no
+	     password, its formulas' text given where the app should read it (step 18x). -->
+	<ItemGroup>
+		<EmbeddedResource Include="..\CsvHelper.Excel.Tests\Files\excel\encrypted.xlsx" LogicalName="excel/encrypted.xlsx" />
+		<EmbeddedResource Include="..\CsvHelper.Excel.Tests\Files\encrypted\libreoffice.xlsx" LogicalName="encrypted/libreoffice.xlsx" />
+		<EmbeddedResource Include="..\CsvHelper.Excel.Tests\Files\encrypted\excel.xlsb" LogicalName="encrypted/excel.xlsb" />
+		<EmbeddedResource Include="..\CsvHelper.Excel.Tests\Files\encrypted\excel-velvet.xls" LogicalName="encrypted/excel-velvet.xls" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\CsvHelper.Excel\CsvHelper.Excel.csproj" />
 		<!-- The [CsvRecord] generator, for the order's generated record writer and reader. -->

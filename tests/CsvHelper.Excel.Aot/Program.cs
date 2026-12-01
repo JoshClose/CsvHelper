@@ -25,9 +25,14 @@ namespace CsvHelper.Excel.Aot;
 /// <see cref="ExcelStrings.Shared"/> and read back through the reader's chunks of shared strings; with hidden rows, which
 /// <see cref="ExcelReaderOptions.SkipHiddenRows"/> skips by a raw search; stored (<see cref="CompressionLevel.NoCompression"/>);
 /// and read under a <see cref="ExcelReaderOptions.MaxUncompressedSize"/> that trips in a worker of <c>ParallelEnumerate</c>.
+/// And Phase 10's step 18: corpus workbooks embedded as resources, the encrypted ones read through their passwords
+/// (<see cref="Embedded"/>).
 /// </summary>
 internal static class Program
 {
+	/// <summary>Excel's export of <c>excel/basic.xlsx</c>'s <c>Data</c>, its first four rows and three columns, as its encrypted copies hold it.</summary>
+	private const string BasicRows = "Kind,Value,More\r\ntext,plain text,x\r\ninteger,42,\r\ndecimal,3.25,\r\n";
+
 	/// <summary>The start of the message of the exception a read past <see cref="ExcelReaderOptions.MaxUncompressedSize"/> throws in the sheet of lines.</summary>
 	private const string PastTheLimit = "Reading xl/worksheets/sheet1.xml takes the workbook past ExcelReaderOptions.MaxUncompressedSize";
 
@@ -42,6 +47,20 @@ internal static class Program
 
 	/// <summary>A cell's element in a row: its start tag's attributes, and the rest.</summary>
 	private static readonly Regex CellElement = new("<c(?<start>(?: [^>]*?)?)(?:/>|>.*?</c>)", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+	/// <summary>
+	/// The workbooks the app embeds (its csproj's <c>EmbeddedResource</c> items, by their corpus paths), each with its
+	/// password, if any, and what it reads as (<see cref="Embedded"/>): Phase 10's step 18p's four encrypted ones, three
+	/// copies of <c>excel/basic.xlsx</c>'s <c>Data</c> and Excel's one cell under its default password. Step 18x adds its
+	/// plain <c>.xlsb</c> and <c>.xls</c> as entries of no password, with their formulas' text.
+	/// </summary>
+	private static readonly EmbeddedWorkbook[] EmbeddedWorkbooks =
+	[
+		new("excel/encrypted.xlsx", "secret", ExcelFileFormat.Xlsx, BasicRows),
+		new("encrypted/libreoffice.xlsx", "secret", ExcelFileFormat.Xlsx, BasicRows),
+		new("encrypted/excel.xlsb", "secret", ExcelFileFormat.Xlsb, BasicRows),
+		new("encrypted/excel-velvet.xls", "VelvetSweatshop", ExcelFileFormat.Xls, "protected\r\n") { OpensWithout = true },
+	];
 
 	/// <summary>Writes, checks and reads back the orders.</summary>
 	/// <returns>A task whose result is 0 when everything is as written, else 1.</returns>
@@ -111,12 +130,13 @@ internal static class Program
 		SkipHidden(problems, serial, sequential.Records);
 		WriteStored(problems, lines, serial, sequential.Records);
 		TripInParallel(problems, lines, serial);
+		Embedded(problems);
 		foreach (var problem in problems)
 		{
 			Console.Error.WriteLine(problem);
 		}
 
-		Console.WriteLine(problems.Count == 0 ? $"Wrote and read back {orders.Length} orders, with their look, in {bytes.Length:N0} bytes, converted them from CSV and back, wrote a template and imported a sheet of it, read and converted a sheet's shown text, read a sheet of {lines.Length:N0} rows in parallel and asynchronously, wrote it in chunks, in parallel, in parallel asynchronously, stored and with shared strings, skipped its hidden rows, and tripped a limit in a worker." : $"{problems.Count} problems.");
+		Console.WriteLine(problems.Count == 0 ? $"Wrote and read back {orders.Length} orders, with their look, in {bytes.Length:N0} bytes, converted them from CSV and back, wrote a template and imported a sheet of it, read and converted a sheet's shown text, read a sheet of {lines.Length:N0} rows in parallel and asynchronously, wrote it in chunks, in parallel, in parallel asynchronously, stored and with shared strings, skipped its hidden rows, and tripped a limit in a worker; and read {EmbeddedWorkbooks.Length} embedded workbooks, {EmbeddedWorkbooks.Count(w => w.Password is not null)} through their passwords." : $"{problems.Count} problems.");
 
 		return problems.Count == 0 ? 0 : 1;
 	}
@@ -282,6 +302,102 @@ internal static class Program
 		if (csv != ExpectedCsv)
 		{
 			problems.Add($"The shown text converted as {csv}, not {ExpectedCsv}");
+		}
+	}
+
+	/// <summary>
+	/// Phase 10's step 18 (recommendation 44 of the plan of steps 14 to 21): each embedded workbook
+	/// (<see cref="EmbeddedWorkbooks"/>) opened from its resource, with its password if it has one, its format checked, its
+	/// first rows read and converted to CSV as Excel exports them, and again with its formulas as text where the entry gives
+	/// them; and, for an encrypted one, a wrong password and none told apart by
+	/// <see cref="ExcelPasswordException.PasswordGiven"/>, or opening, where Excel's default password encrypts the workbook.
+	/// So agile encryption's SHA-512, AES-256 and HMAC, standard encryption's SHA-1 and AES in ECB, an encrypted
+	/// <c>.xlsb</c>, and binary RC4's MD5 and RC4 run under NativeAOT.
+	/// </summary>
+	/// <param name="problems">Takes what doesn't read as it should.</param>
+	private static void Embedded(List<string> problems)
+	{
+		foreach (var embedded in EmbeddedWorkbooks)
+		{
+			using var resource = typeof(Program).Assembly.GetManifestResourceStream(embedded.Name);
+			if (resource is null)
+			{
+				problems.Add($"{embedded.Name} isn't embedded.");
+
+				continue;
+			}
+
+			using var copy = new MemoryStream();
+			resource.CopyTo(copy);
+			var bytes = copy.ToArray();
+			var expected = embedded.Csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+			var columns = expected[0].Split(',').Length;
+			var area = new ExcelReaderOptions { Password = embedded.Password, Range = $"A1:{(char)('A' + columns - 1)}{expected.Length}", Csv = new CsvReaderOptions { HasHeader = false } };
+			try
+			{
+				using (var workbook = ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = embedded.Password }))
+				{
+					if (workbook.Format != embedded.Format)
+					{
+						problems.Add($"{embedded.Name} opened as {workbook.Format}, not {embedded.Format}.");
+					}
+
+					using var reader = workbook.OpenReader(area);
+					var read = new List<string>();
+					while (reader.Read())
+					{
+						read.Add(string.Join(",", Enumerable.Range(0, reader.FieldCount).Select(reader.GetString)));
+					}
+
+					if (!read.SequenceEqual(expected))
+					{
+						problems.Add($"{embedded.Name}'s cells read {string.Join(" / ", read)}, not {string.Join(" / ", expected)}.");
+					}
+				}
+
+				var csv = ToCsv(bytes, area with { Csv = new CsvReaderOptions() });
+				if (csv != embedded.Csv)
+				{
+					problems.Add($"{embedded.Name} converted as {csv}, not {embedded.Csv}");
+				}
+
+				if (embedded.FormulaCsv is { } formulas)
+				{
+					var text = ToCsv(bytes, area with { Csv = new CsvReaderOptions(), Formulas = ExcelFormulas.FormulaText });
+					if (text != formulas)
+					{
+						problems.Add($"{embedded.Name}'s formulas converted as {text}, not {formulas}");
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				problems.Add($"{embedded.Name} {(embedded.Password is null ? "" : "with its password ")}threw {e.GetType().Name}: {e.Message}");
+			}
+
+			if (embedded.Password is null)
+			{
+				continue;
+			}
+
+			foreach (var wrong in new[] { embedded.Password + "x", null })
+			{
+				try
+				{
+					using var workbook = ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = wrong });
+					if (!embedded.OpensWithout)
+					{
+						problems.Add($"{embedded.Name} opened with {(wrong is null ? "no password" : "a wrong one")}.");
+					}
+				}
+				catch (ExcelPasswordException e) when (!embedded.OpensWithout && e.PasswordGiven == (wrong is not null))
+				{
+				}
+				catch (Exception e)
+				{
+					problems.Add($"{embedded.Name} with {(wrong is null ? "no password" : "a wrong one")} threw {e.GetType().Name}: {e.Message}");
+				}
+			}
 		}
 	}
 
@@ -991,6 +1107,20 @@ internal static class Program
 		using var reader = new StreamReader(entry.Open());
 
 		return reader.ReadToEnd();
+	}
+
+	/// <summary>A workbook the app embeds, and what it reads as.</summary>
+	/// <param name="Name">Its resource's name: its path in the corpus, such as <c>excel/encrypted.xlsx</c>.</param>
+	/// <param name="Password">Its password, or <see langword="null"/> for a workbook that isn't encrypted.</param>
+	/// <param name="Format">Its format.</param>
+	/// <param name="Csv">Its first sheet's first rows and columns, as Excel exports them to CSV.</param>
+	private sealed record EmbeddedWorkbook(string Name, string? Password, ExcelFileFormat Format, string Csv)
+	{
+		/// <summary>The same rows converted with <see cref="ExcelFormulas.FormulaText"/>, or <see langword="null"/> when not checked.</summary>
+		public string? FormulaCsv { get; init; }
+
+		/// <summary>Whether it opens with no password and with a wrong one: Excel's default password encrypts it.</summary>
+		public bool OpensWithout { get; init; }
 	}
 
 	/// <summary>An order's values as text, to compare orders.</summary>
