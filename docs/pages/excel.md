@@ -129,11 +129,16 @@ over 128 bytes aren't pooled, and typed reads and the conversion to CSV make no 
 in reads that use each string and drop it, and a few percent in a sheet of about a thousand rows whose values repeat
 only a few times.
 
-The file can be an `.xlsx`, `.xlsm`, `.xltx`, `.xltm` or `.xlam`. An `.xlsb`, an `.xls` or an encrypted workbook throws
+The file can be an `.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xlam`, `.xlsb` or `.xls`. One protected by a password opens
+with it (`ExcelReaderOptions.Password`) when CsvHelper.Excel decrypts its encryption: a package's AES with SHA-1 or
+SHA-2, as Excel and LibreOffice write it, or an `.xls`'s binary RC4 or RC4 CryptoAPI with SHA-1. An Excel 5.0/95
+workbook, an `.xls` protected with XOR obfuscation, a workbook protected by rights management, and any other encryption
+(another cipher, chaining or hash, a third-party module, a certificate instead of a password, or an algorithm the
+system's cryptography policy refuses, as FIPS mode can refuse the MD5 that an `.xls`'s binary RC4 needs) throw
 `NotSupportedException`, as do the older and look-alike files Excel opens: Excel 2.x-4.0 files, XML Spreadsheet 2003
 files, and HTML, which web applications' Excel exports often are. Any other file that isn't a workbook throws
-`InvalidDataException`. A stream that can seek is read from its start; one that can't, such as a request body, is
-copied to a temporary file first. A file is opened so that Excel can still save it while it is read.
+`InvalidDataException`. A stream that can seek is read from its start; one that can't, such as a request body, is copied
+to a temporary file first. A file is opened so that Excel can still save it while it is read.
 
 ### Cells and types
 

@@ -211,13 +211,17 @@ internal static class CorpusFiles
 
 	/// <summary>
 	/// Opens a corpus workbook's source, of its format (<see cref="WorkbookSource.OpenAsync"/>), under <see cref="Packages.Limits"/>,
-	/// as an open through the public API makes it.
+	/// as an open through the public API makes it; an encrypted one with the password <c>Encrypted.cs</c> records for it, so
+	/// that the binary formats' corpus theories read the encrypted files too (Phase 10's step 14, the plan's recommendation 18).
 	/// </summary>
 	/// <param name="file">The workbook, relative to <see cref="Folder"/>.</param>
 	/// <returns>The source, which owns the file.</returns>
 	public static WorkbookSource OpenSource(string file)
 	{
-		var options = new ExcelReaderOptions { MaxPartSize = Packages.Limits.MaxPartSize, MaxUncompressedSize = Packages.Limits.MaxUncompressedSize };
+		var options = new ExcelReaderOptions
+		{
+			MaxPartSize = Packages.Limits.MaxPartSize, MaxUncompressedSize = Packages.Limits.MaxUncompressedSize, Password = Encrypted.Find(file)?.Password,
+		};
 		var input = SyncOrAsync.Result(WorkbookInput.OpenAsync(PathOf(file), options.Limits, false, CancellationToken.None));
 
 		return SyncOrAsync.Result(WorkbookSource.OpenAsync(input, options, false, CancellationToken.None));

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using CsvHelper.Excel.Tests.Api;
+using CsvHelper.Excel.Tests.Encryptor;
 using CsvHelper.Excel.Tests.Package;
 
 namespace CsvHelper.Excel.Tests.Compound;
@@ -7,14 +8,23 @@ namespace CsvHelper.Excel.Tests.Compound;
 /// <summary>
 /// The open's dispatch of a compound file by its root's streams (<see cref="WorkbookSource.OpenAsync"/>), through the
 /// public API: rights management first, an encrypted package (read from step 6: a damaged one, and one that needs its
-/// password), an <c>.xls</c> by its <c>Workbook</c> stream's first records (read from step 13; an encrypted one refused
-/// until step 14), Excel 5.0/95, and a compound file that is no workbook, each with its message, or its open; and what a
-/// failed open leaves of a path, a seekable stream and a non-seekable one, whose copy is made first since the reader seeks.
+/// password), an <c>.xls</c> by its <c>Workbook</c> stream's first records (read from step 13; an encrypted one from step
+/// 14, its <c>FilePass</c> right after the <c>BOF</c> or after a <c>WriteProtect</c>, read and unlocked at the open, XOR
+/// obfuscation refused by name, and a <c>FilePass</c> cut short damage), Excel 5.0/95, and a compound file that is no
+/// workbook, each with its message, or its open; and what a failed open leaves of a path, a seekable stream and a
+/// non-seekable one, whose copy is made first since the reader seeks.
 /// </summary>
 public class CompoundDispatchTests
 {
 	/// <summary>A data space of a password's encryption, as Excel writes it.</summary>
 	private static readonly string StrongEncryption = Compounds.DataSpaces + "/DataSpaceInfo/StrongEncryptionDataSpace";
+
+	/// <summary>An <c>.xls</c>'s <c>FilePass</c> body of XOR obfuscation: its type, 0, then a key and a verifier.</summary>
+	private static readonly byte[] XorFilePass = [0, 0, 0x4A, 0x51, 0x1A, 0xCC];
+
+	/// <summary>The message of a <c>FilePass</c> cut short by the stream's end, 30 bytes into binary RC4's body.</summary>
+	private const string CutFilePass =
+		"The workbook's FilePass is damaged: it is cut short: it has 30 bytes, fewer than the 54 of binary RC4's version, salt, verifier and verifier's hash.";
 
 	public static TheoryData<string, bool> Kinds()
 	{
@@ -28,18 +38,41 @@ public class CompoundDispatchTests
 		return data;
 	}
 
-	/// <summary>Each kind of compound file: its file, its exception's type and its message; an <c>.xls</c>'s none, since it opens (step 13).</summary>
+	/// <summary>
+	/// Each kind of compound file: its file, its exception's type and its message; an <c>.xls</c>'s none, since it opens (step
+	/// 13), and an encrypted one's none when it opens without a password, encrypted with Excel's default one (step 14).
+	/// </summary>
 	private static Dictionary<string, (Func<byte[]> File, Type? Exception, string? Message)> Cases { get; } = new()
 	{
 		["xls"] = (() => new TestCompoundFile().Add("Workbook", Biff8()).Add(Compounds.SummaryInformation, new byte[4096]).ToArray(), null, null),
 		["xls version 4"] = (() => new TestCompoundFile { Version = 4 }.Add("Workbook", Biff8()).ToArray(), null, null),
 		["xls in the mini stream"] = (() => new TestCompoundFile { MiniStreamFirst = true, MinorVersion = 0x21 }.Add("Workbook", Biff8(1620)).ToArray(), null, null),
 		["xls and Book"] = (() => new TestCompoundFile().Add("Book", Biff5()).Add("WORKBOOK", Biff8()).ToArray(), null, null),
-		["encrypted xls"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
+		// Encrypted with Excel's default password, which opens it without one: binary RC4, as Excel writes it, and RC4 CryptoAPI.
+		["encrypted xls"] = (() => Encrypted(TestEncryptor.LibreOfficeXls, Biff8()), null, null),
+		["encrypted xls, RC4 CryptoAPI"] = (() => Encrypted(TestEncryptor.ExcelXls, Biff8()), null, null),
+		["encrypted xls without its password"] = (() => Encrypted(TestEncryptor.ExcelXls, Biff8(), "secret"), typeof(ExcelPasswordException), EncryptedPackage.NeedsPassword),
 		// A password to modify too: a WriteProtect right after the BOF, as [MS-XLS]'s grammar puts it, or after the FilePass.
-		["encrypted xls with a password to modify"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true, writeProtectFirst: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
-		["encrypted xls, its WriteProtect after the FilePass"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true, writeProtectFirst: false)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
+		["encrypted xls with a password to modify"] = (() => Encrypted(TestEncryptor.ExcelXls with { FilePassAfterWriteProtect = true }, Biff8(writeProtectFirst: true)), null, null),
+		["encrypted xls with a password to modify, without its password"] = (() => Encrypted(TestEncryptor.ExcelXls with { FilePassAfterWriteProtect = true }, Biff8(writeProtectFirst: true), "secret"),
+			typeof(ExcelPasswordException), EncryptedPackage.NeedsPassword),
+		["encrypted xls, its WriteProtect after the FilePass"] = (() => Encrypted(TestEncryptor.ExcelXls, Biff8(writeProtectFirst: true)), null, null),
 		["xls with a password to modify"] = (() => new TestCompoundFile().Add("Workbook", Biff8(writeProtectFirst: true)).ToArray(), null, null),
+		// XOR obfuscation, refused by name at its FilePass's type, before any password (decision 19).
+		["XOR-obfuscated xls"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: XorFilePass)).ToArray(), typeof(NotSupportedException), XlsEncryption.XorNotDecrypted),
+		["XOR-obfuscated xls with a password to modify"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: XorFilePass, writeProtectFirst: true)).ToArray(),
+			typeof(NotSupportedException), XlsEncryption.XorNotDecrypted),
+		// A FilePass whose size passes the stream's end is read up to it: binary RC4's 54 bytes claimed as 65,535, 30 there; and
+		// a header cut after its type has no body.
+		["encrypted xls, its FilePass past the stream's end"] = (() => new TestCompoundFile().Add("Workbook", Biff8(54, filePass: [1, 0, 1, 0, 1, 0], filePassSize: 65_535)).ToArray(),
+			typeof(InvalidDataException), CutFilePass),
+		["encrypted xls with a password to modify, its FilePass past the stream's end"] = (() => new TestCompoundFile().Add("Workbook", Biff8(58, filePass: [1, 0, 1, 0, 1, 0], filePassSize: 65_535, writeProtectFirst: true)).ToArray(),
+			typeof(InvalidDataException), CutFilePass),
+		// A FilePass read as its size says, and no further, though the stream goes on: 30 bytes, short of binary RC4's 54.
+		["encrypted xls, its FilePass shorter than its encryption's"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: [1, 0, 1, 0, 1, 0, .. new byte[24]])).ToArray(),
+			typeof(InvalidDataException), CutFilePass),
+		["encrypted xls, its FilePass's header cut after its type"] = (() => new TestCompoundFile().Add("Workbook", Biff8(22, filePass: [])).ToArray(),
+			typeof(InvalidDataException), "The workbook's FilePass is damaged: it is cut short: it has 0 bytes, fewer than the 2 of its encryption type."),
 		["BIFF5 Workbook"] = (() => new TestCompoundFile().Add("Workbook", Biff5()).ToArray(), typeof(NotSupportedException), WorkbookSource.Biff5NotRead),
 		["Book"] = (() => new TestCompoundFile().Add("Book", Biff5()).ToArray(), typeof(NotSupportedException), WorkbookSource.Biff5NotRead),
 		// Its streams of zeros: an EncryptionInfo of version 0.0, which step 6's reader refuses as damage.
@@ -114,7 +147,7 @@ public class CompoundDispatchTests
 	{
 		// The reader seeks, so a non-seekable compound file is copied whole, as a zip is, and the copy is deleted when the
 		// open fails; the caller's stream is disposed once it is copied, unless it is to be left open.
-		foreach (var kind in new[] { "encrypted xls", "encrypted package", "Word document", "damaged header" })
+		foreach (var kind in new[] { "encrypted xls without its password", "XOR-obfuscated xls", "encrypted package", "Word document", "damaged header" })
 		{
 			var (file, type, message) = Cases[kind];
 			var bytes = file();
@@ -157,32 +190,61 @@ public class CompoundDispatchTests
 	[InlineData(true)]
 	public async Task NamesWhatACompoundFileIsThroughEveryEntryPoint(bool async)
 	{
-		var bytes = Cases["encrypted xls"].File();
+		// XOR obfuscation, the one .xls encryption refused, by name and before any password: with one or none.
+		var bytes = Cases["XOR-obfuscated xls"].File();
 		using var temp = new TempDirectory();
 		var path = Path.Combine(temp.Path, "book.xls");
 		File.WriteAllBytes(path, bytes);
 
-		var opens = new Func<Task>[]
+		foreach (var options in new[] { null, new ExcelReaderOptions { Password = "abc" } })
 		{
-			async () => { using var reader = async ? await ExcelReader.FromFileAsync(path) : ExcelReader.FromFile(path); },
-			async () => { using var reader = async ? await ExcelReader.CreateAsync(new MemoryStream(bytes)) : ExcelReader.Create(new MemoryStream(bytes)); },
-			async () =>
+			var opens = new Func<Task>[]
 			{
-				var csv = Path.Combine(temp.Path, "book.csv");
-				if (async)
+				async () => { using var workbook = async ? await ExcelWorkbook.OpenAsync(path, options) : ExcelWorkbook.Open(path, options); },
+				async () => { using var reader = async ? await ExcelReader.FromFileAsync(path, options) : ExcelReader.FromFile(path, options); },
+				async () => { using var reader = async ? await ExcelReader.CreateAsync(new MemoryStream(bytes), options) : ExcelReader.Create(new MemoryStream(bytes), options); },
+				async () =>
 				{
-					await ExcelConvert.ToCsvAsync(path, csv);
-				}
-				else
-				{
-					ExcelConvert.ToCsv(path, csv);
-				}
-			},
-		};
-		foreach (var open in opens)
+					var csv = Path.Combine(temp.Path, "book.csv");
+					var toCsv = new ExcelToCsvOptions { Excel = options ?? ExcelReaderOptions.Default };
+					if (async)
+					{
+						await ExcelConvert.ToCsvAsync(path, csv, toCsv);
+					}
+					else
+					{
+						ExcelConvert.ToCsv(path, csv, toCsv);
+					}
+				},
+			};
+			foreach (var open in opens)
+			{
+				var e = await Assert.ThrowsAsync<NotSupportedException>(open);
+				Assert.Equal(XlsEncryption.XorNotDecrypted, e.Message);
+			}
+		}
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ReadsTheFilePassAfterAWriteProtectWithItsPassword(bool async)
+	{
+		// Both passwords, in both orders, with the password to open given, a wrong one, and none: the FilePass is read past
+		// the WriteProtect and unlocked, and the workbook opens, as without the WriteProtect.
+		foreach (var after in new[] { true, false })
 		{
-			var e = await Assert.ThrowsAsync<NotSupportedException>(open);
-			Assert.Equal(WorkbookSource.EncryptedXlsNotRead, e.Message);
+			var bytes = Encrypted(TestEncryptor.ExcelXls with { FilePassAfterWriteProtect = after }, Biff8(writeProtectFirst: true), "secret");
+			using (var workbook = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }) : ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }))
+			{
+				Assert.Equal(ExcelFileFormat.Xls, workbook.Format);
+				Assert.Empty(workbook.Sheets);
+			}
+
+			var wrong = await Assert.ThrowsAsync<ExcelPasswordException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), new ExcelReaderOptions { Password = "Secret" }) : ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = "Secret" }));
+			Assert.True(wrong.PasswordGiven);
+			Assert.Equal(EncryptedPackage.WrongPassword, wrong.Message);
+			Assert.False((await Assert.ThrowsAsync<ExcelPasswordException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes)) : ExcelWorkbook.Open(new MemoryStream(bytes)))).PasswordGiven);
 		}
 	}
 
@@ -213,6 +275,13 @@ public class CompoundDispatchTests
 			.Add("EncryptionInfo", new byte[1289])
 			.Add("EncryptedPackage", new byte[17448]);
 
+	/// <summary>An <c>.xls</c> whose <c>Workbook</c> stream the test encryptor encrypted, in a compound file of its layout.</summary>
+	/// <param name="encryptor">The encryptor: its kind, key size and the <c>FilePass</c>'s place.</param>
+	/// <param name="workbook">The plain stream.</param>
+	/// <param name="password">The password: Excel's default by default, which opens the file without one.</param>
+	/// <returns>The file.</returns>
+	private static byte[] Encrypted(TestEncryptor encryptor, byte[] workbook, string password = EncryptedPackage.DefaultPassword) => encryptor.EncryptXls(workbook, password);
+
 	/// <summary>Excel's <c>encrypted.xlsx</c>'s two streams of encryption, in another compound file: a package that needs its password.</summary>
 	/// <returns>The file.</returns>
 	private static byte[] RealEncrypted()
@@ -236,15 +305,16 @@ public class CompoundDispatchTests
 			.Add("EncryptedPackage", new byte[17448]);
 
 	/// <summary>
-	/// A BIFF8 workbook stream of globals without sheets: its globals' BOF, then a FilePass or a CodePage, and a WriteProtect
-	/// (a password to modify) before or after it when asked, then, without a FilePass, the globals' EOF, padded with zeros to
-	/// a length.
+	/// A BIFF8 workbook stream of globals without sheets: its globals' BOF, a WriteProtect (a password to modify) when asked,
+	/// then a CodePage and the globals' EOF, padded with zeros to a length; or, given a FilePass's body, that FilePass in the
+	/// CodePage's place, its header and as much of its body as the length holds, and nothing after it.
 	/// </summary>
 	/// <param name="length">The stream's bytes.</param>
-	/// <param name="filePass">Whether a FilePass follows the BOF, as in an encrypted <c>.xls</c>.</param>
-	/// <param name="writeProtectFirst">Whether a WriteProtect comes right after the BOF (<see langword="true"/>), after the FilePass or CodePage (<see langword="false"/>), or not at all.</param>
+	/// <param name="filePass">The body of a FilePass after the BOF, as in an encrypted <c>.xls</c>, or <see langword="null"/> for none.</param>
+	/// <param name="filePassSize">The size the FilePass's header claims, or <see langword="null"/> for its body's.</param>
+	/// <param name="writeProtectFirst">Whether a WriteProtect comes right after the BOF.</param>
 	/// <returns>The bytes.</returns>
-	private static byte[] Biff8(int length = 5000, bool filePass = false, bool? writeProtectFirst = null)
+	private static byte[] Biff8(int length = 5000, byte[]? filePass = null, int? filePassSize = null, bool writeProtectFirst = false)
 	{
 		var bytes = new byte[length];
 
@@ -254,27 +324,30 @@ public class CompoundDispatchTests
 		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), 0x0600);
 		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), 5);
 		var at = 20;
-		if (writeProtectFirst == true)
+		if (writeProtectFirst)
 		{
 			// WriteProtect: type 0x0086, an empty body.
 			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), 0x0086);
 			at += 4;
 		}
 
-		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), filePass ? (ushort)0x002F : (ushort)0x0042);
-		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 2), filePass ? (ushort)200 : (ushort)2);
-		at += 4 + (filePass ? 200 : 2);
-		if (writeProtectFirst == false)
+		if (filePass is not null)
 		{
-			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), 0x0086);
-			at += 4;
+			// FilePass: type 0x002F, its size, and as much of its body as fits.
+			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), 0x002F);
+			if (at + 4 <= length)
+			{
+				BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 2), (ushort)(filePassSize ?? filePass.Length));
+				filePass.AsSpan(0, Math.Min(filePass.Length, length - at - 4)).CopyTo(bytes.AsSpan(at + 4));
+			}
+
+			return bytes;
 		}
 
-		if (!filePass)
-		{
-			// The globals' EOF (0x000A).
-			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), 0x000A);
-		}
+		// CodePage (0x0042) and the globals' EOF (0x000A).
+		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), 0x0042);
+		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 2), 2);
+		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 6), 0x000A);
 
 		return bytes;
 	}

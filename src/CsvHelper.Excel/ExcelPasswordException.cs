@@ -11,8 +11,9 @@ namespace CsvHelper.Excel;
 /// <remarks>
 /// <para>
 /// It is an <see cref="IOException"/>, as "this file can't be opened" is, and apart from <see cref="InvalidDataException"/>,
-/// which a damaged workbook throws: an encrypted workbook whose password is right but whose package is damaged, or fails
-/// its integrity check, throws that instead. The message never holds the password.
+/// which a damaged workbook throws: an encrypted workbook whose password is right but whose package or <c>Workbook</c>
+/// stream is damaged, or whose package fails its integrity check, throws that instead. The message never holds the
+/// password.
 /// </para>
 /// <para>
 /// A user interface asks for the password and opens the workbook again with it, as <c>options with { Password = p }</c>.

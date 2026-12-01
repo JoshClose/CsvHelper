@@ -141,7 +141,8 @@ public class WorkbookFormatTests
 		var package = TestPackage.Workbook("Data", "More");
 		using var archive = await package.OpenAsync(async);
 
-		using (var source = await Packages.Run(async, a => WorkbookSource.OpenPackageAsync(archive, Packages.Limits, a, CancellationToken.None)))
+		var options = new ExcelReaderOptions { MaxPartSize = Packages.Limits.MaxPartSize, MaxUncompressedSize = Packages.Limits.MaxUncompressedSize };
+		using (var source = await Packages.Run(async, a => WorkbookSource.OpenPackageAsync(archive, options, a, CancellationToken.None)))
 		{
 			Assert.Equal(ExcelFileFormat.Xlsx, source.Format);
 			Assert.Equal(["Data", "More"], source.Sheets.Select(s => s.Name));

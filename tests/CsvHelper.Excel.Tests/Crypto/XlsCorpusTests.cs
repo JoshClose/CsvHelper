@@ -2,11 +2,11 @@ namespace CsvHelper.Excel.Tests.Crypto;
 
 /// <summary>
 /// The corpus's encrypted <c>.xls</c> (<c>Files/excel-encrypted.json</c>), decrypted through the tests' own walk of their
-/// <c>Workbook</c> streams (<see cref="XlsWorkbooks"/>) until step 12's reader and step 14's open read them: each stream
-/// decrypts to the bytes msoffcrypto-tool decrypted it to (with its <c>FilePass</c> blanked, as that tool writes it), and
-/// each with a plain twin to the twin's stream, record for record, but for the bytes its producer left uninitialized or
-/// encrypted against the rules; each needs its password, but Excel's default password's; and XOR obfuscation is refused by
-/// name. The open still refuses them all by name (<see cref="EncryptedCorpusTests"/>), until step 14.
+/// <c>Workbook</c> streams (<see cref="XlsWorkbooks"/>), apart from step 12's reader: each stream decrypts to the bytes
+/// msoffcrypto-tool decrypted it to (with its <c>FilePass</c> blanked, as that tool writes it), and each with a plain twin
+/// to the twin's stream, record for record, but for the bytes its producer left uninitialized or encrypted against the
+/// rules; each needs its password, but Excel's default password's; and XOR obfuscation is refused by name. The open reads
+/// them from step 14 (<see cref="EncryptedCorpusTests"/>, and the binary formats' corpus suites).
 /// </summary>
 public class XlsCorpusTests
 {
@@ -38,8 +38,8 @@ public class XlsCorpusTests
 	{
 		Assert.Equal(
 			[
-				"encrypted/excel-long.xls", "encrypted/excel-unicode.xls", "encrypted/excel-velvet.xls", "encrypted/excel.xls", "encrypted/libreoffice-chart.xls",
-				"encrypted/libreoffice.xls", "encrypted/poi-cryptoapi.xls", "encrypted/poi-rc4.xls",
+				"encrypted/excel-long.xls", "encrypted/excel-modify.xls", "encrypted/excel-unicode.xls", "encrypted/excel-velvet.xls", "encrypted/excel.xls",
+				"encrypted/libreoffice-chart.xls", "encrypted/libreoffice.xls", "encrypted/poi-cryptoapi.xls", "encrypted/poi-rc4.xls",
 			],
 			EncryptedFiles.DecryptedXls.Select(f => f.File).OrderBy(f => f, StringComparer.Ordinal));
 		Assert.All(EncryptedFiles.DecryptedXls, f => Assert.Matches("^[0-9a-f]{64}$", f.Workbook));
@@ -59,6 +59,7 @@ public class XlsCorpusTests
 	[InlineData("encrypted/excel.xls", true, 128)]
 	[InlineData("encrypted/excel-long.xls", true, 128)]
 	[InlineData("encrypted/excel-unicode.xls", true, 128)]
+	[InlineData("encrypted/excel-modify.xls", true, 128)]
 	[InlineData("encrypted/poi-cryptoapi.xls", true, 40)]
 	[InlineData("encrypted/excel-velvet.xls", false, 128)]
 	[InlineData("encrypted/libreoffice.xls", false, 128)]

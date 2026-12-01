@@ -29,9 +29,10 @@ namespace CsvHelper.Excel.Tests.Encryptor;
 /// </para>
 /// <para>
 /// <b>The <c>.xls</c> half</b> (<see cref="EncryptWorkbook"/>, step 8's): a <c>FilePass</c> inserted after the globals'
-/// <c>BOF</c>, the stream's offsets moved past it, and every record body after it encrypted by its offset in the stream,
-/// RC4 keyed again for each 1,024-byte block, the clear records and the sheets' offsets left as they are ([MS-XLS]
-/// 2.2.10). It walks the stream's record headers itself, as the library's reader isn't there to use.
+/// <c>BOF</c>, or after a <c>WriteProtect</c> there (<see cref="FilePassAfterWriteProtect"/>, step 14's), the stream's
+/// offsets moved past it, and every record body after it encrypted by its offset in the stream, RC4 keyed again for each
+/// 1,024-byte block, the clear records and the sheets' offsets left as they are ([MS-XLS] 2.2.10). It walks the stream's
+/// record headers itself, as the library's reader isn't there to use.
 /// </para>
 /// </remarks>
 internal sealed record TestEncryptor
@@ -62,6 +63,9 @@ internal sealed record TestEncryptor
 
 	/// <summary>The type of <c>FilePass</c>.</summary>
 	private const ushort FilePassType = 0x002F;
+
+	/// <summary>The type of <c>WriteProtect</c>, a password to modify, which has no body.</summary>
+	private const ushort WriteProtectType = 0x0086;
 
 	/// <summary>The type of <c>BoundSheet8</c>, whose first 4 bytes are its sheet's offset in the stream.</summary>
 	private const ushort BoundSheetType = 0x0085;
@@ -182,6 +186,14 @@ internal sealed record TestEncryptor
 
 	/// <summary>RC4 CryptoAPI's <c>fDocProps</c>: set, as Excel sets it, its property sets in the clear; POI clears it.</summary>
 	public bool DocProps { get; init; } = true;
+
+	/// <summary>
+	/// Where an <c>.xls</c>'s <c>FilePass</c> goes: after the <c>WriteProtect</c> right after the globals' <c>BOF</c>, which
+	/// the stream must have (<see cref="AddWriteProtect"/>), as a workbook with a password to open and one to modify has them
+	/// ([MS-XLS]'s globals begin <c>BOF [WriteProtect] [FilePass]</c>); or, by default, right after the <c>BOF</c>, so that a
+	/// <c>WriteProtect</c> there follows it.
+	/// </summary>
+	public bool FilePassAfterWriteProtect { get; init; }
 
 	/// <summary>Whether the file has the data spaces of a password's encryption (<c>\x06DataSpaces</c>), as Excel's and POI's have; LibreOffice's haven't.</summary>
 	public bool DataSpaces { get; init; } = true;
@@ -336,7 +348,8 @@ internal sealed record TestEncryptor
 
 	/// <summary>
 	/// Encrypts an <c>.xls</c>'s <c>Workbook</c> stream with binary RC4 or RC4 CryptoAPI ([MS-OFFCRYPTO] 2.3.5, 2.3.6;
-	/// [MS-XLS] 2.2.10): a <c>FilePass</c> inserted after its first <c>BOF</c>; the stream's offsets moved past it (each
+	/// [MS-XLS] 2.2.10): a <c>FilePass</c> inserted after its first <c>BOF</c>, or after the <c>WriteProtect</c> right after
+	/// it (<see cref="FilePassAfterWriteProtect"/>), which stays clear; the stream's offsets moved past it (each
 	/// <c>BoundSheet8</c>'s <c>lbPlyPos</c>, <c>Index</c>'s <c>ibXF</c> when it is set and its <c>DBCell</c>s', and
 	/// <c>ExtSST</c>'s strings'), as the producers' encrypted streams have them; then every record body after it XORed with
 	/// RC4 keyed for the 1,024-byte block of each byte's offset, the clear records and <c>lbPlyPos</c> left as they are.
@@ -345,7 +358,10 @@ internal sealed record TestEncryptor
 	/// <param name="password">The password.</param>
 	/// <returns>The encrypted stream.</returns>
 	/// <exception cref="InvalidOperationException">The kind isn't an <c>.xls</c>'s, or RC4 CryptoAPI's key bits aren't 40 to 128 in steps of 8.</exception>
-	/// <exception cref="ArgumentException">The stream doesn't start with a <c>BOF</c>, or a record passes its end.</exception>
+	/// <exception cref="ArgumentException">
+	/// The stream doesn't start with a <c>BOF</c>, or a record passes its end; or the <c>FilePass</c> goes after a
+	/// <c>WriteProtect</c>, and none follows the <c>BOF</c>.
+	/// </exception>
 	public byte[] EncryptWorkbook(byte[] workbook, string password)
 	{
 		if (Kind is not (EncryptionKind.Rc4 or EncryptionKind.Rc4CryptoApi))
@@ -370,6 +386,16 @@ internal sealed record TestEncryptor
 		var keys = XlsKeys(Kind == EncryptionKind.Rc4CryptoApi, KeyBits, salt, password);
 		var filePass = FilePass(salt, verifier, keys);
 		var at = 4 + records[0].Length;
+		if (FilePassAfterWriteProtect)
+		{
+			if (records.Count < 2 || records[1].Type != WriteProtectType)
+			{
+				throw new ArgumentException("The FilePass goes after a WriteProtect right after the BOF, and the stream has none there.", nameof(workbook));
+			}
+
+			at += 4 + records[1].Length;
+		}
+
 		byte[] stream = [.. workbook.Take(at), .. UInt16(FilePassType), .. UInt16((ushort)filePass.Length), .. filePass, .. workbook.Skip(at)];
 		MoveOffsets(stream, 4 + filePass.Length);
 		Crypt(stream, keys);
@@ -381,10 +407,10 @@ internal sealed record TestEncryptor
 	/// Reads back the random material of an encrypted <c>.xls</c>'s <c>Workbook</c> stream with its password: its salt,
 	/// and its verifier, decrypted. So that an encryptor given it makes the same stream again.
 	/// </summary>
-	/// <param name="workbook">The encrypted <c>Workbook</c> stream.</param>
+	/// <param name="workbook">The encrypted <c>Workbook</c> stream, its <c>FilePass</c> right after its <c>BOF</c> or after a <c>WriteProtect</c> there.</param>
 	/// <param name="password">The password.</param>
 	/// <returns>The material: the salt and the verifier.</returns>
-	/// <exception cref="ArgumentException">The stream's second record isn't a <c>FilePass</c>, or a record passes its end.</exception>
+	/// <exception cref="ArgumentException">The stream has no <c>FilePass</c> in either place, or a record passes its end.</exception>
 	public static Material RecoverXls(byte[] workbook, string password)
 	{
 		var (salt, encryptedVerifier, keys) = XlsParameters(workbook, password);
@@ -398,10 +424,10 @@ internal sealed record TestEncryptor
 	/// here: every record body after its <c>FilePass</c>, but the clear records and <c>lbPlyPos</c>. The <c>FilePass</c>
 	/// stays, and the offsets after it.
 	/// </summary>
-	/// <param name="workbook">The encrypted stream.</param>
+	/// <param name="workbook">The encrypted stream, its <c>FilePass</c> right after its <c>BOF</c> or after a <c>WriteProtect</c> there.</param>
 	/// <param name="password">The password.</param>
 	/// <returns>The decrypted stream.</returns>
-	/// <exception cref="ArgumentException">The stream's second record isn't a <c>FilePass</c>, or a record passes its end.</exception>
+	/// <exception cref="ArgumentException">The stream has no <c>FilePass</c> in either place, or a record passes its end.</exception>
 	public static byte[] DecryptWorkbook(byte[] workbook, string password)
 	{
 		var (_, _, keys) = XlsParameters(workbook, password);
@@ -412,20 +438,37 @@ internal sealed record TestEncryptor
 	}
 
 	/// <summary>A decrypted <c>Workbook</c> stream as it was before it was encrypted: its <c>FilePass</c> taken out, and the offsets after it moved back.</summary>
-	/// <param name="decrypted">The decrypted stream, its <c>FilePass</c> second.</param>
+	/// <param name="decrypted">The decrypted stream, its <c>FilePass</c> right after its <c>BOF</c> or after a <c>WriteProtect</c> there.</param>
 	/// <returns>The plain stream.</returns>
-	/// <exception cref="ArgumentException">The stream's second record isn't a <c>FilePass</c>.</exception>
+	/// <exception cref="ArgumentException">The stream has no <c>FilePass</c> in either place.</exception>
 	public static byte[] RemoveFilePass(byte[] decrypted)
 	{
 		var records = BiffRecords(decrypted);
-		if (records.Count < 2 || records[1].Type != FilePassType)
-		{
-			throw new ArgumentException("The stream's second record isn't a FilePass.", nameof(decrypted));
-		}
-
-		var (offset, _, length) = records[1];
+		var (offset, _, length) = records[FilePassIndex(records, nameof(decrypted))];
 		byte[] stream = [.. decrypted.Take(offset), .. decrypted.Skip(offset + 4 + length)];
 		MoveOffsets(stream, -(4 + length));
+
+		return stream;
+	}
+
+	/// <summary>
+	/// A plain <c>Workbook</c> stream given a password to modify, as Excel saves one: a <c>WriteProtect</c> (no body) inserted
+	/// right after its globals' <c>BOF</c>, and the offsets after it moved past it.
+	/// </summary>
+	/// <param name="workbook">The plain stream, its globals' <c>BOF</c> first.</param>
+	/// <returns>The stream with its <c>WriteProtect</c>.</returns>
+	/// <exception cref="ArgumentException">The stream doesn't start with a <c>BOF</c>, or a record passes its end.</exception>
+	public static byte[] AddWriteProtect(byte[] workbook)
+	{
+		var records = BiffRecords(workbook);
+		if (records.Count == 0 || records[0].Type != BofType)
+		{
+			throw new ArgumentException("A Workbook stream starts with its BOF.", nameof(workbook));
+		}
+
+		var at = 4 + records[0].Length;
+		byte[] stream = [.. workbook.Take(at), .. UInt16(WriteProtectType), .. UInt16(0), .. workbook.Skip(at)];
+		MoveOffsets(stream, 4);
 
 		return stream;
 	}
@@ -580,16 +623,12 @@ internal sealed record TestEncryptor
 	/// <param name="workbook">The encrypted stream.</param>
 	/// <param name="password">The password.</param>
 	/// <returns>The salt, the encrypted verifier, and the block keys.</returns>
-	/// <exception cref="ArgumentException">The stream's second record isn't a <c>FilePass</c>.</exception>
+	/// <exception cref="ArgumentException">The stream has no <c>FilePass</c> right after its <c>BOF</c> or after a <c>WriteProtect</c> there.</exception>
 	private static (byte[] Salt, byte[] EncryptedVerifier, Func<uint, byte[]> Keys) XlsParameters(byte[] workbook, string password)
 	{
 		var records = BiffRecords(workbook);
-		if (records.Count < 2 || records[1].Type != FilePassType)
-		{
-			throw new ArgumentException("The stream's second record isn't a FilePass.", nameof(workbook));
-		}
-
-		var body = workbook.AsSpan(records[1].Offset + 4, records[1].Length);
+		var filePass = records[FilePassIndex(records, nameof(workbook))];
+		var body = workbook.AsSpan(filePass.Offset + 4, filePass.Length);
 		if (BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(2)) == 1)
 		{
 			var salt = body.Slice(6, 16).ToArray();
@@ -603,6 +642,29 @@ internal sealed record TestEncryptor
 		var cryptoSalt = body.Slice(at + 4, 16).ToArray();
 
 		return (cryptoSalt, body.Slice(at + 20, 16).ToArray(), XlsKeys(true, keyBits == 0 ? 40 : keyBits, cryptoSalt, password));
+	}
+
+	/// <summary>
+	/// Where a stream's <c>FilePass</c> is among its records: second, right after the <c>BOF</c>, or third, after a
+	/// <c>WriteProtect</c> there (<see cref="FilePassAfterWriteProtect"/>).
+	/// </summary>
+	/// <param name="records">The stream's records.</param>
+	/// <param name="parameter">The name of the stream's parameter, for the exception.</param>
+	/// <returns>The <c>FilePass</c>'s index: 1 or 2.</returns>
+	/// <exception cref="ArgumentException">The stream has no <c>FilePass</c> in either place.</exception>
+	private static int FilePassIndex(List<(int Offset, ushort Type, int Length)> records, string parameter)
+	{
+		if (records.Count > 1 && records[1].Type == FilePassType)
+		{
+			return 1;
+		}
+
+		if (records.Count > 2 && records[1].Type == WriteProtectType && records[2].Type == FilePassType)
+		{
+			return 2;
+		}
+
+		throw new ArgumentException("The stream has no FilePass right after its BOF, nor after a WriteProtect there.", parameter);
 	}
 
 	/// <summary>

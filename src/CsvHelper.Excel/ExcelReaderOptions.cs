@@ -241,21 +241,26 @@ public sealed record ExcelReaderOptions
 	/// It is read once, when the workbook opens (<see cref="ExcelWorkbook.Open(string, ExcelReaderOptions?)"/> and the other
 	/// entry points); a reader's options, given to <see cref="ExcelWorkbook.OpenReader(ExcelReaderOptions?)"/>, don't change
 	/// it, since the workbook is open already. The workbook doesn't keep it: the options it keeps for its readers have none,
-	/// and the keys made from it are cleared once they aren't needed. It is never in a message or in
-	/// <see cref="ToString"/>, which says only whether one is set.
+	/// and the keys made from it are cleared once they aren't needed: a package's at the open, and an <c>.xls</c>'s when the
+	/// workbook is disposed, since its readers decrypt as they read. It is never in a message or in <see cref="ToString"/>,
+	/// which says only whether one is set.
 	/// </para>
 	/// <para>
 	/// When it doesn't open the workbook, or none is given, Excel's default password, <c>VelvetSweatshop</c>, is tried, as
 	/// Excel tries it; then the open throws <see cref="ExcelPasswordException"/>, whose
 	/// <see cref="ExcelPasswordException.PasswordGiven"/> says which case it is. Each password tried costs the encryption's
 	/// spin, on the caller's thread: Excel's is 100,000 hashes of SHA-512, tens of milliseconds on .NET and more on .NET
-	/// Framework. An asynchronous open's token cancels it.
+	/// Framework. An asynchronous open's token cancels it. An <c>.xls</c>'s encryption has no spin: a try is a few hashes.
 	/// </para>
 	/// <para>
-	/// Encrypted <c>.xlsx</c>, <c>.xlsm</c>, <c>.xltx</c>, <c>.xltm</c> and <c>.xlam</c> workbooks are read: agile encryption
-	/// (AES with SHA-1 or SHA-2, as Excel 2010 and later, LibreOffice and other tools write it), whose integrity is checked
-	/// once, at the open, over the file as it is then; and standard encryption (AES, as Excel 2007 and LibreOffice write it),
-	/// which has no integrity check. Other ciphers throw <see cref="NotSupportedException"/> naming them.
+	/// Encrypted <c>.xlsx</c>, <c>.xlsm</c>, <c>.xltx</c>, <c>.xltm</c>, <c>.xlam</c> and <c>.xlsb</c> workbooks are read: agile
+	/// encryption (AES with SHA-1 or SHA-2, as Excel 2010 and later, LibreOffice and other tools write it), whose integrity is
+	/// checked once, at the open, over the file as it is then; and standard encryption (AES, as Excel 2007 and LibreOffice
+	/// write it), which has no integrity check. So are encrypted <c>.xls</c> workbooks: binary RC4 (MD5's keys, as LibreOffice
+	/// and Apache POI write it, and Excel for its default password), and RC4 CryptoAPI with SHA-1 and keys of 40 to 128 bits
+	/// (as Excel writes it, at 128 bits, and Apache POI, at 40); neither has an integrity check. Other ciphers throw
+	/// <see cref="NotSupportedException"/> naming them, and so does an <c>.xls</c> protected with XOR obfuscation, which
+	/// Excel reads but CsvHelper.Excel doesn't decrypt.
 	/// </para>
 	/// </remarks>
 	public string? Password { get; init; }

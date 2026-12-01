@@ -382,9 +382,11 @@ internal static class XlsBook
 	/// <param name="options">The open's options, or <see langword="null"/> for the defaults.</param>
 	/// <param name="windowSize">The size the records' windows start at: their default, or small, so that small streams refill.</param>
 	/// <param name="decryptors">Makes a decryptor for each stream's records, or <see langword="null"/>.</param>
+	/// <param name="keys">What the decryptors share, which the source owns from its load (<see cref="XlsSource.LoadAsync"/>), or <see langword="null"/>.</param>
 	/// <returns>The source, which owns the compound file.</returns>
 	public static async Task<XlsSource> OpenAsync(
-		byte[] file, bool async, ExcelReaderOptions? options = null, int windowSize = Biff8Records.DefaultSize, Func<IBiff8Decryptor>? decryptors = null)
+		byte[] file, bool async, ExcelReaderOptions? options = null, int windowSize = Biff8Records.DefaultSize, Func<IBiff8Decryptor>? decryptors = null,
+		IDisposable? keys = null)
 	{
 		var settings = options ?? ExcelReaderOptions.Default;
 		var compound = await Compounds.OpenAsync(file, async, settings.Limits);
@@ -392,7 +394,7 @@ internal static class XlsBook
 		{
 			Assert.True(compound.TryFindStream(CompoundFile.RootId, "Workbook", out var stream));
 
-			return await Packages.Run(async, a => XlsSource.LoadAsync(compound, stream, settings, a, CancellationToken.None, windowSize, decryptors));
+			return await Packages.Run(async, a => XlsSource.LoadAsync(compound, stream, settings, a, CancellationToken.None, windowSize, decryptors, keys));
 		}
 		catch
 		{

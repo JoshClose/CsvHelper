@@ -35,6 +35,16 @@ public class XlsWorkbookTests
 		((IEnumerable<object?[]>)Twins).Select(t => (string)t[0]!)
 			.Concat(["libreoffice/basic.xls", "libreoffice/typed.xls", "libreoffice/messy.xls", "poi/hssf.xls", "poi/typed.xls", "poi/messy.xls"]));
 
+	/// <summary>
+	/// The corpus's encrypted <c>.xls</c> that Excel answered about, which open with the passwords <c>Encrypted.cs</c> records
+	/// (Phase 10's step 14): every one but XOR obfuscation's, which CsvHelper.Excel refuses, and LibreOffice's chart, which
+	/// Excel refuses, whose oracle is its twin (<c>EncryptedCorpusTests</c>).
+	/// </summary>
+	public static TheoryData<string> EncryptedXls { get; } = new(Crypto.EncryptedFiles.DecryptedXls.Select(f => f.File).Where(f => ExcelAnswers.Load(f) is { Refused: false }));
+
+	/// <summary>Every <c>.xls</c> of the corpus with Excel's answers, encrypted ones too.</summary>
+	public static TheoryData<string> FilesWithEncrypted { get; } = new(((IEnumerable<object?[]>)Files).Concat(EncryptedXls).Select(f => (string)f[0]!));
+
 	/// <summary>The names of <c>messy</c>'s that aren't one 3-D reference or constant: their text waits for the decompiler.</summary>
 	private static readonly HashSet<string> NotRendered = ["Dynamic", "Formula", "Union"];
 
@@ -67,11 +77,11 @@ public class XlsWorkbookTests
 	}
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public async Task ReadsTheNamesAsExcelDoes(string file)
 	{
 		var answers = ExcelAnswers.Load(file)!;
-		using var source = await XlsBook.OpenFileAsync(file, true);
+		using var source = await OpenAsync(file, true);
 
 		// Excel lists the hidden names of a formula's newer functions, parameters and eta-reduced functions, which no .xlsx
 		// lists and decision 24 leaves out; and names without text wait for the decompiler.
@@ -89,13 +99,13 @@ public class XlsWorkbookTests
 	}
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public async Task ReadsTheWorksheetsAsExcelDoes(string file)
 	{
 		// Excel answers about the worksheets, in tab order; a chartsheet LibreOffice writes as a worksheet holding a chart is
 		// one, and Excel lists it.
 		var answers = ExcelAnswers.Load(file)!;
-		using var source = await XlsBook.OpenFileAsync(file, false);
+		using var source = await OpenAsync(file, false);
 
 		Assert.Equal(answers.Date1904, source.Date1904);
 		Assert.Equal(answers.Sheets.Keys, source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet).Select(s => s.Name));
@@ -378,14 +388,14 @@ public class XlsWorkbookTests
 	{
 		// A workbook with a password to open and one to modify: a WriteProtect right after the BOF, then the FilePass ([MS-XLS]'s
 		// BOF [WriteProtect] [FilePass], as Excel writes WriteProtect for a password to modify), or the other order. Without a
-		// decryptor, refused as encrypted; with one, read as the plain stream is.
+		// decryptor, a caller's mistake, since the open always gives one; with one, read as the plain stream is.
 		var plain = XlsGlobals.Of("Data", "More") with { Names = [XlsBook.Name(0, 0, "Text", XlsBook.String("value"))], Strings = XlsBook.SharedStrings(SstString.Of("first")) };
 		foreach (var first in new[] { true, false })
 		{
 			var globals = plain with { FilePass = Concat(UInt16(1), UInt16(1), UInt16(1), new byte[48]), WriteProtectFirst = first };
 			var stream = TestDecryptor.Encrypt(XlsBook.Stream(globals, XlsBook.EmptySheet(dialog: true), XlsBook.EmptySheet()));
-			var e = await Assert.ThrowsAsync<NotSupportedException>(() => XlsBook.OpenAsync(XlsBook.Compound(stream), async));
-			Assert.Equal(WorkbookSource.EncryptedXlsNotRead, e.Message);
+			var e = await Assert.ThrowsAsync<InvalidOperationException>(() => XlsBook.OpenAsync(XlsBook.Compound(stream), async));
+			Assert.Equal(XlsWorkbook.NoDecryptor, e.Message);
 
 			using var source = await XlsBook.OpenAsync(XlsBook.Compound(stream), async, decryptors: () => new TestDecryptor());
 			Assert.Equal(["Data DialogSheet", "More Worksheet"], source.Sheets.Select(s => $"{s.Name} {s.Kind}"));
@@ -496,11 +506,13 @@ public class XlsWorkbookTests
 	[InlineData(true)]
 	public async Task RefusesAnEncryptedStreamWithoutADecryptor(bool async)
 	{
+		// The open always gives an encrypted stream a decryptor (Phase 10's step 14), so records without one are a caller's
+		// mistake: a sniff that disagreed with this reader would end here, where a fuzzer sees it.
 		var globals = XlsGlobals.Of("Data") with { FilePass = Concat(UInt16(1), UInt16(1), UInt16(1), new byte[48]) };
 		var stream = TestDecryptor.Encrypt(XlsBook.Stream(globals, XlsBook.EmptySheet()));
 
-		var e = await Assert.ThrowsAsync<NotSupportedException>(() => XlsBook.OpenAsync(XlsBook.Compound(stream), async));
-		Assert.Equal(WorkbookSource.EncryptedXlsNotRead, e.Message);
+		var e = await Assert.ThrowsAsync<InvalidOperationException>(() => XlsBook.OpenAsync(XlsBook.Compound(stream), async));
+		Assert.Equal(XlsWorkbook.NoDecryptor, e.Message);
 	}
 
 	[Theory]
@@ -560,6 +572,28 @@ public class XlsWorkbookTests
 		}
 
 		return Concat(moved.AsSpan(0, at).ToArray(), records, moved.AsSpan(at).ToArray());
+	}
+
+	/// <summary>
+	/// Opens a corpus <c>.xls</c>'s source: a plain one through <see cref="XlsBook.OpenFileAsync"/>; an encrypted one through
+	/// the open's dispatch with the password <c>Encrypted.cs</c> records, which reads and unlocks its <c>FilePass</c> (Phase
+	/// 10's step 14).
+	/// </summary>
+	/// <param name="file">The file, relative to the corpus folder.</param>
+	/// <param name="async">Whether to open asynchronously.</param>
+	/// <returns>The source, which owns the file.</returns>
+	private static async Task<WorkbookSource> OpenAsync(string file, bool async)
+	{
+		var encrypted = CsvHelper.Excel.Corpus.Encrypted.Find(file);
+		if (encrypted is null)
+		{
+			return await XlsBook.OpenFileAsync(file, async);
+		}
+
+		var options = new ExcelReaderOptions { Password = encrypted.Password };
+		var input = await Packages.Run(async, a => WorkbookInput.OpenAsync(CorpusFiles.PathOf(file), options.Limits, a, CancellationToken.None));
+
+		return await Packages.Run(async, a => WorkbookSource.OpenAsync(input, options, a, CancellationToken.None));
 	}
 
 	/// <summary>

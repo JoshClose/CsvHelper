@@ -66,8 +66,9 @@ internal sealed class Biff8Name
 /// <para>
 /// <b>The globals</b> are the records from the stream's first <c>BOF</c> (of BIFF8, version <c>0x0600</c>) to its
 /// <c>EOF</c>. A <c>FilePass</c> right after the <c>BOF</c>, or after a <c>WriteProtect</c> there (a password to modify),
-/// says the stream is encrypted: its records are then decrypted (<see cref="IBiff8Decryptor"/>), or, without a decryptor,
-/// the open is refused as an encrypted <c>.xls</c>; a <c>FilePass</c> anywhere else is damage (<see cref="Biff8Records"/>).
+/// says the stream is encrypted: its records are then decrypted (<see cref="IBiff8Decryptor"/>), which the open's dispatch
+/// always gives for such a stream (Phase 10's step 14), so that records without a decryptor are a caller's mistake,
+/// <see cref="InvalidOperationException"/>; a <c>FilePass</c> anywhere else is damage (<see cref="Biff8Records"/>).
 /// Nested substreams are counted by their records' types alone, a nested <c>BOF</c>'s body never read; nested deeper than 2
 /// is damage, as the design's "Limits" says.
 /// </para>
@@ -112,6 +113,14 @@ internal sealed class Biff8Name
 /// </remarks>
 internal sealed class XlsWorkbook
 {
+	/// <summary>
+	/// The message of the <see cref="InvalidOperationException"/> of an encrypted stream whose records have no decryptor:
+	/// the open's dispatch unlocks a <c>FilePass</c> where this reader finds one (Phase 10's step 14), so only a caller that
+	/// skips it, or a sniff that disagrees with this reader, gets here.
+	/// </summary>
+	public const string NoDecryptor =
+		"The Workbook stream is encrypted (a FilePass follows its BOF), but its records have no decryptor: the open unlocks the FilePass before it reads the globals.";
+
 	/// <summary>The most bytes a worksheet's walk to its <c>WsBool</c> reads from its <c>BOF</c>: Excel writes it among a substream's first dozen records, after an <c>Index</c> of at most 8 KB.</summary>
 	public const int WalkBytes = 16 * 1024;
 
@@ -190,7 +199,7 @@ internal sealed class XlsWorkbook
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
 	/// <returns>A task whose result is the globals.</returns>
 	/// <exception cref="InvalidDataException">The globals are damaged or pass the limit, or a sheet's substream isn't where its <c>BoundSheet8</c> says.</exception>
-	/// <exception cref="NotSupportedException">The stream is encrypted, and the records have no decryptor.</exception>
+	/// <exception cref="InvalidOperationException">The stream is encrypted, and the records have no decryptor (<see cref="NoDecryptor"/>).</exception>
 	public static async ValueTask<XlsWorkbook> LoadAsync(Biff8Records records, PartLimits limits, bool async, CancellationToken cancellationToken)
 	{
 		var workbook = new XlsWorkbook(limits.MaxPartSize) { hasDecryptor = records.HasDecryptor };
@@ -269,7 +278,7 @@ internal sealed class XlsWorkbook
 	/// <param name="records">The stream's records.</param>
 	/// <returns>Whether the globals' <c>EOF</c> was read; otherwise the window needs a refill, or the stream has ended.</returns>
 	/// <exception cref="InvalidDataException">A record can't be read, or the globals pass the limit.</exception>
-	/// <exception cref="NotSupportedException">The stream is encrypted, and the records have no decryptor.</exception>
+	/// <exception cref="InvalidOperationException">The stream is encrypted, and the records have no decryptor.</exception>
 	private bool ReadGlobals(Biff8Records records)
 	{
 		while (records.TryRead(out var type, out var body))
@@ -309,7 +318,7 @@ internal sealed class XlsWorkbook
 				{
 					if (!hasDecryptor)
 					{
-						throw new NotSupportedException(WorkbookSource.EncryptedXlsNotRead);
+						throw new InvalidOperationException(NoDecryptor);
 					}
 
 					continue;

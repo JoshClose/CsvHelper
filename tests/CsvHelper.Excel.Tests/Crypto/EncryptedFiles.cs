@@ -52,18 +52,11 @@ internal static class EncryptedFiles
 
 	/// <summary>
 	/// The encrypted <c>.xls</c> whose encryption CsvHelper.Excel decrypts: binary RC4 and RC4 CryptoAPI, every one but XOR
-	/// obfuscation's, and but those of <see cref="AfterWriteProtect"/> until step 14.
+	/// obfuscation's. Session K1's probe B, <c>encrypted/excel-modify.xls</c>, is among them from step 14: Excel's save with a
+	/// password to modify too, whose <c>FilePass</c> follows a <c>WriteProtect</c>.
 	/// </summary>
 	public static IEnumerable<EncryptedFile> DecryptedXls =>
-		All.Where(f => f.File.EndsWith(".xls", StringComparison.Ordinal) && !f.Encryption.Contains("XOR") && !AfterWriteProtect.Contains(f.File));
-
-	/// <summary>
-	/// The encrypted <c>.xls</c> whose <c>FilePass</c> follows a <c>WriteProtect</c> (a password to modify): Excel's save of
-	/// session K1, probe B (Phase 10's plan of steps 14 to 21, recommendations 5 and 10). The tests' walk
-	/// (<see cref="XlsWorkbooks.FilePassBody"/>) and the test encryptor take a <c>FilePass</c> right after the <c>BOF</c>, so
-	/// it joins <see cref="DecryptedXls"/> at step 14, which reads it (recommendation 3).
-	/// </summary>
-	public static readonly string[] AfterWriteProtect = ["encrypted/excel-modify.xls"];
+		All.Where(f => f.File.EndsWith(".xls", StringComparison.Ordinal) && !f.Encryption.Contains("XOR"));
 
 	/// <summary>The entry of a file.</summary>
 	/// <param name="file">The file, relative to the corpus folder.</param>

@@ -29,6 +29,13 @@ internal static class XlsWorkbooks
 	/// <summary>The type of <c>FilePass</c>.</summary>
 	public const ushort FilePass = 0x002F;
 
+	/// <summary>
+	/// The type of <c>WriteProtect</c>, which has no body: a workbook with a password to modify has it right after its
+	/// globals' <c>BOF</c>, before its <c>FilePass</c> when it has a password to open too: [MS-XLS]'s globals begin
+	/// <c>BOF [WriteProtect] [FilePass]</c>.
+	/// </summary>
+	public const ushort WriteProtect = 0x0086;
+
 	/// <summary>The type of <c>BoundSheet8</c>, whose first 4 bytes are its sheet's offset.</summary>
 	public const ushort BoundSheet = 0x0085;
 
@@ -129,16 +136,33 @@ internal static class XlsWorkbooks
 	/// <returns>The stream's bytes.</returns>
 	public static Task<byte[]> ReadAsync(string file, bool async) => ReadAsync(File.ReadAllBytes(CorpusFiles.PathOf(file)), async);
 
-	/// <summary>The body of a stream's <c>FilePass</c>, which must be its second record, right after the globals' <c>BOF</c>.</summary>
+	/// <summary>
+	/// The body of a stream's <c>FilePass</c>, which must be its second record, right after the globals' <c>BOF</c>, or its
+	/// third, after a <c>WriteProtect</c> there (<see cref="FollowsWriteProtect"/>).
+	/// </summary>
 	/// <param name="stream">The stream.</param>
 	/// <returns>The body.</returns>
 	public static byte[] FilePassBody(byte[] stream)
 	{
 		var records = Records(stream);
 		Assert.Equal(Bof, records[0].Type);
-		Assert.Equal(FilePass, records[1].Type);
+		var filePass = records[records[1].Type == WriteProtect ? 2 : 1];
+		Assert.Equal(FilePass, filePass.Type);
 
-		return stream.AsSpan(records[1].BodyOffset, records[1].Length).ToArray();
+		return stream.AsSpan(filePass.BodyOffset, filePass.Length).ToArray();
+	}
+
+	/// <summary>
+	/// Whether a stream's <c>FilePass</c> follows a <c>WriteProtect</c> right after the globals' <c>BOF</c>, as in Excel's save
+	/// with a password to open and one to modify (session K1's probe B), rather than coming right after the <c>BOF</c>.
+	/// </summary>
+	/// <param name="stream">The stream.</param>
+	/// <returns>Whether its second record is a <c>WriteProtect</c>, and its third a <c>FilePass</c>.</returns>
+	public static bool FollowsWriteProtect(byte[] stream)
+	{
+		var records = Records(stream);
+
+		return records.Count > 2 && records[1].Type == WriteProtect && records[2].Type == FilePass;
 	}
 
 	/// <summary>

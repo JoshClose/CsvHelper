@@ -14,7 +14,9 @@ namespace CsvHelper.Excel.Tests.Xlsb;
 /// export. Each is read as its <c>.xlsx</c> twin, cell for cell; the display set's copies show Excel's text, as their
 /// <c>.xlsx</c> do; and the public entry points read an <c>.xlsb</c> as they read its twin. Their formulas as text wait for
 /// the decompiler (step 15), so only their saved values are compared, and so do the names whose text isn't one reference or
-/// constant (decision 23).
+/// constant (decision 23). Excel's encrypted <c>.xlsb</c> is read against its answers too, through the corpus's own layers
+/// with its password (step 14, the plan's recommendation 18): its cells, merged ranges and hidden rows and columns; the
+/// theories through the public API take it in step 17.
 /// </summary>
 public class XlsbCorpusTests(ITestOutputHelper output)
 {
@@ -23,6 +25,9 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 
 	/// <summary>The reason a name has no text until the decompiler (decision 23).</summary>
 	private const string Decompiler = "a name whose formula isn't one 3-D reference or constant has no text until the decompiler (Phase 10's step 15), so no range";
+
+	/// <summary>Excel's encrypted <c>.xlsb</c>: agile, AES-256 and SHA-512, <c>excel/basic.xlsx</c>'s content.</summary>
+	private const string Encrypted = "encrypted/excel.xlsb";
 
 	/// <summary>The cells where Excel reads an <c>.xlsb</c> otherwise than CsvHelper.Excel, and why: those its <c>.xlsx</c> twin has.</summary>
 	private static readonly (string File, string Cell, string Reason)[] Differences =
@@ -53,11 +58,14 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 	/// <summary>Each file, sync and async.</summary>
 	public static IEnumerable<object[]> FileModes => Names.SelectMany(f => new[] { new object[] { f, false }, new object[] { f, true } });
 
+	/// <summary>Each of Excel's <c>.xlsb</c> files in the corpus, and its encrypted one, read with its password.</summary>
+	public static IEnumerable<object[]> FilesWithEncrypted => Names.Append(Encrypted).Select(f => new object[] { f });
+
 	/// <summary>The files' names.</summary>
 	private static IEnumerable<string> Names => ((IEnumerable<object?[]>)XlsbWorkbookTests.Twins).Select(t => (string)t[0]!);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ReadsEveryCellAsExcelDoes(string file) => ExcelAnswersTests.AssertReadsAsExcelDoes(file, fastCells: true, readsFormulas: false, Differences);
 
 	[Theory]
@@ -106,11 +114,11 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 	}
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ReadsTheMergedRangesAsExcelDoes(string file) => new StructureAnswersTests().ReadsTheMergedRangesAsExcelDoes(file);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ReadsTheHiddenRowsAndColumnsAsExcelDoes(string file) => new StructureAnswersTests().ReadsTheHiddenRowsAndColumnsAsExcelDoes(file);
 
 	[Theory]

@@ -77,8 +77,8 @@ public class XlsEncryptorTests
 	{
 		// The encryptor's own decryption, pinned by msoffcrypto-tool's hash, then its encryption of what that gives. The
 		// bodies' encryption here is the decryption's XOR again, so it adds nothing to that hash: what this shows is each
-		// FilePass made again byte for byte (Excel's three files without a twin among them), and the offsets moved out and
-		// back. The twins' reproductions above are the encryption's own check.
+		// FilePass made again byte for byte (Excel's four files without a twin among them, probe B's in its place after a
+		// WriteProtect), and the offsets moved out and back. The twins' reproductions above are the encryption's own check.
 		var entry = EncryptedFiles.Of(file);
 		var stream = await XlsWorkbooks.ReadAsync(file, false);
 		var decrypted = TestEncryptor.DecryptWorkbook(stream, entry.Password);
@@ -271,18 +271,18 @@ public class XlsEncryptorTests
 		Assert.Throws<ArgumentException>(() => TestEncryptor.ExcelXls.EncryptWorkbook([0x0A, 0, 0, 0], "secret"));
 	}
 
-	/// <summary>The preset whose encryption is an encrypted stream's: its <c>FilePass</c>'s kind and key size.</summary>
+	/// <summary>
+	/// The preset whose encryption is an encrypted stream's: its <c>FilePass</c>'s kind and key size, and its place, after a
+	/// <c>WriteProtect</c> in Excel's save with a password to modify (session K1's probe B).
+	/// </summary>
 	/// <param name="stream">The encrypted stream.</param>
 	/// <returns>The preset.</returns>
 	private static TestEncryptor Preset(byte[] stream)
 	{
 		var encryption = XlsEncryption.Parse(XlsWorkbooks.FilePassBody(stream));
-		if (!encryption.IsCryptoApi)
-		{
-			return TestEncryptor.LibreOfficeXls;
-		}
+		var preset = !encryption.IsCryptoApi ? TestEncryptor.LibreOfficeXls : encryption.KeyBits == 40 ? TestEncryptor.PoiXls : TestEncryptor.ExcelXls;
 
-		return encryption.KeyBits == 40 ? TestEncryptor.PoiXls : TestEncryptor.ExcelXls;
+		return preset with { FilePassAfterWriteProtect = XlsWorkbooks.FollowsWriteProtect(stream) };
 	}
 
 	/// <summary>The encryptor of a knob's name.</summary>

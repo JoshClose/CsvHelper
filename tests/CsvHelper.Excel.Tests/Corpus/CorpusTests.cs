@@ -137,11 +137,12 @@ public class CorpusTests
 	}
 
 	[Theory]
-	[InlineData("encrypted/excel.xlsb", WorkbookSource.EncryptedXlsbNotRead)]
+	[InlineData("encrypted/xor-encryption-abc.xls", XlsEncryption.XorNotDecrypted)]
 	public void RejectsTheFormatsItDoesntRead(string file, string message)
 	{
-		// An .xlsb reads since Phase 10's step 11 (Xlsb/XlsbCorpusTests); an encrypted one waits for step 14.
-		var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf(file), new ExcelReaderOptions { Password = "secret" }));
+		// An .xlsb reads since Phase 10's step 11 (Xlsb/XlsbCorpusTests), an .xls since step 13, and an encrypted one of each
+		// since step 14; an .xls protected with XOR obfuscation is refused by name, with its password (decision 19).
+		var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf(file), new ExcelReaderOptions { Password = CsvHelper.Excel.Corpus.Encrypted.Find(file)!.Password }));
 		Assert.Equal(message, e.Message);
 	}
 

@@ -22,10 +22,12 @@ namespace CsvHelper.Excel;
 /// <c>EncryptedPackage</c>), then an <c>.xls</c> (a <c>Workbook</c> stream whose first record is a BIFF8 BOF, with a
 /// <c>FilePass</c> after it when it is encrypted), then Excel 5.0/95 (a <c>Book</c> stream, or a <c>Workbook</c> of BIFF5);
 /// with none of them, it is no workbook. An encrypted package is decrypted with the options' password
-/// (<see cref="EncryptedPackage"/>) and read as any package, so its format is what it holds; but until Phase 10's step 14
-/// reads it end to end, a decrypted <c>.xlsb</c> throws <see cref="NotSupportedException"/> saying what it is, and so does
-/// an encrypted <c>.xls</c>, as rights management and Excel 5.0/95 do for good. An <c>.xls</c> opens its source
-/// (<see cref="XlsSource"/>, Phase 10's step 13), with the open's options, which refuse formulas as text (recommendation 36).
+/// (<see cref="EncryptedPackage"/>) and read as any package, so its format is what it holds, an <c>.xlsb</c>'s too (Phase
+/// 10's step 14). An <c>.xls</c> opens its source (<see cref="XlsSource"/>, Phase 10's step 13), with the open's options,
+/// which refuse formulas as text (recommendation 36); an encrypted one's <c>FilePass</c> is read here and unlocked with the
+/// options' password first (<see cref="XlsEncryption.Unlock"/>, step 14), and the source owns the decryptor it gives. Rights
+/// management, Excel 5.0/95 and an <c>.xls</c>'s XOR obfuscation throw <see cref="NotSupportedException"/> saying what the
+/// file is.
 /// </para>
 /// <para>
 /// The source owns its input: disposing it disposes the package, and the stream it reads unless that is the caller's,
@@ -40,18 +42,6 @@ namespace CsvHelper.Excel;
 /// </remarks>
 internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 {
-	/// <summary>
-	/// The message of a password-protected Excel binary workbook, which isn't read until Phase 10's step 14: the decrypted
-	/// package is an <c>.xlsb</c>'s, which the compound branch's open
-	/// (<see cref="OpenPackageAsync(PackageArchive, PartLimits, bool, CancellationToken)"/>) refuses until then.
-	/// </summary>
-	public const string EncryptedXlsbNotRead =
-		"The input is a password-protected Excel binary workbook (.xlsb), which CsvHelper.Excel doesn't read: save it without its password, or as an .xlsx workbook.";
-
-	/// <summary>The message of a password-protected Excel 97-2003 workbook, which isn't read until Phase 10's step 14.</summary>
-	public const string EncryptedXlsNotRead =
-		"The input is a password-protected Excel 97-2003 workbook (.xls), which CsvHelper.Excel doesn't read: save it as an .xlsx workbook.";
-
 	/// <summary>The message of an Excel 5.0/95 workbook (decision 25).</summary>
 	public const string Biff5NotRead = "The input is an Excel 5.0/95 workbook (BIFF5), which CsvHelper.Excel doesn't read: save it as an .xlsx workbook.";
 
@@ -120,10 +110,10 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// </exception>
 	/// <exception cref="ExcelPasswordException">The workbook is encrypted, and no password tried opens it.</exception>
 	/// <exception cref="NotSupportedException">
-	/// The workbook is an encrypted <c>.xlsb</c> or <c>.xls</c>, an Excel 5.0/95 workbook, protected by rights management, or
-	/// encrypted in a way that isn't decrypted here; or the system's cryptography policy refuses an algorithm; or it is an
-	/// <c>.xlsb</c> or an <c>.xls</c> and the options read formulas as text (<see cref="XlsbSource.FormulaTextNotRead"/>,
-	/// <see cref="XlsSource.FormulaTextNotRead"/>).
+	/// The workbook is an Excel 5.0/95 workbook, protected by rights management, or encrypted in a way that isn't decrypted
+	/// here (an <c>.xls</c>'s XOR obfuscation, <see cref="XlsEncryption.XorNotDecrypted"/>, among them); or the system's
+	/// cryptography policy refuses an algorithm; or it is an <c>.xlsb</c> or an <c>.xls</c> and the options read formulas as
+	/// text (<see cref="XlsbSource.FormulaTextNotRead"/>, <see cref="XlsSource.FormulaTextNotRead"/>).
 	/// </exception>
 	public static async ValueTask<WorkbookSource> OpenAsync(WorkbookInput input, ExcelReaderOptions options, bool async, CancellationToken cancellationToken)
 	{
@@ -151,8 +141,9 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// <summary>
 	/// Opens the source of a zip package's workbook, by the format its main part tells (<see cref="WorkbookPart.FindMainAsync"/>):
 	/// an <c>.xlsx</c>'s, which reads its workbook part, or an <c>.xlsb</c>'s (<see cref="XlsbSource.LoadAsync"/>), with the
-	/// open's options, which refuse formulas as text for an <c>.xlsb</c> (recommendation 36). The caller disposes the package
-	/// when this fails.
+	/// open's options, which refuse formulas as text for an <c>.xlsb</c> (recommendation 36). A decrypted package opens here
+	/// too (Phase 10's step 14), so an encrypted <c>.xlsb</c> reads as a plain one does. The caller disposes the package when
+	/// this fails.
 	/// </summary>
 	/// <param name="archive">The package, which the source owns once it is made.</param>
 	/// <param name="options">The workbook's options: its limits, and what an <c>.xlsb</c>'s formulas read as.</param>
@@ -170,33 +161,6 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 		if (main.Format == ExcelFileFormat.Xlsb)
 		{
 			return await XlsbSource.LoadAsync(archive, main, options, async, cancellationToken).ConfigureAwait(false);
-		}
-
-		return await XlsxSource.LoadAsync(archive, main, limits, async, cancellationToken).ConfigureAwait(false);
-	}
-
-	/// <summary>
-	/// Opens the source of a decrypted package's workbook, for the compound branch (<see cref="OpenCompoundAsync"/>), as the
-	/// zip's open was before Phase 10's step 11: an <c>.xlsx</c>'s, which reads its workbook part. A decrypted <c>.xlsb</c>
-	/// throws <see cref="EncryptedXlsbNotRead"/> until step 14 reads it end to end, when the compound branch takes the options
-	/// and opens through <see cref="OpenPackageAsync(PackageArchive, ExcelReaderOptions, bool, CancellationToken)"/>. The
-	/// caller disposes the package when this fails.
-	/// </summary>
-	/// <param name="archive">The package, which the source owns once it is made.</param>
-	/// <param name="limits">The workbook's limits.</param>
-	/// <param name="async">Whether to read asynchronously.</param>
-	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
-	/// <returns>A task whose result is the source.</returns>
-	/// <exception cref="InvalidDataException">
-	/// The package has no workbook part or is not a spreadsheet, or a part can't be read or passes a limit.
-	/// </exception>
-	/// <exception cref="NotSupportedException">The workbook is an <c>.xlsb</c>.</exception>
-	public static async ValueTask<WorkbookSource> OpenPackageAsync(PackageArchive archive, PartLimits limits, bool async, CancellationToken cancellationToken)
-	{
-		var main = await WorkbookPart.FindMainAsync(archive, limits, async, cancellationToken).ConfigureAwait(false);
-		if (main.Format != ExcelFileFormat.Xlsx)
-		{
-			throw new NotSupportedException(EncryptedXlsbNotRead);
 		}
 
 		return await XlsxSource.LoadAsync(archive, main, limits, async, cancellationToken).ConfigureAwait(false);
@@ -262,10 +226,13 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 
 	/// <summary>
 	/// Opens the workbook of a compound file, by its root's streams (<see cref="FindKindAsync"/>): an encrypted package is
-	/// decrypted (<see cref="EncryptedPackage.OpenAsync"/>) and opened as a zip's package is, whose source then owns the
-	/// file; an <c>.xls</c>'s <c>Workbook</c> stream opens its source (<see cref="XlsSource"/>), which owns the file. Until
-	/// their readers are built, the other kinds throw, naming what the file is. When the open fails, what it made is
-	/// disposed, but for the caller's stream.
+	/// decrypted (<see cref="EncryptedPackage.OpenAsync"/>) and opened as a zip's package is
+	/// (<see cref="OpenPackageAsync(PackageArchive, ExcelReaderOptions, bool, CancellationToken)"/>), whose source then owns
+	/// the file; an <c>.xls</c>'s <c>Workbook</c> stream opens its source (<see cref="XlsSource"/>), which owns the file, and,
+	/// for an encrypted one, the decryptor its <c>FilePass</c> and the password give (<see cref="XlsEncryption.Unlock"/>),
+	/// which every reader of the workbook shares in turn, and which the source's load disposes if it fails and the source
+	/// with itself otherwise, never this open. The other kinds throw, naming what the file is. When the open fails, what it
+	/// made is disposed, but for the caller's stream.
 	/// </summary>
 	/// <param name="input">The input, a compound file's.</param>
 	/// <param name="options">The workbook's options: its password and limits, and what an <c>.xls</c>'s formulas read as.</param>
@@ -273,13 +240,15 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// <param name="cancellationToken">Cancels an asynchronous read, and a password's spin.</param>
 	/// <returns>A task whose result is the source.</returns>
 	/// <exception cref="InvalidDataException">
-	/// The compound file is damaged, or is no workbook; or its encryption or package is damaged, or fails its integrity check.
+	/// The compound file is damaged, or is no workbook; or its encryption or package is damaged (an <c>.xls</c>'s
+	/// <c>FilePass</c> among them), or fails its integrity check.
 	/// </exception>
 	/// <exception cref="ExcelPasswordException">The workbook is encrypted, and no password tried opens it.</exception>
 	/// <exception cref="NotSupportedException">
-	/// The workbook is an encrypted <c>.xls</c> or <c>.xlsb</c>, an Excel 5.0/95 workbook, protected by rights management, or
-	/// encrypted in a way that isn't decrypted here; or the system's cryptography policy refuses an algorithm; or it is an
-	/// <c>.xls</c> and the options read formulas as text.
+	/// The workbook is an Excel 5.0/95 workbook, protected by rights management, or encrypted in a way that isn't decrypted
+	/// here (an <c>.xls</c>'s XOR obfuscation among them); or the system's cryptography policy refuses an algorithm; or it is
+	/// an <c>.xlsb</c> or an <c>.xls</c> and the options read formulas as text, which an encrypted one's password comes before
+	/// (recommendation 22).
 	/// </exception>
 	private static async ValueTask<WorkbookSource> OpenCompoundAsync(WorkbookInput input, ExcelReaderOptions options, bool async, CancellationToken cancellationToken)
 	{
@@ -288,21 +257,29 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 		WorkbookInput decrypted;
 		try
 		{
-			var kind = await FindKindAsync(file, async, cancellationToken).ConfigureAwait(false);
-			if (kind == CompoundKind.Xls)
+			var (kind, filePass) = await FindKindAsync(file, async, cancellationToken).ConfigureAwait(false);
+			if (kind is CompoundKind.Xls or CompoundKind.EncryptedXls)
 			{
 				// The Workbook stream FindKindAsync read the BOF of.
 				file.TryFindStream(CompoundFile.RootId, "Workbook", out var workbook);
+				if (kind == CompoundKind.Xls)
+				{
+					return await XlsSource.LoadAsync(file, workbook, options, async, cancellationToken).ConfigureAwait(false);
+				}
 
-				return await XlsSource.LoadAsync(file, workbook, options, async, cancellationToken).ConfigureAwait(false);
+				// An encrypted one's FilePass first, so that the globals' reader decrypts from it: XOR and the ciphers not read
+				// are refused here, before any password. Its one decryptor is every reader's, in turn (recommendation 38), and
+				// the source's from its load, which disposes it if it fails; never this open's, since the readers decrypt after
+				// it.
+				var keys = XlsEncryption.Unlock(filePass, options.Password);
+
+				return await XlsSource.LoadAsync(file, workbook, options, async, cancellationToken, decryptors: () => keys, keys: keys).ConfigureAwait(false);
 			}
 
 			if (kind != CompoundKind.EncryptedPackage)
 			{
-				// Step 14 reads an encrypted .xls.
 				throw kind switch
 				{
-					CompoundKind.EncryptedXls => new NotSupportedException(EncryptedXlsNotRead),
 					CompoundKind.Biff5 => new NotSupportedException(Biff5NotRead),
 					CompoundKind.RightsManaged => new NotSupportedException(RightsManaged),
 					_ => new InvalidDataException(NotAWorkbook),
@@ -331,7 +308,7 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 		var archive = await PackageArchive.OpenAsync(decrypted, async, cancellationToken).ConfigureAwait(false);
 		try
 		{
-			return await OpenPackageAsync(archive, limits, async, cancellationToken).ConfigureAwait(false);
+			return await OpenPackageAsync(archive, options, async, cancellationToken).ConfigureAwait(false);
 		}
 		catch
 		{
@@ -350,23 +327,23 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// <param name="file">The compound file.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
-	/// <returns>A task whose result is the kind.</returns>
+	/// <returns>A task whose result is the kind, with an encrypted <c>.xls</c>'s <c>FilePass</c> body (<see cref="ReadBofAsync"/>).</returns>
 	/// <exception cref="InvalidDataException">
 	/// The file has one of <c>EncryptionInfo</c> and <c>EncryptedPackage</c> without the other, or a <c>Workbook</c> stream
 	/// that doesn't start with an Excel BOF, or a stream's chain is damaged.
 	/// </exception>
-	private static async ValueTask<CompoundKind> FindKindAsync(CompoundFile file, bool async, CancellationToken cancellationToken)
+	private static async ValueTask<(CompoundKind Kind, byte[]? FilePass)> FindKindAsync(CompoundFile file, bool async, CancellationToken cancellationToken)
 	{
 		if (IsRightsManaged(file))
 		{
-			return CompoundKind.RightsManaged;
+			return (CompoundKind.RightsManaged, null);
 		}
 
 		var info = file.TryFindStream(CompoundFile.RootId, EncryptionInfoName, out _);
 		var package = file.TryFindStream(CompoundFile.RootId, EncryptedPackageName, out _);
 		if (info && package)
 		{
-			return CompoundKind.EncryptedPackage;
+			return (CompoundKind.EncryptedPackage, null);
 		}
 
 		if (info || package)
@@ -382,7 +359,7 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 			return await ReadBofAsync(file, workbook, async, cancellationToken).ConfigureAwait(false);
 		}
 
-		return file.TryFindStream(CompoundFile.RootId, "Book", out _) ? CompoundKind.Biff5 : CompoundKind.None;
+		return (file.TryFindStream(CompoundFile.RootId, "Book", out _) ? CompoundKind.Biff5 : CompoundKind.None, null);
 	}
 
 	/// <summary>
@@ -430,15 +407,21 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// <summary>
 	/// Reads the first record of a <c>Workbook</c> stream, which must be a BOF (<c>0x0809</c>) of BIFF8 (its version
 	/// <c>0x0600</c>) or BIFF5 (<c>0x0500</c>), and the type of the record after it, past a <c>WriteProtect</c> (<c>0x0086</c>,
-	/// a password to modify), which is <c>FilePass</c> (<c>0x002F</c>) in an encrypted <c>.xls</c>.
+	/// a password to modify), which is <c>FilePass</c> (<c>0x002F</c>) in an encrypted <c>.xls</c>; then that
+	/// <c>FilePass</c>'s body (Phase 10's step 14), the bytes its size says but no more than the stream holds after its
+	/// header, so that a size the stream can't hold allocates only what is there, and the unlock names the cut
+	/// (<see cref="XlsEncryption.Parse"/>). A header cut after its type has no size, and so an empty body.
 	/// </summary>
 	/// <param name="file">The compound file.</param>
 	/// <param name="workbook">The <c>Workbook</c> stream's entry.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
-	/// <returns>A task whose result is <see cref="CompoundKind.Xls"/>, <see cref="CompoundKind.EncryptedXls"/> or <see cref="CompoundKind.Biff5"/>.</returns>
+	/// <returns>
+	/// A task whose result is <see cref="CompoundKind.Xls"/>, <see cref="CompoundKind.EncryptedXls"/> with its <c>FilePass</c>'s
+	/// body, or <see cref="CompoundKind.Biff5"/>; the body is <see langword="null"/> but for an encrypted <c>.xls</c>.
+	/// </returns>
 	/// <exception cref="InvalidDataException">The stream doesn't start with an Excel BOF of BIFF5 or BIFF8, or its chain is damaged.</exception>
-	private static async ValueTask<CompoundKind> ReadBofAsync(CompoundFile file, int workbook, bool async, CancellationToken cancellationToken)
+	private static async ValueTask<(CompoundKind Kind, byte[]? FilePass)> ReadBofAsync(CompoundFile file, int workbook, bool async, CancellationToken cancellationToken)
 	{
 		using var stream = file.OpenStream(workbook);
 		var bof = new byte[8];
@@ -452,7 +435,7 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 
 		if (version == 0x0500)
 		{
-			return CompoundKind.Biff5;
+			return (CompoundKind.Biff5, null);
 		}
 
 		// The record after the BOF, past a WriteProtect there (a password to modify: [MS-XLS]'s globals begin
@@ -466,9 +449,17 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 			read = await ReadAsync(stream, next, async, cancellationToken).ConfigureAwait(false);
 		}
 
-		var filePass = read >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(next) == 0x002F;
+		if (read < 2 || BinaryPrimitives.ReadUInt16LittleEndian(next) != 0x002F)
+		{
+			return (CompoundKind.Xls, null);
+		}
 
-		return filePass ? CompoundKind.EncryptedXls : CompoundKind.Xls;
+		// Its size only from a whole header: a second read cut short leaves the WriteProtect's size in the buffer.
+		var size = read == 4 ? BinaryPrimitives.ReadUInt16LittleEndian(next.AsSpan(2)) : 0;
+		var body = new byte[(int)Math.Min(size, Math.Max(stream.Length - stream.Position, 0))];
+		var count = await ReadAsync(stream, body, async, cancellationToken).ConfigureAwait(false);
+
+		return (CompoundKind.EncryptedXls, count == body.Length ? body : body.AsSpan(0, count).ToArray());
 	}
 
 	/// <summary>Reads the start of a stream into a buffer, until it is full or the stream ends.</summary>

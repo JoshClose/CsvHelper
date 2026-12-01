@@ -4,10 +4,12 @@ namespace CsvHelper.Excel.Tests.Crypto;
 
 /// <summary>
 /// The corpus's encrypted workbooks (<c>Files/excel-encrypted.json</c>), read with their passwords: each package decrypts
-/// to the plaintext POI decrypted it to (Phase 10's decision 43), each reads as its plain twin through the open, each needs
-/// its password, and the encryptions CsvHelper.Excel doesn't decrypt throw <see cref="NotSupportedException"/> naming them.
-/// The corpus suites leave the encrypted files out (<c>CorpusSets.IsCorpusWorkbook</c>): they read without a password,
-/// and Excel's answers about these files are step 3's second part.
+/// to the plaintext POI decrypted it to (Phase 10's decision 43), each package and each <c>.xls</c> of RC4 reads as its
+/// plain twin through the open (an <c>.xlsb</c> and the <c>.xls</c> from step 14), each needs its password, and the
+/// encryptions CsvHelper.Excel doesn't decrypt throw <see cref="NotSupportedException"/> naming them (XOR obfuscation's in
+/// <c>PasswordTests</c>). The corpus suites leave the encrypted files out (<c>CorpusSets.IsCorpusWorkbook</c>), since they
+/// read without a password; the binary formats' suites read the encrypted <c>.xls</c> and <c>.xlsb</c> against Excel's
+/// answers with their passwords.
 /// </summary>
 public class EncryptedCorpusTests
 {
@@ -23,10 +25,22 @@ public class EncryptedCorpusTests
 		return data;
 	}
 
-	public static TheoryData<string> DecryptedFileNames()
+	public static TheoryData<string, bool> ReadableFiles()
+	{
+		var data = new TheoryData<string, bool>();
+		foreach (var file in EncryptedFiles.Decrypted.Concat(EncryptedFiles.DecryptedXls))
+		{
+			data.Add(file.File, false);
+			data.Add(file.File, true);
+		}
+
+		return data;
+	}
+
+	public static TheoryData<string> ReadableFileNames()
 	{
 		var data = new TheoryData<string>();
-		foreach (var file in EncryptedFiles.Decrypted)
+		foreach (var file in EncryptedFiles.Decrypted.Concat(EncryptedFiles.DecryptedXls))
 		{
 			data.Add(file.File);
 		}
@@ -37,7 +51,7 @@ public class EncryptedCorpusTests
 	[Fact]
 	public void KnowsWhichFilesItDecrypts()
 	{
-		// Every encrypted package but POI's four of other ciphers, chainings and hashes; the .xls wait for steps 8 and 14.
+		// Every encrypted package but POI's four of other ciphers, chainings and hashes; the .xls are XlsCorpusTests'.
 		Assert.Equal(
 			[
 				"encrypted/excel-long.xlsx", "encrypted/excel-unicode.xlsx", "encrypted/excel.xlsb", "encrypted/libreoffice.xlsx", "encrypted/msoffcrypto.xlsx",
@@ -68,46 +82,48 @@ public class EncryptedCorpusTests
 	}
 
 	[Theory]
-	[MemberData(nameof(DecryptedFiles))]
+	[MemberData(nameof(ReadableFiles))]
 	public async Task ReadsEachWorkbookAsItsTwin(string file, bool async)
 	{
+		// Excel's encrypted .xlsb decrypts to an .xlsb package, and an .xls's stream decrypts record by record as it is read,
+		// each read as its format from step 14; LibreOffice's chart, which Excel refuses (decision 20), reads as its twin.
 		var entry = EncryptedFiles.Of(file);
 		var options = new ExcelReaderOptions { Password = entry.Password };
-		if (file.EndsWith(".xlsb", StringComparison.Ordinal))
-		{
-			// Excel's encrypted .xlsb decrypts to an .xlsb package, which step 11 reads unencrypted and step 14 reads decrypted.
-			var e = await Assert.ThrowsAsync<NotSupportedException>(() => EncryptedFiles.ReadSheetsAsync(file, options, async));
-			Assert.Equal(WorkbookSource.EncryptedXlsbNotRead, e.Message);
-
-			return;
-		}
 
 		// Sync by its path; async from a stream that can't seek, whose copy is decrypted.
-		List<string> records;
-		if (async)
-		{
-			using var workbook = await ExcelWorkbook.OpenAsync(new TrickleStream(File.ReadAllBytes(CorpusFiles.PathOf(file)), 4096), options);
-			records = await EncryptedFiles.ReadSheetsAsync(workbook, true);
-		}
-		else
-		{
-			records = await EncryptedFiles.ReadSheetsAsync(file, options, false);
-		}
+		using var workbook = async
+			? await ExcelWorkbook.OpenAsync(new TrickleStream(File.ReadAllBytes(CorpusFiles.PathOf(file)), 4096), options)
+			: ExcelWorkbook.Open(CorpusFiles.PathOf(file), options);
+		Assert.Equal(Path.GetExtension(file) switch { ".xls" => ExcelFileFormat.Xls, ".xlsb" => ExcelFileFormat.Xlsb, _ => ExcelFileFormat.Xlsx }, workbook.Format);
+		var records = await EncryptedFiles.ReadSheetsAsync(workbook, async);
 
 		var twin = EncryptedFiles.PlainTwin(entry);
 		if (twin is null)
 		{
-			// Excel's saves of one cell with a long and a Unicode password: their plaintexts are checked by hash alone.
+			// Excel's saves of one cell with a long and a Unicode password, of a cell with its default password, and of one
+			// with a password to modify too (session K1's probe B): their plaintexts are checked by hash alone.
 			Assert.Equal(["Sheet1!1: protected"], records);
+		}
+		else if (Path.GetExtension(twin) == Path.GetExtension(file))
+		{
+			Assert.Equal(await EncryptedFiles.ReadSheetsAsync(twin, null, async), records);
 		}
 		else
 		{
-			Assert.Equal(await EncryptedFiles.ReadSheetsAsync(twin, null, async), records);
+			// Excel's .xlsb of basic.xlsx: an .xlsb's numbers read as their shortest text (decision 27), so its cells are
+			// compared with the twin's by kind and value, and its text with Excel's own .xlsb save of the twin.
+			var ours = CorpusFiles.Read(file, out var date1904);
+			var theirs = CorpusFiles.Read(twin, out var twinDate1904);
+			Assert.Equal(twinDate1904, date1904);
+			Assert.Equal(theirs.Keys.OrderBy(k => k, StringComparer.Ordinal), ours.Keys.OrderBy(k => k, StringComparer.Ordinal));
+			Assert.Empty(CorpusFiles.Differences(ours, theirs, ours.Keys));
+			var save = ((IEnumerable<object?[]>)Xlsb.XlsbWorkbookTests.Twins).Single(t => (string)t[1]! == twin)[0]!;
+			Assert.Equal(await EncryptedFiles.ReadSheetsAsync((string)save, null, async), records);
 		}
 	}
 
 	[Theory]
-	[MemberData(nameof(DecryptedFileNames))]
+	[MemberData(nameof(ReadableFileNames))]
 	public async Task NeedsItsPassword(string file)
 	{
 		var entry = EncryptedFiles.Of(file);
@@ -131,6 +147,29 @@ public class EncryptedCorpusTests
 	}
 
 	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task OpensAWorkbookWithAPasswordToModifyByItsPasswordToOpenAlone(bool async)
+	{
+		// Session K1's probe B, Excel's save with "secret" to open and "modify" to modify. The password to modify guards a save
+		// over the file, not its reading: Excel keeps its hash in the FileSharing record, which the FilePass's keys encrypt,
+		// and opens the file read-only with the password to open. So the open takes that password alone, and the password to
+		// modify, given as the password, is a wrong one.
+		const string file = "encrypted/excel-modify.xls";
+		var entry = CsvHelper.Excel.Corpus.Encrypted.Find(file)!;
+		Assert.Equal("modify", entry.WritePassword);
+		var path = CorpusFiles.PathOf(file);
+		Assert.Equal(["Sheet1!1: protected"], await EncryptedFiles.ReadSheetsAsync(file, new ExcelReaderOptions { Password = entry.Password }, async));
+
+		var options = new ExcelReaderOptions { Password = entry.WritePassword };
+		var e = async
+			? await Assert.ThrowsAsync<ExcelPasswordException>(async () => _ = await ExcelWorkbook.OpenAsync(path, options))
+			: Assert.Throws<ExcelPasswordException>(() => ExcelWorkbook.Open(path, options));
+		Assert.True(e.PasswordGiven);
+		Assert.Equal(EncryptedPackage.WrongPassword, e.Message);
+	}
+
+	[Theory]
 	[InlineData("encrypted/poi-agile-3des.xlsx", "3DES (ChainingModeCBC, SHA1)")]
 	[InlineData("encrypted/poi-agile-rc2.xlsx", "RC2 (ChainingModeCBC, SHA1)")]
 	[InlineData("encrypted/poi-agile-cfb.xlsx", "AES (ChainingModeCFB, SHA1)")]
@@ -143,19 +182,5 @@ public class EncryptedCorpusTests
 		// With its password, or none: the encryption is read before any password is tried.
 		Assert.Equal(message, Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(path, new ExcelReaderOptions { Password = "secret" })).Message);
 		Assert.Equal(message, (await Assert.ThrowsAsync<NotSupportedException>(async () => _ = await ExcelWorkbook.OpenAsync(path))).Message);
-	}
-
-	[Fact]
-	public void KeepsTheEncryptedXlsInterimMessageUntilStep14()
-	{
-		// RC4, RC4 CryptoAPI and XOR are told apart by FilePass's parse, in steps 8 and 12; session K1's probe B, whose
-		// FilePass follows a WriteProtect (a password to modify), is refused by name too (the plan of steps 14 to 21, rec 3).
-		var xls = EncryptedFiles.All.Where(f => f.File.EndsWith(".xls", StringComparison.Ordinal)).ToList();
-		Assert.Equal(10, xls.Count);
-		foreach (var file in xls)
-		{
-			var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf(file.File), new ExcelReaderOptions { Password = file.Password }));
-			Assert.Equal(WorkbookSource.EncryptedXlsNotRead, e.Message);
-		}
 	}
 }

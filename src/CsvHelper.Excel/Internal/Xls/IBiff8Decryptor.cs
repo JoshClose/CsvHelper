@@ -4,7 +4,8 @@ namespace CsvHelper.Excel;
 
 /// <summary>
 /// Decrypts the record bodies of an encrypted BIFF8 <c>Workbook</c> stream in place, as its <c>FilePass</c> record says
-/// ([MS-XLS] 2.2.10): the BIFF8 record reader calls it for every record after the <c>FilePass</c>, in stream order.
+/// ([MS-XLS] 2.2.10): each BIFF8 record reader calls it for every record after the <c>FilePass</c>, in its stream's order;
+/// one decryptor may serve several readers in turn, so it decrypts a body by its offset alone.
 /// </summary>
 internal interface IBiff8Decryptor
 {

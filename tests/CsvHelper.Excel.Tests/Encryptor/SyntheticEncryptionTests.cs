@@ -78,17 +78,22 @@ public class SyntheticEncryptionTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task DecryptsAnEncryptedXlsbAndSaysWhatItIs(bool async)
+	public async Task DecryptsAndReadsAnEncryptedXlsb(bool async)
 	{
-		// Excel encrypts an .xlsb as it does an .xlsx: the decrypted package is an .xlsb, which step 14 reads decrypted.
+		// Excel encrypts an .xlsb as it does an .xlsx: the decrypted package is an .xlsb, which reads as the plain file from
+		// Phase 10's step 14, its format the .xlsb's.
 		var xlsb = File.ReadAllBytes(CorpusFiles.PathOf("excel/binary.xlsb"));
 		var bytes = (TestEncryptor.Excel with { SpinCount = 1 }).Encrypt(xlsb, "secret");
 
 		Assert.Equal(xlsb, await EncryptedFiles.DecryptAsync(bytes, "secret", async));
-		var e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async
+		using (var workbook = async
 			? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" })
-			: ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }));
-		Assert.Equal(WorkbookSource.EncryptedXlsbNotRead, e.Message);
+			: ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }))
+		{
+			Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
+			Assert.Equal(await EncryptedFiles.ReadSheetsAsync("excel/binary.xlsb", null, async), await EncryptedFiles.ReadSheetsAsync(workbook, async));
+		}
+
 		Assert.False((await Assert.ThrowsAsync<ExcelPasswordException>(async () => _ = await ExcelWorkbook.OpenAsync(new MemoryStream(bytes)))).PasswordGiven);
 	}
 

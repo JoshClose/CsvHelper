@@ -13,6 +13,9 @@ namespace CsvHelper.Excel.Tests.Xls;
 /// as their <c>.xlsx</c> twins, cell for cell; the display set's <c>.xls</c> copies show Excel's text; and the public entry
 /// points read an <c>.xls</c>, its grid's bounds (recommendation 38), its lack of tables (decision 37), formulas as text
 /// refused (recommendation 36), <c>ParallelEnumerate</c> and <c>PoolStrings</c> (recommendation 37), and two readers in turn.
+/// The encrypted <c>.xls</c> Excel answered about are read against those answers too, through the corpus's own layers with
+/// their passwords (step 14, the plan's recommendation 18): their cells, merged ranges and hidden rows and columns; the
+/// theories through the public API take them in step 17.
 /// </summary>
 public class XlsCorpusTests(ITestOutputHelper output)
 {
@@ -37,6 +40,7 @@ public class XlsCorpusTests(ITestOutputHelper output)
 	[
 		("excel/typed.xls", "Dates!B100", ExcelAnswersTests.PastTheLastDay),
 		("libreoffice/typed.xls", "Dates!B100", ExcelAnswersTests.PastTheLastDay),
+		("encrypted/libreoffice.xls", "Dates!B100", ExcelAnswersTests.PastTheLastDay),
 		("poi/typed.xls", "Dates!B100", ExcelAnswersTests.PastTheLastDay),
 		("excel/typed-1904.xls", "Dates!B98", ExcelAnswersTests.PastTheLastDay),
 		("excel/typed-1904.xls", "Dates!B99", ExcelAnswersTests.PastTheLastDay),
@@ -59,11 +63,14 @@ public class XlsCorpusTests(ITestOutputHelper output)
 	/// <summary>Every <c>.xls</c> of the corpus that isn't encrypted.</summary>
 	public static TheoryData<string> Files => XlsWorkbookTests.Files;
 
+	/// <summary>Every <c>.xls</c> of the corpus with Excel's answers, the encrypted ones read with their passwords.</summary>
+	public static TheoryData<string> FilesWithEncrypted => XlsWorkbookTests.FilesWithEncrypted;
+
 	/// <summary>Each file, sync and async.</summary>
 	public static IEnumerable<object[]> FileModes => ((IEnumerable<object?[]>)Files).SelectMany(f => new[] { new object[] { f[0]!, false }, new object[] { f[0]!, true } });
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ReadsEveryCellAsExcelDoes(string file) => ExcelAnswersTests.AssertReadsAsExcelDoes(file, fastCells: true, readsFormulas: false, Differences);
 
 	[Theory]
@@ -124,11 +131,11 @@ public class XlsCorpusTests(ITestOutputHelper output)
 	public void ShowsTheCellsAsExcelDoes(string file) => new ShownCorpusTests(output).ShowsTheCorpusAsExcelDoes(file);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ReadsTheMergedRangesAsExcelDoes(string file) => new StructureAnswersTests().ReadsTheMergedRangesAsExcelDoes(file);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ReadsTheHiddenRowsAndColumnsAsExcelDoes(string file) => new StructureAnswersTests().ReadsTheHiddenRowsAndColumnsAsExcelDoes(file);
 
 	[Theory]

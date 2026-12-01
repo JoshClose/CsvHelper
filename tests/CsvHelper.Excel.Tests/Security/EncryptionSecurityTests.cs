@@ -1,16 +1,17 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Text;
+using CsvHelper.Excel.Tests.Compound;
 using CsvHelper.Excel.Tests.Crypto;
 
 namespace CsvHelper.Excel.Tests.Security;
 
 /// <summary>
-/// Encrypted workbooks against hostile files (Phase 10's "Limits"): the spin's bound refused before any hashing, a spin at
-/// the bound canceled, a DOCTYPE and entities in the descriptor refused, <c>EncryptionInfo</c> held under
-/// <see cref="ExcelReaderOptions.MaxPartSize"/>, nothing allocated from a size the package claims, a descriptor of many
-/// key encryptors read in linear time, and the password in no message, whatever fails. The tests run alone
-/// (<see cref="TimedCollection"/>), so that the spins' times are their own.
+/// Encrypted workbooks against hostile files (Phase 10's "Limits"): the spin's bound refused before any hashing, a spin
+/// at the bound canceled, a DOCTYPE and entities in the descriptor refused, <c>EncryptionInfo</c> held under
+/// <see cref="ExcelReaderOptions.MaxPartSize"/>, nothing allocated from a size the package or an <c>.xls</c>'s
+/// <c>FilePass</c> claims, a descriptor of many key encryptors read in linear time, and the password in no message,
+/// whatever fails. The tests run alone (<see cref="TimedCollection"/>), so that the spins' times are their own.
 /// </summary>
 [Collection(TimedCollection.Name)]
 public class EncryptionSecurityTests
@@ -157,14 +158,49 @@ public class EncryptionSecurityTests
 	}
 
 	[Fact]
+	public void ReadsAFilePassThatClaimsMoreThanTheStreamWithoutAllocatingFromIt()
+	{
+		// An .xls's FilePass claiming 65,535 bytes where its stream holds 30 after its header (Phase 10's step 14, the plan's
+		// recommendation 13): the open reads the 30, as it does when the claim is 30, and both name the same cut; neither
+		// allocates the claim. Each open's allocation is the smaller of two, as the other allocation tests take it.
+		long Open(int claim)
+		{
+			byte[] stream = [.. Biff.XlsBook.Record(0x0809, Biff.XlsBook.Bof(5)), 0x2F, 0, (byte)claim, (byte)(claim >> 8), 1, 0, 1, 0, 1, 0, .. new byte[24]];
+			var bytes = new TestCompoundFile().Add("Workbook", stream).ToArray();
+			var least = long.MaxValue;
+			for (var i = 0; i < 2; i++)
+			{
+				var before = Allocated();
+				var e = Assert.Throws<InvalidDataException>(() => ExcelWorkbook.Open(new MemoryStream(bytes)));
+				least = Math.Min(least, Allocated() - before);
+				Assert.Equal("The workbook's FilePass is damaged: it is cut short: it has 30 bytes, fewer than the 54 of binary RC4's version, salt, verifier and verifier's hash.", e.Message);
+			}
+
+			return least;
+		}
+
+		var claimed = Open(65_535);
+		var held = Open(30);
+#if NET
+		Assert.True(Math.Abs(claimed - held) < 4096, $"claiming 65,535 bytes allocates {claimed} bytes, and claiming the 30 there {held}");
+#endif
+	}
+
+	[Fact]
 	public async Task NeverPutsThePasswordInAMessage()
 	{
 		// Every way an encrypted open fails, with a password that would show: none of the exceptions, nor their inner
-		// exceptions and data, holds it.
+		// exceptions and data, holds it. The binary formats' too (Phase 10's step 14): an encrypted .xlsb, an encrypted
+		// .xls of each kind, one with a password to modify too (its FilePass after a WriteProtect), its FilePass damaged, and
+		// XOR obfuscation.
 		const string Password = "Pw-4f9c2-SHOWS";
 		var (info, package) = await EncryptedFiles.StreamsAsync(Excel);
 		var flipped = (byte[])package.Clone();
 		flipped[100] ^= 1;
+		var xls = await XlsWorkbooks.ReadAsync("encrypted/excel.xls", false);
+		var filePass = XlsWorkbooks.Records(xls)[1];
+		var damaged = (byte[])xls.Clone();
+		damaged[filePass.BodyOffset + 13] = 0x7F;
 		var files = new List<byte[]>
 		{
 			File.ReadAllBytes(Corpus.CorpusFiles.PathOf(Excel)),
@@ -174,6 +210,12 @@ public class EncryptionSecurityTests
 			EncryptedFiles.Pack(info, package.Take(100).ToArray()),
 			await EncryptedFiles.WithDescriptorAsync(Excel, x => AgileEncryptionTests.Set(x, "keyData", "keyBits", "7")),
 			await EncryptedFiles.WithDescriptorAsync(Excel, x => x.Replace("<encryption ", "<!DOCTYPE x><encryption ")),
+			File.ReadAllBytes(Corpus.CorpusFiles.PathOf("encrypted/excel.xlsb")),
+			File.ReadAllBytes(Corpus.CorpusFiles.PathOf("encrypted/excel.xls")),
+			File.ReadAllBytes(Corpus.CorpusFiles.PathOf("encrypted/libreoffice.xls")),
+			File.ReadAllBytes(Corpus.CorpusFiles.PathOf("encrypted/excel-modify.xls")),
+			File.ReadAllBytes(Corpus.CorpusFiles.PathOf("encrypted/xor-encryption-abc.xls")),
+			new TestCompoundFile().Add("Workbook", damaged).ToArray(),
 		};
 
 		var messages = 0;
@@ -192,7 +234,7 @@ public class EncryptionSecurityTests
 			}
 		}
 
-		Assert.True(messages >= 14);
+		Assert.True(messages >= 26);
 	}
 
 	[Fact]
