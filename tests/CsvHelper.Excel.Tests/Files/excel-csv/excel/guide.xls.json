@@ -1,0 +1,14 @@
+{
+  "file": "excel/guide.xls",
+  "sha256": "54cc24ef5cbebe9ba0de928ede079316bf9eef5b3e49bceb6bb172b1c4b8d6a9",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Guide",
+      "used": "A1:C5",
+      "bom": true,
+      "csv": "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345,0.123456789,#N/A\r\ncontrol,0.223456789,#N/A\r\n,0.323456789,#N/A\r\n,0.423456789,#N/A\r\n,0.523456789,\r\n"
+    }
+  ]
+}

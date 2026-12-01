@@ -1,0 +1,14 @@
+{
+  "file": "excel/guide-error01.xls",
+  "sha256": "34941c1d0d89aba97ab320b2cfa84d69f773af185a2e2c1dea4c11ef73a5ea37",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Guide",
+      "used": "A1:C5",
+      "bom": true,
+      "csv": "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345,0.123456789,#VALUE!\r\ncontrol,0.223456789,#N/A\r\n,0.323456789,#N/A\r\n,0.423456789,#N/A\r\n,0.523456789,\r\n"
+    }
+  ]
+}

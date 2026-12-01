@@ -53,7 +53,37 @@ internal static class BuiltInNameCopies
 	/// <exception cref="InvalidOperationException">
 	/// The workbook has no such name, its name is followed by a <c>Continue</c>, or an offset doesn't land (<see cref="XlsStream.Insert"/>).
 	/// </exception>
-	public static byte[] PatchXls(byte[] stream, string source, IEnumerable<(string Name, int Scope)> names)
+	public static byte[] PatchXls(byte[] stream, string source, IEnumerable<(string Name, int Scope)> names) =>
+		PatchXls(stream, source, names.Select(n => (n.Name, n.Scope, XlsBuiltIn, (Func<byte[], byte[]>)(formula => formula))));
+
+	/// <summary>
+	/// A <c>Workbook</c> stream with names added as <see cref="PatchXls(byte[], string, IEnumerable{ValueTuple{string, int}})"/>
+	/// adds them, each flagged <c>fBuiltin</c> or not, and each referring to a range of its own, <c>$A$1</c> down to its
+	/// last row in the source name's first column (session K2's names probe, so that Excel's <c>.xlsx</c> tells the names
+	/// apart, as K1's review's R1 asked).
+	/// </summary>
+	/// <param name="stream">The <c>Workbook</c> stream.</param>
+	/// <param name="source">The name whose formula each new one takes: one <c>PtgArea3d</c> and nothing more, with no <c>Continue</c>.</param>
+	/// <param name="names">Each new name.</param>
+	/// <returns>The new stream.</returns>
+	/// <exception cref="InvalidOperationException">
+	/// The workbook has no such name, its formula isn't one <c>PtgArea3d</c>, or an offset doesn't land (<see cref="XlsStream.Insert"/>).
+	/// </exception>
+	public static byte[] PatchXlsRanges(byte[] stream, string source, IEnumerable<NameCopy> names) =>
+		PatchXls(stream, source, names.Select(n => (n.Name, n.Scope, n.BuiltIn ? XlsBuiltIn : (ushort)0, (Func<byte[], byte[]>)(formula => WithLastRow(formula, false, n.LastRow)))));
+
+	/// <summary>
+	/// The core of the <c>.xls</c> patches: a <c>Workbook</c> stream with names added after its last <c>Lbl</c> and its
+	/// <c>Continue</c>s, each with its flags, scope and a formula made from the source name's.
+	/// </summary>
+	/// <param name="stream">The <c>Workbook</c> stream.</param>
+	/// <param name="source">The name whose formula each new one's is made from: a name with no <c>Continue</c>.</param>
+	/// <param name="names">Each new name: its text, scope, flags, and how its formula is made from the source's.</param>
+	/// <returns>The new stream.</returns>
+	/// <exception cref="InvalidOperationException">
+	/// The workbook has no such name, its name is followed by a <c>Continue</c>, or an offset doesn't land (<see cref="XlsStream.Insert"/>).
+	/// </exception>
+	private static byte[] PatchXls(byte[] stream, string source, IEnumerable<(string Name, int Scope, ushort Flags, Func<byte[], byte[]> Formula)> names)
 	{
 		var records = XlsStream.Records(stream);
 		var lbls = records.Select((r, i) => (Record: r, Index: i)).Where(p => p.Record.Type == XlsStream.Lbl).ToList();
@@ -74,17 +104,18 @@ internal static class BuiltInNameCopies
 		var cce = BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(4));
 		var formula = body.Slice(14 + 1 + body[3] * ((body[14] & 1) != 0 ? 2 : 1)).ToArray();
 		var added = new MemoryStream();
-		foreach (var (name, scope) in names)
+		foreach (var (name, scope, flags, make) in names)
 		{
 			var characters = XlsStream.Characters(name, out var highByte);
-			var record = new byte[14 + 1 + characters.Length + formula.Length];
-			BinaryPrimitives.WriteUInt16LittleEndian(record, XlsBuiltIn);
+			var own = make(formula);
+			var record = new byte[14 + 1 + characters.Length + own.Length];
+			BinaryPrimitives.WriteUInt16LittleEndian(record, flags);
 			record[3] = (byte)name.Length;
 			BinaryPrimitives.WriteUInt16LittleEndian(record.AsSpan(4), cce);
 			BinaryPrimitives.WriteUInt16LittleEndian(record.AsSpan(8), (ushort)scope);
 			record[14] = (byte)(highByte ? 1 : 0);
 			characters.CopyTo(record, 15);
-			formula.CopyTo(record, 15 + characters.Length);
+			own.CopyTo(record, 15 + characters.Length);
 			var bytes = XlsStream.Record(XlsStream.Lbl, record);
 			added.Write(bytes, 0, bytes.Length);
 		}
@@ -125,7 +156,32 @@ internal static class BuiltInNameCopies
 	/// <param name="names">Each new name: its text and scope (0xFFFFFFFF the workbook's, else a 0-based sheet's index).</param>
 	/// <returns>The new part.</returns>
 	/// <exception cref="InvalidOperationException">The part has no such name, or it has <c>fProc</c>.</exception>
-	public static byte[] PatchXlsb(byte[] part, string source, IEnumerable<(string Name, uint Scope)> names)
+	public static byte[] PatchXlsb(byte[] part, string source, IEnumerable<(string Name, uint Scope)> names) =>
+		PatchXlsb(part, source, names.Select(n => (n.Name, n.Scope, XlsbBuiltIn, (Func<byte[], byte[]>)(rest => rest))));
+
+	/// <summary>
+	/// An <c>.xlsb</c>'s workbook part with names added as <see cref="PatchXlsb(byte[], string, IEnumerable{ValueTuple{string, uint}})"/>
+	/// adds them, each flagged <c>fBuiltin</c> or not, and each referring to a range of its own, as
+	/// <see cref="PatchXlsRanges"/> does.
+	/// </summary>
+	/// <param name="part">The workbook part's bytes.</param>
+	/// <param name="source">The name whose formula each new one takes: one <c>PtgArea3d</c> and nothing more, without <c>fProc</c>.</param>
+	/// <param name="names">Each new name, its scope 0xFFFFFFFF for the workbook's, else a 0-based sheet's index.</param>
+	/// <returns>The new part.</returns>
+	/// <exception cref="InvalidOperationException">The part has no such name, it has <c>fProc</c>, or its formula isn't one <c>PtgArea3d</c>.</exception>
+	public static byte[] PatchXlsbRanges(byte[] part, string source, IEnumerable<NameCopy> names) =>
+		PatchXlsb(part, source, names.Select(n => (n.Name, (uint)n.Scope, n.BuiltIn ? XlsbBuiltIn : 0u, (Func<byte[], byte[]>)(rest => WithLastRow(rest, true, n.LastRow)))));
+
+	/// <summary>
+	/// The core of the <c>.xlsb</c> patches: a workbook part with names added after its last <c>BrtName</c>, each with its
+	/// flags, scope and the rest of its record (formula and comment) made from the source name's.
+	/// </summary>
+	/// <param name="part">The workbook part's bytes.</param>
+	/// <param name="source">The name whose rest each new one's is made from: one without <c>fProc</c>.</param>
+	/// <param name="names">Each new name: its text, scope, flags, and how its rest is made from the source's.</param>
+	/// <returns>The new part.</returns>
+	/// <exception cref="InvalidOperationException">The part has no such name, or it has <c>fProc</c>.</exception>
+	private static byte[] PatchXlsb(byte[] part, string source, IEnumerable<(string Name, uint Scope, uint Flags, Func<byte[], byte[]> After)> names)
 	{
 		var records = XlsbRecords(part);
 		var brtNames = records.Where(r => r.Type == BrtName).ToList();
@@ -142,16 +198,17 @@ internal static class BuiltInNameCopies
 		}
 
 		var added = new MemoryStream();
-		foreach (var (name, scope) in names)
+		foreach (var (name, scope, nameFlags, make) in names)
 		{
 			// flags, chKey, itab, the name (a count of characters and UTF-16), then the source's formula and comment.
 			var text = Encoding.Unicode.GetBytes(name);
-			var body = new byte[4 + 1 + 4 + 4 + text.Length + rest.Length];
-			BinaryPrimitives.WriteUInt32LittleEndian(body, XlsbBuiltIn);
+			var own = make(rest);
+			var body = new byte[4 + 1 + 4 + 4 + text.Length + own.Length];
+			BinaryPrimitives.WriteUInt32LittleEndian(body, nameFlags);
 			BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(5), scope);
 			BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(9), (uint)name.Length);
 			text.CopyTo(body, 13);
-			rest.CopyTo(body, 13 + text.Length);
+			own.CopyTo(body, 13 + text.Length);
 			var bytes = XlsbRecordBytes(BrtName, body);
 			added.Write(bytes, 0, bytes.Length);
 		}
@@ -189,12 +246,25 @@ internal static class BuiltInNameCopies
 	/// <param name="patch">Makes the new workbook part from the old.</param>
 	/// <returns>The new package's bytes.</returns>
 	/// <exception cref="InvalidOperationException">The package has no workbook part.</exception>
-	public static byte[] PatchPackage(byte[] package, Func<byte[], byte[]> patch)
+	public static byte[] PatchPackage(byte[] package, Func<byte[], byte[]> patch) => PatchPackage(package, [XlsbWorkbookPart], (_, part) => patch(part));
+
+	/// <summary>
+	/// A package with parts replaced: every entry copied in order, by name, the parts named written anew, all deflated.
+	/// </summary>
+	/// <param name="package">The package's bytes.</param>
+	/// <param name="parts">The parts to replace.</param>
+	/// <param name="patch">Makes a new part from its name and its old bytes.</param>
+	/// <returns>The new package's bytes.</returns>
+	/// <exception cref="InvalidOperationException">The package lacks a part named.</exception>
+	public static byte[] PatchPackage(byte[] package, IReadOnlyCollection<string> parts, Func<string, byte[], byte[]> patch)
 	{
 		using var input = new ZipArchive(new MemoryStream(package, false), ZipArchiveMode.Read);
-		if (input.GetEntry(XlsbWorkbookPart) is null)
+		foreach (var name in parts)
 		{
-			throw new InvalidOperationException($"The package has no {XlsbWorkbookPart}.");
+			if (input.GetEntry(name) is null)
+			{
+				throw new InvalidOperationException($"The package has no {name}.");
+			}
 		}
 
 		var output = new MemoryStream();
@@ -208,7 +278,7 @@ internal static class BuiltInNameCopies
 					stream.CopyTo(bytes);
 				}
 
-				var data = entry.FullName == XlsbWorkbookPart ? patch(bytes.ToArray()) : bytes.ToArray();
+				var data = parts.Contains(entry.FullName) ? patch(entry.FullName, bytes.ToArray()) : bytes.ToArray();
 				var copy = zip.CreateEntry(entry.FullName, CompressionLevel.Optimal);
 				copy.LastWriteTime = entry.LastWriteTime;
 				using var target = copy.Open();
@@ -235,6 +305,40 @@ internal static class BuiltInNameCopies
 		}
 
 		return bytes.ToArray();
+	}
+
+	/// <summary>
+	/// A name's formula, one <c>PtgArea3d</c> and its extra data, made to refer to its first column from its first row down
+	/// to another last row: BIFF8's <c>rgce</c> starts the bytes, BIFF12's comes after its 4-byte <c>cce</c>.
+	/// </summary>
+	/// <param name="formula">The formula's bytes, and what follows them in the record.</param>
+	/// <param name="biff12">Whether it is an <c>.xlsb</c>'s, else an <c>.xls</c>'s.</param>
+	/// <param name="lastRow">The 1-based last row.</param>
+	/// <returns>The new bytes, the same length.</returns>
+	/// <exception cref="InvalidOperationException">The formula isn't one <c>PtgArea3d</c>.</exception>
+	private static byte[] WithLastRow(byte[] formula, bool biff12, int lastRow)
+	{
+		var output = (byte[])formula.Clone();
+		var rgce = biff12 ? 4 : 0;
+		var size = biff12 ? 15 : 11;
+		if ((biff12 ? output.Length < rgce + size : output.Length != size) || output[rgce] != 0x3B || (biff12 && BinaryPrimitives.ReadUInt32LittleEndian(output) != size))
+		{
+			throw new InvalidOperationException("The source name's formula isn't one PtgArea3d.");
+		}
+
+		// ixti, rwFirst and rwLast (2 bytes each in BIFF8, 4 in BIFF12), colFirst and colLast.
+		if (biff12)
+		{
+			BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(rgce + 7), (uint)(lastRow - 1));
+			output.AsSpan(rgce + 11, 2).CopyTo(output.AsSpan(rgce + 13));
+		}
+		else
+		{
+			BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(rgce + 5), (ushort)(lastRow - 1));
+			output.AsSpan(rgce + 7, 2).CopyTo(output.AsSpan(rgce + 9));
+		}
+
+		return output;
 	}
 
 	/// <summary>An <c>.xls</c> name's text: its characters, a code as one character.</summary>
@@ -340,3 +444,10 @@ internal static class BuiltInNameCopies
 	/// <param name="Length">Its body's bytes.</param>
 	private readonly record struct XlsbRecord(int Offset, int Type, int Size, int Body, int Length);
 }
+
+/// <summary>A name a patched copy adds (<see cref="BuiltInNameCopies.PatchXlsRanges"/>, <see cref="BuiltInNameCopies.PatchXlsbRanges"/>).</summary>
+/// <param name="Name">Its text: an <c>.xls</c> code is one character, such as <c>(char)15</c>.</param>
+/// <param name="Scope">Its scope: an <c>.xls</c>'s 1-based <c>BoundSheet8</c> or 0, an <c>.xlsb</c>'s 0-based sheet or -1 (0xFFFFFFFF).</param>
+/// <param name="BuiltIn">Whether it is flagged <c>fBuiltin</c>.</param>
+/// <param name="LastRow">The 1-based last row of its own range, <c>$A$1</c> down to it.</param>
+internal readonly record struct NameCopy(string Name, int Scope, bool BuiltIn, int LastRow);

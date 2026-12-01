@@ -313,15 +313,22 @@ internal static class ExcelProducer
 	/// Excel a <see cref="Watchdog"/> stopped can't quit, and the work's failure is what the caller sees; so is it when Excel
 	/// has gone by the time it is asked to quit (<c>RPC_E_DISCONNECTED</c>, which session K1 met on 2026-12-01), which is
 	/// said, not thrown over the work's own failure or success. Excel's user name and company join the privacy check's, and
-	/// the work fails before it starts when no Office user name is known (<see cref="Privacy.RequireOfficeName"/>).
+	/// the work fails before it starts when no Office user name is known (<see cref="Privacy.RequireOfficeName"/>). The
+	/// public staging folder is emptied before Excel starts and after it has gone, whatever happens, and then checked
+	/// (<see cref="StagingFolder"/>, K2's review's R4).
 	/// </summary>
 	/// <param name="work">What to do with Excel.</param>
-	/// <exception cref="InvalidOperationException">Excel isn't installed or didn't start, or no Office user name is known.</exception>
+	/// <exception cref="InvalidOperationException">
+	/// Excel isn't installed or didn't start, or no Office user name is known; or, after work that succeeded, a file is left
+	/// in the public staging folder, or the folder fails the privacy check.
+	/// </exception>
 	internal static void Run(Action<dynamic> work)
 	{
+		Cleared(StagingFolder.Clear(StagingFolder.Public()), "before Excel started");
 		var type = Type.GetTypeFromProgID("Excel.Application") ?? throw new InvalidOperationException("Excel is not installed.");
 		dynamic excel = Activator.CreateInstance(type) ?? throw new InvalidOperationException("Excel didn't start.");
 		Process? process = ProcessOf(excel);
+		var failed = true;
 		try
 		{
 			// The names Excel writes in what it saves, which the privacy check looks for from here on, held in memory; with
@@ -330,6 +337,7 @@ internal static class ExcelProducer
 			Privacy.AddOfficeCompany((string?)excel.OrganizationName);
 			Privacy.RequireOfficeName();
 			RunWork(excel, work);
+			failed = false;
 		}
 		finally
 		{
@@ -349,6 +357,68 @@ internal static class ExcelProducer
 			Marshal.FinalReleaseComObject(excel);
 			Collect();
 			Stop(process);
+			CheckStaging(failed);
+		}
+	}
+
+	/// <summary>
+	/// After Excel has gone: deletes the saves still waiting for <see cref="CopyPending"/> and empties the public staging
+	/// folder (<see cref="StagingFolder.Clear"/>), then runs the privacy check over it and requires it empty. When the work
+	/// failed, a problem is written rather than thrown over the work's own failure.
+	/// </summary>
+	/// <param name="failed">Whether the work failed.</param>
+	/// <exception cref="InvalidOperationException">After work that succeeded, a file is left in the folder, or the folder fails the privacy check.</exception>
+	private static void CheckStaging(bool failed)
+	{
+		if (Pending.Count > 0)
+		{
+			Console.WriteLine($"  {Pending.Count} save(s) never copied, deleted from the staging folders");
+			DiscardPending();
+		}
+
+		var folder = StagingFolder.Public();
+		Cleared(StagingFolder.Clear(folder), "after Excel had gone");
+		if (!Directory.Exists(folder))
+		{
+			return;
+		}
+
+		string? problem = null;
+		try
+		{
+			Privacy.Check(folder);
+			var left = StagingFolder.Count(folder);
+			if (left > 0)
+			{
+				problem = $"{left} file(s) left in {folder}, which couldn't be deleted: delete them before the next run.";
+			}
+		}
+		catch (InvalidOperationException e)
+		{
+			problem = e.Message;
+		}
+
+		if (problem is null)
+		{
+			return;
+		}
+
+		if (!failed)
+		{
+			throw new InvalidOperationException(problem);
+		}
+
+		Console.Error.WriteLine("  " + problem);
+	}
+
+	/// <summary>Says how many files <see cref="StagingFolder.Clear"/> deleted, when it deleted any: the files' names aren't written.</summary>
+	/// <param name="count">The number of files.</param>
+	/// <param name="when">When, such as "before Excel started".</param>
+	private static void Cleared(int count, string when)
+	{
+		if (count > 0)
+		{
+			Console.WriteLine($"  deleted {count} file(s) left in the public staging folder {when}");
 		}
 	}
 
@@ -797,11 +867,13 @@ internal static class ExcelProducer
 	/// The folder Excel saves in, or <see langword="null"/> for <c>%PUBLIC%\CsvHelper.Excel.Corpus</c>. An <c>.xls</c>
 	/// records no folder, so a file that must stay in a scratch folder is staged in it (<see cref="ScratchFolder.Staging"/>).
 	/// </param>
-	/// <exception cref="InvalidOperationException">No Office user name is known, or <c>%PUBLIC%</c> isn't set.</exception>
+	/// <exception cref="InvalidOperationException">
+	/// No Office user name is known, or <c>%PUBLIC%</c> isn't set; or a smoke run fails after the save (<see cref="Privacy.SmokeVariable"/>).
+	/// </exception>
 	internal static void SaveAs(dynamic workbook, string path, int format, string? password, string? writePassword = null, string? staging = null)
 	{
-		Privacy.RequireOfficeName();
-		var folder = staging ?? Directory.CreateDirectory(Path.Combine(Environment.GetEnvironmentVariable("PUBLIC") ?? throw new InvalidOperationException("%PUBLIC% is not set."), "CsvHelper.Excel.Corpus")).FullName;
+		Privacy.RequireOfficeName(saving: true);
+		var folder = staging ?? Directory.CreateDirectory(StagingFolder.Public()).FullName;
 		var staged = Path.Combine(folder, Path.GetFileName(path));
 		File.Delete(staged);
 		workbook.RemovePersonalInformation = true;
@@ -820,6 +892,12 @@ internal static class ExcelProducer
 		}
 
 		Pending.Add((staged, path));
+
+		// The smoke runs before session K2: a failure between a save and its copy, which must leave nothing staged.
+		if (Environment.GetEnvironmentVariable(Privacy.SmokeVariable) == "fail-after-save")
+		{
+			throw new InvalidOperationException($"The smoke run fails here, after Excel saved {Path.GetFileName(path)} and before its copy ({Privacy.SmokeVariable}=fail-after-save).");
+		}
 	}
 
 	/// <summary>Copies the files saved in the staging folders to the corpus, once Excel has closed them.</summary>

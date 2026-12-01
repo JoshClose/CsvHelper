@@ -77,10 +77,11 @@ public class BinaryOracleTests
 	[Fact]
 	public void TakesEveryPlainBinaryWorkbook()
 	{
-		// Excel's nine .xlsb and eighteen .xls of three writers and Windows' compound file, and session K1's built-in names
-		// (two .xlsb and two .xls), whose cells read alike whatever their names say.
-		Assert.Equal(11, PlainBinaries.Count(f => f.EndsWith(".xlsb", StringComparison.Ordinal)));
-		Assert.Equal(20, PlainBinaries.Count(f => f.EndsWith(".xls", StringComparison.Ordinal)));
+		// Excel's nine .xlsb and eighteen .xls of three writers and Windows' compound file, session K1's built-in names (two
+		// .xlsb and two .xls), whose cells read alike whatever their names say, and session K2's fidelity probe, names probe
+		// and guide.xls (two .xlsb and three .xls), with no difference to list; K2's other binaries are CorpusSets.AnswersOnly.
+		Assert.Equal(13, PlainBinaries.Count(f => f.EndsWith(".xlsb", StringComparison.Ordinal)));
+		Assert.Equal(23, PlainBinaries.Count(f => f.EndsWith(".xls", StringComparison.Ordinal)));
 		Assert.All(PlainBinaries, f => Assert.Equal(f.EndsWith(".xlsb", StringComparison.Ordinal) ? ExcelFileFormat.Xlsb : ExcelFileFormat.Xls, Format(f)));
 		Assert.All(Differences.Select(d => d.File).Concat(Failures.Select(f => f.File)), f => Assert.Contains(f, PlainBinaries));
 
@@ -279,14 +280,19 @@ public class BinaryOracleTests
 		return copy;
 	}
 
-	/// <summary>Whether a corpus file is a plain binary workbook: an <c>.xlsb</c> or <c>.xls</c> outside <c>display/</c>, <c>encrypted/</c> and the short records' probes.</summary>
+	/// <summary>
+	/// Whether a corpus file is a plain binary workbook: an <c>.xlsb</c> or <c>.xls</c> outside <c>display/</c>,
+	/// <c>encrypted/</c>, the short records' probes and session K2's files whose only oracle is Excel's answers
+	/// (<see cref="CorpusSets.AnswersOnly"/>).
+	/// </summary>
 	/// <param name="file">The file, relative to the corpus folder.</param>
 	/// <returns>Whether it is one.</returns>
 	private static bool IsPlainBinary(string file) =>
 		(file.EndsWith(".xlsb", StringComparison.Ordinal) || file.EndsWith(".xls", StringComparison.Ordinal))
 		&& !file.StartsWith("display/", StringComparison.Ordinal)
 		&& !file.StartsWith("encrypted/", StringComparison.Ordinal)
-		&& !CorpusSets.IsShortProbe(file);
+		&& !CorpusSets.IsShortProbe(file)
+		&& !CorpusSets.AnswersOnly.Contains(file, StringComparer.Ordinal);
 
 	/// <summary>The format CsvHelper.Excel opens a corpus workbook as.</summary>
 	/// <param name="file">The workbook, relative to the corpus folder.</param>

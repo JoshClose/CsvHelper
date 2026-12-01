@@ -140,11 +140,30 @@ internal static class Privacy
 	}
 
 	/// <summary>
-	/// Fails when no Office user name is known, from the registry or from an Excel the tool started: as each Excel starts
-	/// and before anything is saved with it, since Excel writes the name (R4 of K1's review).
+	/// The environment variable of the smoke runs before session K2 (K1's record, "Left for later steps"), which make the code
+	/// only Excel runs fail where it must: <c>no-office-name</c> takes no Office user name for known, as each Excel starts and
+	/// at each save; <c>no-office-name-at-save</c> at each save alone; <c>fail-after-save</c> fails each save after Excel saved
+	/// it and before its copy (<see cref="ExcelProducer.SaveAs"/>). Each only makes a run fail sooner; none is set otherwise.
 	/// </summary>
+	public const string SmokeVariable = "CSVHELPER_CORPUS_SMOKE";
+
+	/// <summary>
+	/// Fails when no Office user name is known, from the registry or from an Excel the tool started: as each Excel starts
+	/// and before anything is saved with it, since Excel writes the name (R4 of K1's review). A smoke run can make it fail
+	/// as if none were known (<see cref="SmokeVariable"/>).
+	/// </summary>
+	/// <param name="saving">Whether a save asks, rather than an Excel starting.</param>
 	/// <exception cref="InvalidOperationException">None is known.</exception>
-	public static void RequireOfficeName() => PrivacyScan.RequireOfficeName(OfficeNames);
+	public static void RequireOfficeName(bool saving = false)
+	{
+		var smoke = Environment.GetEnvironmentVariable(SmokeVariable);
+		if (smoke == "no-office-name" || (saving && smoke == "no-office-name-at-save"))
+		{
+			PrivacyScan.RequireOfficeName([]);
+		}
+
+		PrivacyScan.RequireOfficeName(OfficeNames);
+	}
 
 	/// <summary>Where the check's Office user names and companies came from, without them, for the output.</summary>
 	/// <returns>The text, such as <c>Office's user name: read from the registry; Excel's is the same; Office's company: none</c>.</returns>

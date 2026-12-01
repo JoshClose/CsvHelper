@@ -77,7 +77,9 @@
 	<!-- The corpus tool's code for Phase 10's session K1 that needs neither Excel nor Windows: the privacy check's rule for an
 	     encrypted .xls, the scrub of a FileSharing record's user name, a stream written over in its own sectors, and the
 	     built-in names' patched copies, which Corpus/CorpusToolTests.cs tests on files the tests make; and the privacy
-	     check's search, the output's masked profile folder and the scratch folder, which Corpus/CorpusPrivacyTests.cs tests. -->
+	     check's search, the output's masked profile folder and the scratch folder, which Corpus/CorpusPrivacyTests.cs tests;
+	     and its code for session K2 that needs neither, the function catalog, its source workbook, the binary formula
+	     records' reader and the guide probes' patches, which Corpus/CorpusToolK2Tests.cs tests. -->
 	<ItemGroup>
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\XlsStream.cs" Link="Corpus\XlsStream.cs" />
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\FileSharingScrub.cs" Link="Corpus\FileSharingScrub.cs" />
@@ -86,6 +88,12 @@
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\PrivacyScan.cs" Link="Corpus\PrivacyScan.cs" />
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\ProfileMaskingWriter.cs" Link="Corpus\ProfileMaskingWriter.cs" />
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\ScratchFolder.cs" Link="Corpus\ScratchFolder.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\FunctionCatalog.cs" Link="Corpus\FunctionCatalog.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\CatalogWorkbook.cs" Link="Corpus\CatalogWorkbook.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\FormulaRecords.cs" Link="Corpus\FormulaRecords.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\GuideProbes.cs" Link="Corpus\GuideProbes.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\ProbesK2.cs" Link="Corpus\ProbesK2.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\StagingFolder.cs" Link="Corpus\StagingFolder.cs" />
 	</ItemGroup>
 
 	<!-- The benchmarks' workbook writers of text and of the report, and NCsvPerf's data, for the tests that check the writers

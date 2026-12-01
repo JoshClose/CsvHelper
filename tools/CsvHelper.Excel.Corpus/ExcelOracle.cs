@@ -428,23 +428,37 @@ internal static class ExcelOracle
 	/// <summary>
 	/// What Excel says it repaired, from the log it writes in the temporary folder: each record, such as "Repaired Records:
 	/// Cell information from /xl/worksheets/sheet2.xml part". The log's summary, which names the file's full path, is left out.
+	/// The logs written since the repair started are deleted once read, since each names the repaired file's full path, the
+	/// user's profile folder among them (K2's review, N8).
 	/// </summary>
 	/// <param name="since">When the repair started.</param>
 	/// <returns>The records.</returns>
 	internal static List<string> RepairRecords(DateTime since)
 	{
-		var log = new DirectoryInfo(Path.GetTempPath()).EnumerateFiles("error*.xml")
+		var logs = new DirectoryInfo(Path.GetTempPath()).EnumerateFiles("error*.xml")
 			.Where(f => f.LastWriteTime >= since)
 			.OrderByDescending(f => f.LastWriteTime)
-			.FirstOrDefault();
-		if (log is null)
+			.ToList();
+		if (logs.Count == 0)
 		{
 			return [];
 		}
 
-		var xml = System.Xml.Linq.XDocument.Load(log.FullName);
+		var xml = System.Xml.Linq.XDocument.Load(logs[0].FullName);
+		List<string> records = [.. xml.Descendants().Where(e => e.Name.LocalName is "repairedRecord" or "removedRecord").Select(e => e.Value)];
+		foreach (var log in logs)
+		{
+			try
+			{
+				log.Delete();
+			}
+			catch (IOException)
+			{
+				// Excel still holds it: it stays, as every log did before.
+			}
+		}
 
-		return [.. xml.Descendants().Where(e => e.Name.LocalName is "repairedRecord" or "removedRecord").Select(e => e.Value)];
+		return records;
 	}
 
 	/// <summary>Writes a worksheet's answers: its name, and each cell of its used range with a value or a formula.</summary>
@@ -740,6 +754,12 @@ internal static class ExcelOracle
 				var error = Errors.TryGetValue(code - ErrorScode, out var known) ? known : (string)cell.Text;
 				json.WriteString("value2", error);
 				type = "error";
+
+				break;
+			case double number when double.IsNaN(number) || double.IsInfinity(number):
+				// JSON has no NaN or infinity, which no Excel file held before session K2's guide probes: their text, and a type of their own.
+				json.WriteString("value2", number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+				type = "nonfinite";
 
 				break;
 			case double number:

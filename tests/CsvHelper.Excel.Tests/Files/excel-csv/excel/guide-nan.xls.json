@@ -1,0 +1,14 @@
+{
+  "file": "excel/guide-nan.xls",
+  "sha256": "abb7bc24c1208f1d709d8dde56223554f505a9a892a4684658b3d677997b2fdc",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Guide",
+      "used": "A1:C5",
+      "bom": true,
+      "csv": "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345,#NUM!,#N/A\r\ncontrol,0.223456789,#N/A\r\n,0.323456789,#N/A\r\n,0.423456789,#N/A\r\n,0.523456789,\r\n"
+    }
+  ]
+}

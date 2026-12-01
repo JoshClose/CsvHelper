@@ -13,15 +13,33 @@ internal static class CorpusSets
 	/// <summary>
 	/// The plain twins of Excel's probes, saved from the workbooks the <c>excel-binary</c> and <c>excel-probes</c> commands
 	/// build beside their <c>.xlsb</c> and <c>.xls</c> (the built-in names' probe, and Excel's <c>.xlsx</c> saves of its
-	/// patched copies, which show how Excel reads every built-in code and text), and POI's tiny workbook, which
+	/// patched copies, which show how Excel reads every built-in code and text; session K2's catalog and fidelity probe, and
+	/// Excel's <c>.xlsx</c> saves of their patched copies), and POI's tiny workbook, which
 	/// <c>encrypted/poi-tiny-agile.xlsx</c> encrypts. They are the formats set's, not corpus workbooks: the later steps read
-	/// them against their binary and encrypted copies, and their ranged built-in names would fail the corpus's metadata
-	/// tests (Phase 10's plan of steps 14 to 21, recommendation 5).
+	/// them against their binary and encrypted copies, and their ranged built-in names, structured references and formulas
+	/// without values would fail the corpus's theories (Phase 10's plan of steps 14 to 21, recommendation 5).
 	/// </summary>
 	public static readonly string[] Twins =
 	[
-		"excel/builtin-codes.xlsx", "excel/builtin-names.xlsx", "excel/builtin-texts.xlsx", "excel/dialog.xlsm", "excel/errors.xlsx", "excel/fill.xlsx", "excel/hidden.xlsx",
-		"excel/text.xlsx", "poi/tiny.xlsx",
+		"excel/builtin-codes-more.xlsx", "excel/builtin-codes.xlsx", "excel/builtin-names.xlsx", "excel/builtin-texts-more.xlsx", "excel/builtin-texts.xlsx",
+		"excel/catalog.xlsx", "excel/dialog.xlsm", "excel/digits-xls.xlsx", "excel/digits-xlsb.xlsx", "excel/errors.xlsx", "excel/fidelity.xlsx", "excel/fill.xlsx",
+		"excel/hidden.xlsx", "excel/text.xlsx", "poi/tiny.xlsx",
+	];
+
+	/// <summary>
+	/// Session K2's binary workbooks whose only oracle is Excel's answers, which the other readers' oracles over the plain
+	/// binaries (step 17a's) leave out, as they leave out the short records' probes: the catalog, whose formulas Excel never
+	/// computed and LibreOffice computes on each conversion, <c>NOW()</c> and <c>RAND()</c> among them, so that no difference
+	/// of LibreOffice's could be listed; and the 12 copies the tool rewrote with what Excel never writes: six of one value
+	/// each (Excel reads the NaN and either infinity as <c>#NUM!</c> and the error byte 0x01 as <c>#VALUE!</c>, and refuses
+	/// the files of 0x2C and 0xFF), two of a code page, two of rows' records and two of numbers of 17 digits. The tests'
+	/// <c>AnswersOnlyTests</c> and <c>GuideAnswersTests</c> read each against Excel's answers.
+	/// </summary>
+	public static readonly string[] AnswersOnly =
+	[
+		"excel/catalog.xls", "excel/catalog.xlsb", "excel/digits-xls.xls", "excel/digits-xlsb.xlsb", "excel/guide-cp1200.xls", "excel/guide-cp1252.xls",
+		"excel/guide-error01.xls", "excel/guide-error2c.xls", "excel/guide-errorff.xls", "excel/guide-infinity.xls", "excel/guide-minus-infinity.xls",
+		"excel/guide-nan.xls", "excel/guide-rowafter.xls", "excel/guide-rowbit15.xls",
 	];
 
 	/// <summary>

@@ -21,6 +21,7 @@ internal static class Program
 		       CsvHelper.Excel.Corpus oracle [--set <all|corpus|formats>] [--out <folder>] [--files <folder>]
 		       CsvHelper.Excel.Corpus exports [--set <all|corpus|formats|written>] [--out <folder>] [--files <folder>]
 		       CsvHelper.Excel.Corpus excel-probes --out <folder> [--only <a|b|poi>] [--files <folder>]
+		       CsvHelper.Excel.Corpus excel-probes --session k2 --out <folder> [--only <part>] [--files <folder>]
 		       CsvHelper.Excel.Corpus check [--company <text>] [--files <folder>]
 		       CsvHelper.Excel.Corpus display [--set <all|binary>] [--files <folder>]
 		       CsvHelper.Excel.Corpus written [--threads <n> | --parallel <n>] [--out <folder>] [--files <folder>]
@@ -44,7 +45,13 @@ internal static class Program
 		                 one to modify), the user's name in its FileSharing record replaced; Excel's answers about them and
 		                 exports of them, and the export of encrypted/poi-cryptoapi.xls. --only a, b or poi makes one part.
 		                 It never reruns excel, excel-binary or excel-encrypted; the files are copied into the corpus by
-		                 hand, and decrypted, compound and check run after
+		                 hand, and decrypted, compound and check run after. --session k2 makes Phase 10's session K2 instead,
+		                 into --out's corpus folder, its sources and reports into its session folder: the NOW() smoke run and
+		                 the macro check (--only now, macro); excel/catalog.xlsx, .xlsb and .xls, Excel's saves of the tool's
+		                 workbook of every function, checked (catalog); excel/fidelity.xlsx, .xlsb and .xls and their copies
+		                 with numbers of 17 digits, excel/digits-xlsb and digits-xls (fidelity); probe A's copies with the names
+		                 no file shows, excel/builtin-codes-more and builtin-texts-more (names); excel/guide.xls and the guide
+		                 probes' patched copies (guide); and Excel's answers about them and exports of them
 		  packageassets  Excel: excel/packageassets-1695.xlsx from NCsvPerf's PackageAssets.csv, every column as text
 		  orders         Excel: excel/orders-1000.xlsx, the typed benchmark's first 1,000 orders entered with their types
 		  report         Excel: excel/packageassets-report-250.xlsx, NCsvPerf's first 250 lines laid out as the report
@@ -287,7 +294,21 @@ internal static class Program
 					return 1;
 				}
 
-				ExcelProbes.Write(files, probesOutput, python, Option(args, "--only"));
+				switch (Option(args, "--session"))
+				{
+					case null or "k1":
+						ExcelProbes.Write(files, probesOutput, python, Option(args, "--only"));
+
+						break;
+					case "k2":
+						ExcelProbesK2.Write(files, probesOutput, java, Option(args, "--only"));
+
+						break;
+					default:
+						Console.Error.WriteLine(Usage);
+
+						return 1;
+				}
 
 				break;
 			case "spec":

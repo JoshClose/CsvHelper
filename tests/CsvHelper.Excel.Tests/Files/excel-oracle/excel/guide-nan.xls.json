@@ -1,0 +1,102 @@
+{
+  "file": "excel/guide-nan.xls",
+  "sha256": "abb7bc24c1208f1d709d8dde56223554f505a9a892a4684658b3d677997b2fdc",
+  "excel": "16.0",
+  "build": "20625",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Guide",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B1",
+          "value2": "#NUM!",
+          "type": "error",
+          "text": "#NUM!",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "C1",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A2",
+          "value2": "control",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B2",
+          "value2": 0.223456789,
+          "type": "number",
+          "text": "0.223456789",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C2",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B3",
+          "value2": 0.323456789,
+          "type": "number",
+          "text": "0.323456789",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C3",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B4",
+          "value2": 0.423456789,
+          "type": "number",
+          "text": "0.423456789",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C4",
+          "value2": "#N/A",
+          "type": "error",
+          "text": "#N/A",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B5",
+          "value2": 0.523456789,
+          "type": "number",
+          "text": "0.523456789",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    }
+  ],
+  "names": [],
+  "tables": []
+}

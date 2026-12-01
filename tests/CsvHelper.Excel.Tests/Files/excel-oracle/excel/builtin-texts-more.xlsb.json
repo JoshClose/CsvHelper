@@ -1,0 +1,1395 @@
+{
+  "file": "excel/builtin-texts-more.xlsb",
+  "sha256": "e15eaf0e7597ba420581ab92bb725d40758732f84d4f8ddbffeaa786735a986d",
+  "excel": "16.0",
+  "build": "20625",
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Data",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "Item",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B1",
+          "value2": "Qty",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "C1",
+          "value2": "Price",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "D1",
+          "value2": "Region",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F1",
+          "value2": "own Print_Area",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G1",
+          "value2": 10,
+          "type": "number",
+          "text": "10",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=ROWS(Print_Area)"
+        },
+        {
+          "cell": "A2",
+          "value2": "a",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B2",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C2",
+          "value2": 1.5,
+          "type": "number",
+          "text": "1.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D2",
+          "value2": "South",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F2",
+          "value2": "Auto_Open",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G2",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=ROWS(Auto_Open)"
+        },
+        {
+          "cell": "A3",
+          "value2": "b",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B3",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C3",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D3",
+          "value2": "North",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F3",
+          "value2": "another sheet's Print_Area",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G3",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=ROWS(Plain!Print_Area)"
+        },
+        {
+          "cell": "A4",
+          "value2": "c",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B4",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C4",
+          "value2": 4.5,
+          "type": "number",
+          "text": "4.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D4",
+          "value2": "South",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F4",
+          "value2": "another sheet's own name",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G4",
+          "value2": 0,
+          "type": "number",
+          "text": "0",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM(Other!Local)"
+        },
+        {
+          "cell": "A5",
+          "value2": "d",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B5",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C5",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D5",
+          "value2": "North",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F5",
+          "value2": "another sheet's Criteria",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G5",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=ROWS(Other!Criteria)"
+        },
+        {
+          "cell": "A6",
+          "value2": "e",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B6",
+          "value2": 5,
+          "type": "number",
+          "text": "5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C6",
+          "value2": 7.5,
+          "type": "number",
+          "text": "7.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D6",
+          "value2": "South",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F6",
+          "value2": "last needs quotes",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G6",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM('Data:A B'!A1)"
+        },
+        {
+          "cell": "A7",
+          "value2": "f",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B7",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C7",
+          "value2": 9,
+          "type": "number",
+          "text": "9",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D7",
+          "value2": "North",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F7",
+          "value2": "first needs quotes",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G7",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM('A B:Plain'!A1)"
+        },
+        {
+          "cell": "A8",
+          "value2": "g",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B8",
+          "value2": 7,
+          "type": "number",
+          "text": "7",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C8",
+          "value2": 10.5,
+          "type": "number",
+          "text": "10.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D8",
+          "value2": "South",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F8",
+          "value2": "both need quotes",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G8",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM('A B:C D'!A1)"
+        },
+        {
+          "cell": "A9",
+          "value2": "h",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B9",
+          "value2": 8,
+          "type": "number",
+          "text": "8",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C9",
+          "value2": 12,
+          "type": "number",
+          "text": "12",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D9",
+          "value2": "North",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F9",
+          "value2": "neither needs quotes",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G9",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM(Data:Plain!A1)"
+        },
+        {
+          "cell": "A10",
+          "value2": "i",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B10",
+          "value2": 9,
+          "type": "number",
+          "text": "9",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C10",
+          "value2": 13.5,
+          "type": "number",
+          "text": "13.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "D10",
+          "value2": "South",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "F10",
+          "value2": "a name of sheets",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G10",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5",
+          "formula": "=SUM(Sheets_Both)"
+        }
+      ]
+    },
+    {
+      "name": "A B",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B1",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B2",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    },
+    {
+      "name": "Plain",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B1",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B2",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    },
+    {
+      "name": "C D",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B1",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B2",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    },
+    {
+      "name": "Other",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": "Item",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B1",
+          "value2": "Qty",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "C1",
+          "value2": "Price",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "E1",
+          "value2": "Qty",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G1",
+          "value2": "Item",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "H1",
+          "value2": "Qty",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "I1",
+          "value2": "Price",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "A2",
+          "value2": "a",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B2",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C2",
+          "value2": 1.5,
+          "type": "number",
+          "text": "1.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "E2",
+          "value2": ">2",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "G2",
+          "value2": "c",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "H2",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "I2",
+          "value2": 4.5,
+          "type": "number",
+          "text": "4.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A3",
+          "value2": "b",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B3",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C3",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "G3",
+          "value2": "d",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "H3",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "I3",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A4",
+          "value2": "c",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B4",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C4",
+          "value2": 4.5,
+          "type": "number",
+          "text": "4.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "G4",
+          "value2": "e",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "H4",
+          "value2": 5,
+          "type": "number",
+          "text": "5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "I4",
+          "value2": 7.5,
+          "type": "number",
+          "text": "7.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A5",
+          "value2": "d",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B5",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C5",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A6",
+          "value2": "e",
+          "type": "text",
+          "numberFormat": "General"
+        },
+        {
+          "cell": "B6",
+          "value2": 5,
+          "type": "number",
+          "text": "5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "C6",
+          "value2": 7.5,
+          "type": "number",
+          "text": "7.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A10",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B10",
+          "value2": 1.5,
+          "type": "number",
+          "text": "1.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A11",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B11",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A12",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B12",
+          "value2": 4.5,
+          "type": "number",
+          "text": "4.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A13",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B13",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A14",
+          "value2": 5,
+          "type": "number",
+          "text": "5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B14",
+          "value2": 7.5,
+          "type": "number",
+          "text": "7.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A15",
+          "value2": 6,
+          "type": "number",
+          "text": "6",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B15",
+          "value2": 9,
+          "type": "number",
+          "text": "9",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A16",
+          "value2": 7,
+          "type": "number",
+          "text": "7",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B16",
+          "value2": 10.5,
+          "type": "number",
+          "text": "10.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A17",
+          "value2": 8,
+          "type": "number",
+          "text": "8",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B17",
+          "value2": 12,
+          "type": "number",
+          "text": "12",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A18",
+          "value2": 9,
+          "type": "number",
+          "text": "9",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B18",
+          "value2": 13.5,
+          "type": "number",
+          "text": "13.5",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    },
+    {
+      "name": "Typed",
+      "hiddenRows": [],
+      "hiddenColumns": [],
+      "merged": [],
+      "cells": [
+        {
+          "cell": "A1",
+          "value2": 1,
+          "type": "number",
+          "text": "1",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B1",
+          "value2": 2,
+          "type": "number",
+          "text": "2",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "A2",
+          "value2": 3,
+          "type": "number",
+          "text": "3",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        },
+        {
+          "cell": "B2",
+          "value2": 4,
+          "type": "number",
+          "text": "4",
+          "numberFormat": "General",
+          "category": "G",
+          "elapsed": "1.5"
+        }
+      ]
+    }
+  ],
+  "names": [
+    {
+      "name": "Data!_FilterDatabase",
+      "refersTo": "=Data!$A$1:$D$10",
+      "sheet": "Data",
+      "range": "A1:D10",
+      "visible": false
+    },
+    {
+      "name": "Other!_FilterDatabase",
+      "refersTo": "=Other!$A$1:$C$6",
+      "sheet": "Other",
+      "range": "A1:C6",
+      "visible": false
+    },
+    {
+      "name": "Plain!_FilterDatabase",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "_FilterDatabase",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "'C D'!_Flagged",
+      "refersTo": "=Data!$A$1:$A$3",
+      "sheet": "Data",
+      "range": "A1:A3",
+      "visible": true
+    },
+    {
+      "name": "Plain!Auto_Activate",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Auto_Activate",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Plain!Auto_Close",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Auto_Close",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Plain!Auto_Deactivate",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Auto_Deactivate",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Plain!Auto_Open",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Auto_Open",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Plain!Consolidate_Area",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Consolidate_Area",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Other!Criteria",
+      "refersTo": "=Other!$E$1:$E$2",
+      "sheet": "Other",
+      "range": "E1:E2",
+      "visible": true
+    },
+    {
+      "name": "Plain!Criteria",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Criteria",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Plain!Data_Form",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Data_Form",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Plain!Database",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Database",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Other!Extract",
+      "refersTo": "=Other!$G$1:$I$1",
+      "sheet": "Other",
+      "range": "G1:I1",
+      "visible": true
+    },
+    {
+      "name": "Plain!Extract",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Extract",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "'C D'!Flagged_Name",
+      "refersTo": "=Data!$A$1:$A$2",
+      "sheet": "Data",
+      "range": "A1:A2",
+      "visible": true
+    },
+    {
+      "name": "Other!Local",
+      "refersTo": "=Other!$A$1",
+      "sheet": "Other",
+      "range": "A1",
+      "visible": true
+    },
+    {
+      "name": "'A B'!Print_Area",
+      "refersTo": "=Data!$A$1:$A$4",
+      "sheet": "Data",
+      "range": "A1:A4",
+      "visible": true
+    },
+    {
+      "name": "Data!Print_Area",
+      "refersTo": "=Data!$A$1:$D$10",
+      "sheet": "Data",
+      "range": "A1:D10",
+      "visible": true
+    },
+    {
+      "name": "Plain!Print_Area",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Typed!Print_Area",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Data!Print_Titles",
+      "refersTo": "=Data!$A:$A,Data!$1:$1",
+      "sheet": "Data",
+      "range": "A:A,1:1",
+      "visible": true
+    },
+    {
+      "name": "Plain!Print_Titles",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Typed!Print_Titles",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Plain!Recorder",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Recorder",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Rel_Column",
+      "refersTo": "=Data!XFD:XFD",
+      "sheet": "Data",
+      "range": "XFD:XFD",
+      "visible": true
+    },
+    {
+      "name": "Rel_DownRight",
+      "refersTo": "=Data!B2",
+      "sheet": "Data",
+      "range": "B2",
+      "visible": true
+    },
+    {
+      "name": "Rel_Left",
+      "refersTo": "=Data!XFD1",
+      "sheet": "Data",
+      "range": "XFD1",
+      "visible": true
+    },
+    {
+      "name": "Rel_Row",
+      "refersTo": "=Data!1048576:1048576",
+      "sheet": "Data",
+      "range": "1048576:1048576",
+      "visible": true
+    },
+    {
+      "name": "Rel_Up",
+      "refersTo": "=Data!A1048576",
+      "sheet": "Data",
+      "range": "A1048576",
+      "visible": true
+    },
+    {
+      "name": "Rel_UpLeft",
+      "refersTo": "=Data!XFD1048576",
+      "sheet": "Data",
+      "range": "XFD1048576",
+      "visible": true
+    },
+    {
+      "name": "Plain!Sheet_Title",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Sheet_Title",
+      "refersTo": "=Plain!$A$1:$B$2",
+      "sheet": "Plain",
+      "range": "A1:B2",
+      "visible": true
+    },
+    {
+      "name": "Sheets_Both",
+      "refersTo": "='A B:C D'!$A$1",
+      "visible": true
+    },
+    {
+      "name": "Sheets_First",
+      "refersTo": "='A B:Plain'!$A$1",
+      "visible": true
+    },
+    {
+      "name": "Sheets_Last",
+      "refersTo": "='Data:A B'!$A$1",
+      "visible": true
+    },
+    {
+      "name": "Sheets_Neither",
+      "refersTo": "=Data:Plain!$A$1",
+      "visible": true
+    },
+    {
+      "name": "Simple",
+      "refersTo": "=Data!$A$1:$B$2",
+      "sheet": "Data",
+      "range": "A1:B2",
+      "visible": true
+    }
+  ],
+  "tables": []
+}

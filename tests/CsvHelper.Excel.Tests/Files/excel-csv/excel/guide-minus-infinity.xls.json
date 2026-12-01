@@ -1,0 +1,14 @@
+{
+  "file": "excel/guide-minus-infinity.xls",
+  "sha256": "aec3aa736440c370925d4e6d698bbf5c63df85165b9fde34d73f1ebdb4fa8c1f",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Guide",
+      "used": "A1:C5",
+      "bom": true,
+      "csv": "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345,#NUM!,#N/A\r\ncontrol,0.223456789,#N/A\r\n,0.323456789,#N/A\r\n,0.423456789,#N/A\r\n,0.523456789,\r\n"
+    }
+  ]
+}

@@ -2618,6 +2618,34 @@
       "issues": []
     },
     {
+      "file": "excel/builtin-codes-more.xls",
+      "sha256": "9b3a449f87ff133722fc05747a7cdbed9627dabe2e856ae05f99ba0808306a88",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "47440696ce06de39a326adccfb498f71cd282f0cffd035738bfae062f85199e1"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "6e33858a08b18e31c1e9bb3fc043c55e71dae466f67d19934127073fc4783ab1"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 24670,
+          "sha256": "8a423f67a6d91d91d28c1dee0c9faad082bc6feb48a20ff373218013ec93e31e"
+        }
+      ],
+      "issues": []
+    },
+    {
       "file": "excel/builtin-codes.xls",
       "sha256": "39e040b85bb1c19d3c23f3fec43e13f09c5dc11bd5c620ee494d454fb5110b9e",
       "version": 3,
@@ -2674,6 +2702,34 @@
       "issues": []
     },
     {
+      "file": "excel/catalog.xls",
+      "sha256": "8bd6619e459cdbda2caed0433ac7701d3340adee903264f4da4a384265909aa4",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "cf0ac69ca6b6f07afd6f9d8397b67fb47160571cf7adcf731e1fa65ef7e58271"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "dfd13ea4fda26175aa2bd115bf804eb903931c98700d373b33bb757cb3dbc8d1"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 80863,
+          "sha256": "f0f2ef9183e052366a893166b2d67dc9e0e09273454b2b69a35d5abfb4cb5828"
+        }
+      ],
+      "issues": []
+    },
+    {
       "file": "excel/dialog.xls",
       "sha256": "08a04ef1170a3c4439f78070049eaad566d27513f2f0ee208b862972c69be615",
       "version": 3,
@@ -2697,6 +2753,34 @@
           "type": "stream",
           "size": 18263,
           "sha256": "78bead4815fcaa5fcdbea27e41d3866346ec97a06eda09458498857405791a29"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/digits-xls.xls",
+      "sha256": "36671275e8cb3938816a69020d4cb1594b4b8536553bf314df82c46e3a1357c9",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "787185c7f1753f10c22d2b5a1c78760ef89139fc01ced8ca6d753fd5e72cdc61"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "3d1cab68be61a195a808c5113678d86a91a9ac8a47c0a4c863a3725b99935893"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 39719,
+          "sha256": "d27c31c8c611a9a0754613c450240396fccdd7161b6a999f542d5659bc110c29"
         }
       ],
       "issues": []
@@ -2792,6 +2876,34 @@
       "issues": []
     },
     {
+      "file": "excel/fidelity.xls",
+      "sha256": "4abd283f108618ff9c6a6ccfe88f5e0cd69b7e00cea8a57d3491326580c92492",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "787185c7f1753f10c22d2b5a1c78760ef89139fc01ced8ca6d753fd5e72cdc61"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "3d1cab68be61a195a808c5113678d86a91a9ac8a47c0a4c863a3725b99935893"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 39719,
+          "sha256": "b26408c263e094157518dcc4aebc21d5aa5296fc133aedb3b79bdd6d24f857b7"
+        }
+      ],
+      "issues": []
+    },
+    {
       "file": "excel/fill.xls",
       "sha256": "72cb2c469216591108de8c69b5be2a9d74b33408a9839126aff84827e5141f13",
       "version": 3,
@@ -2815,6 +2927,314 @@
           "type": "stream",
           "size": 19652,
           "sha256": "3d47940e93af38ff650519a6565c1986b9c118ea30a2503d4d4df1a335f6976d"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-cp1200.xls",
+      "sha256": "02d372450c3e45af5b7b2e1fc95f90341102432d70785474e28b2e26bd7af405",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "388c510bdaf3d2f11eced83b800384cd13f8a263d0ce88440399653a2e9767d6"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-cp1252.xls",
+      "sha256": "8fce18a5e1ed0169da573ee75b8f991952affb72755c6121a5647252e6d4b631",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "c9b57e1b2c403652994baa57e7e25ab356b17984f4dcddf478fa5b917fe025cf"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-error01.xls",
+      "sha256": "34941c1d0d89aba97ab320b2cfa84d69f773af185a2e2c1dea4c11ef73a5ea37",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "5f94448ee037e76a32eebe23bf2a1be7155be1ff137ccf6d987ed7ee8af6ef88"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-error2c.xls",
+      "sha256": "505e04754723a7c5a026943af9190d274ee8bafd67adccb728671caef2e41267",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "c5a6ca9c2f658b9c6087fbea8957ec86ff5bb85f17b245ca565a4ecddc425818"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-errorff.xls",
+      "sha256": "c862c4644528909d122d27b2113c5340e3ee75a017a951db67c4ab299cb0bb26",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "4139c70f9920d7d42c2bda346673ceac8fd4a8eaf5dabeb149e4acb804881541"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-infinity.xls",
+      "sha256": "30f139ec6724ecce9ed4f5705f6b48adf105f3627e405040bb0892394446f073",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "7238bd25827b8b9b674e741a98807f2cc22b2feccb0e7a1603a004876304fe16"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-minus-infinity.xls",
+      "sha256": "aec3aa736440c370925d4e6d698bbf5c63df85165b9fde34d73f1ebdb4fa8c1f",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "2c9390e0f3502da103c7e3ebd7a2b25e915177b4513411fb4f1273a644b7d3be"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-nan.xls",
+      "sha256": "abb7bc24c1208f1d709d8dde56223554f505a9a892a4684658b3d677997b2fdc",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "14a5bbb6f60207c941e2b4f44e8f540a7faa2ed219ef7e3c271fbb5f7d4121a5"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-rowafter.xls",
+      "sha256": "425392d64a29569ed7c480db79269d50cb09429e94bc37b2fd2b71804e5ba92c",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "77d56fa66f51d57fab275dd0da0539cd3b0f63ddeea4e32945806edc01eaede1"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "aff6a4f0ce72902d9959ed3914ca6c86d09b35fc5e3e25d55643747e006d894c"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 18097,
+          "sha256": "b857cefc64866a2a5910ffb8811f91bd4d3eaf193b011b524b0fa65ff4a06119"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide-rowbit15.xls",
+      "sha256": "abcf527051a6cfa658c27eecc002c6f56f08c74e74943c6b8f0b7f1184987e68",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "77d56fa66f51d57fab275dd0da0539cd3b0f63ddeea4e32945806edc01eaede1"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "aff6a4f0ce72902d9959ed3914ca6c86d09b35fc5e3e25d55643747e006d894c"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 18097,
+          "sha256": "cd3147f907039c7aa05c338b13ca3d3961bb523b11d055a9c5f9706cc904c2f3"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "file": "excel/guide.xls",
+      "sha256": "54cc24ef5cbebe9ba0de928ede079316bf9eef5b3e49bceb6bb172b1c4b8d6a9",
+      "version": 3,
+      "sectorSize": 512,
+      "clsid": "00020820-0000-0000-C000-000000000046",
+      "entries": [
+        {
+          "path": "\u0005DocumentSummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "03d022374f36bd72082fc23afc2a6fca7bb357a80b920d5f73c765accf248e35"
+        },
+        {
+          "path": "\u0005SummaryInformation",
+          "type": "stream",
+          "size": 4096,
+          "sha256": "84ff8c85b41388f1b9ff9f86f9b8ea1c55552e3f3e15fe44649fe08cc4f1c6e3"
+        },
+        {
+          "path": "Workbook",
+          "type": "stream",
+          "size": 15971,
+          "sha256": "17545ae2192ce3924385835803c22d6499c36bf90d38a755362b14c81b100b87"
         }
       ],
       "issues": []

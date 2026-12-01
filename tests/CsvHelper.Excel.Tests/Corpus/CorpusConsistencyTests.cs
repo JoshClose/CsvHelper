@@ -223,6 +223,37 @@ public class CorpusConsistencyTests
 	}
 
 	[Fact]
+	public void PinsEveryAnswerAndExportExcelRefusedOrRepaired()
+	{
+		// Every answer (excel-oracle/) and export (excel-csv/) whose workbook Excel refused, or opened only by repairing it,
+		// so that the README's words can't drift from them (K2's review, B1).
+		Assert.Equal(
+			[
+				"encrypted/libreoffice-chart.xls", "excel/guide-error2c.xls", "excel/guide-errorff.xls", "excel/short/short14-error.xlsb", "excel/short/short14-len9.xlsb",
+				"openpyxl/messy.xlsx",
+			],
+			Verdicts("excel-oracle/", "refused"));
+		Assert.Equal(
+			["closedxml/typed.xlsx", "excel/digits-xls.xlsx", "excel/digits-xlsb.xlsx", "excel/short/short61-rstring.xlsb"],
+			Verdicts("excel-oracle/", "repaired"));
+		Assert.Equal(["encrypted/libreoffice-chart.xls", "excel/guide-error2c.xls", "excel/guide-errorff.xls", "openpyxl/messy.xlsx"], Verdicts("excel-csv/", "refused"));
+		Assert.Equal(["closedxml/typed.xlsx", "excel/digits-xls.xlsx", "excel/digits-xlsb.xlsx"], Verdicts("excel-csv/", "repaired"));
+
+		// Excel's .xlsx saves of the 17-digit copies hold A4's formula as 1.79769313486232E+308, past the largest double,
+		// which Excel can't read back: it removes the formula, keeping the value; A5's subnormal it saved as 0, value too.
+		foreach (var file in new[] { "excel/digits-xls.xlsx", "excel/digits-xlsb.xlsx" })
+		{
+			Assert.Equal(
+				["Removed Records: Formula from /xl/worksheets/sheet9.xml part", "Removed Records: Formula from /xl/calcChain.xml part (Calculation properties)"],
+				Json("excel-oracle/" + file + ".json").Element("repaired")!.Elements("item").Select(e => e.Value));
+			var digits = ExcelAnswers.Load(file)!.Sheets["Digits"];
+			Assert.Null(digits[(4, 0)].Formula);
+			Assert.Equal("1.7976931348623157E+308", digits[(4, 0)].Value2);
+			Assert.Equal(("=0", "0"), (digits[(5, 0)].Formula, digits[(5, 0)].Value2));
+		}
+	}
+
+	[Fact]
 	public void ExcelDisplayBinaryJsonAnswersEachBinaryCopy()
 	{
 		var answers = Json("excel-display-binary.json");
@@ -284,6 +315,7 @@ public class CorpusConsistencyTests
 		}
 
 		Assert.All(CorpusSets.Twins, t => Assert.Contains(t, CorpusFiles.Files));
+		Assert.All(CorpusSets.AnswersOnly, a => Assert.Contains(a, CorpusFiles.Files));
 		Assert.All(CorpusSets.CrossChecks, c => Assert.Contains(c, CorpusFiles.Workbooks));
 	}
 
@@ -340,6 +372,24 @@ public class CorpusConsistencyTests
 	/// <param name="name">The member's name.</param>
 	/// <returns>Its text, or <see langword="null"/> when the object has no such member.</returns>
 	private static string? Text(XElement element, string name) => element.Element(name)?.Value;
+
+	/// <summary>
+	/// The workbooks whose answers or exports in a folder carry a verdict: <c>refused</c>, or <c>repaired</c> (an answer's
+	/// list of records, an export's <c>true</c>).
+	/// </summary>
+	/// <param name="folder">The folder, such as <c>excel-oracle/</c>.</param>
+	/// <param name="verdict"><c>refused</c> or <c>repaired</c>.</param>
+	/// <returns>The workbooks, relative to the corpus folder, in order.</returns>
+	private static List<string> Verdicts(string folder, string verdict)
+	{
+		var root = CorpusFiles.PathOf(folder);
+
+		return [.. Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories)
+			.Select(p => p.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, '/').Replace(Path.DirectorySeparatorChar, '/'))
+			.Select(p => p.Substring(0, p.Length - ".json".Length))
+			.Where(f => Json(folder + f + ".json").Element(verdict) is { } e && (e.Value == "true" || e.Elements("item").Any()))
+			.OrderBy(f => f, StringComparer.Ordinal)];
+	}
 
 	/// <summary>A JSON object, read as XML, without some of its members.</summary>
 	/// <param name="element">The object.</param>

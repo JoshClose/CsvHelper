@@ -39,12 +39,12 @@ public class CompoundStructureTests
 	[Fact]
 	public void TakesOlefilesListingOfEveryCompoundFile()
 	{
-		// Every file of the corpus that begins with a compound file's signature, as this test reads the listing: 93 since
-		// session K1. CorpusConsistencyTests checks the record's hashes.
+		// Every file of the corpus that begins with a compound file's signature, as this test reads the listing: 108 since
+		// session K2 (93 since session K1). CorpusConsistencyTests checks the record's hashes.
 		using var reader = JsonReaderWriterFactory.CreateJsonReader(File.ReadAllBytes(CorpusFiles.PathOf("compound.json")), XmlDictionaryReaderQuotas.Max);
 		Assert.Equal("0.47", XElement.Load(reader).Element("olefile")!.Value);
 		Assert.Equal(CorpusFiles.Files.Where(IsCompoundFile), Listings.Value.Keys.OrderBy(f => f, StringComparer.Ordinal));
-		Assert.Equal(93, Listings.Value.Count);
+		Assert.Equal(108, Listings.Value.Count);
 		Assert.NotNull(HeldDirectory);
 
 		// The fields compound.py writes, each compared by ListsWhatOlefileLists: one it adds later fails here until the test
