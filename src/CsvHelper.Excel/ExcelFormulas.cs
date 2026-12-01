@@ -26,6 +26,10 @@ public enum ExcelFormulas
 	/// formula. Newer functions keep the prefix the file stores them with (<c>=_xlfn.XLOOKUP(...)</c>), which Excel
 	/// doesn't show.
 	/// </para>
+	/// <para>
+	/// An <c>.xlsb</c>'s formulas aren't read as text: a workbook or a reader whose options ask for them over one throws
+	/// <see cref="System.NotSupportedException"/>, and its formulas read as their saved values (<see cref="CachedValue"/>).
+	/// </para>
 	/// </remarks>
 	FormulaText,
 }

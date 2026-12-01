@@ -117,25 +117,28 @@ public class ExcelAnswersTests
 
 	/// <summary>
 	/// Checks that CsvHelper.Excel reads every cell of a workbook as Excel does, but the cells <see cref="Differences"/>
-	/// lists: its kind and value, the text of its booleans, errors and serials, and its formula as text. The sheet scanner
-	/// reads with its fast path on (as by default), or with every cell read by its fallback (<c>FastCellCorpusTests</c>).
+	/// (or the list given) lists: its kind and value, the text of its booleans, errors and serials, and its formula as text.
+	/// The sheet scanner reads with its fast path on (as by default), or with every cell read by its fallback
+	/// (<c>FastCellCorpusTests</c>).
 	/// </summary>
 	/// <param name="file">The workbook, relative to <see cref="CorpusFiles.Folder"/>.</param>
 	/// <param name="fastCells">Whether the scanner reads the cells it can through its fast path, rather than every cell token by token.</param>
-	internal static void AssertReadsAsExcelDoes(string file, bool fastCells)
+	/// <param name="readsFormulas">Whether the formulas are read as text and compared: not an <c>.xlsb</c>'s, until Phase 10's step 15.</param>
+	/// <param name="differences">The cells where Excel reads the file otherwise, or <see langword="null"/> for <see cref="Differences"/>.</param>
+	internal static void AssertReadsAsExcelDoes(string file, bool fastCells, bool readsFormulas = true, IReadOnlyList<(string File, string Cell, string Reason)>? differences = null)
 	{
 		var answers = ExcelAnswers.Load(file)!;
 		var ours = CorpusFiles.Read(file, out var date1904, fastCells: fastCells);
-		var formulas = CorpusFiles.Read(file, out _, ExcelFormulas.FormulaText, fastCells);
+		var formulas = readsFormulas ? CorpusFiles.Read(file, out _, ExcelFormulas.FormulaText, fastCells) : null;
 		Assert.Equal(answers.Date1904, date1904);
 		Assert.Equal(answers.Sheets.Keys.OrderBy(k => k, StringComparer.Ordinal), ours.Keys.OrderBy(k => k, StringComparer.Ordinal));
 
-		var differences = new List<string>();
+		var found = new List<string>();
 		foreach (var pair in answers.Sheets)
 		{
 			var (sheet, cells) = (pair.Key, pair.Value);
 			var mine = ours[sheet];
-			var mineFormulas = formulas[sheet];
+			var mineFormulas = formulas?[sheet];
 			foreach (var key in cells.Keys.Union(mine.Keys).OrderBy(k => k.Row).ThenBy(k => k.Column))
 			{
 				var location = new SheetLocation(sheet).Cell(key.Column, key.Row);
@@ -144,7 +147,7 @@ public class ExcelAnswersTests
 				var hasOurs = mine.TryGetValue(key, out var value);
 				if (expected is null != !hasOurs || (expected is { } e && !CorpusFiles.Same(value, e)))
 				{
-					differences.Add($"{location}: ours {(hasOurs ? value.ToString() : "valueless")}, Excel {expected?.ToString() ?? "valueless"}");
+					found.Add($"{location}: ours {(hasOurs ? value.ToString() : "valueless")}, Excel {expected?.ToString() ?? "valueless"}");
 
 					continue;
 				}
@@ -152,8 +155,13 @@ public class ExcelAnswersTests
 				// The text of a boolean or an error, and of the serials shown to the millisecond.
 				if (hasOurs && excel is not null && ShownText(value, excel, date1904) is { } shown && shown != excel.Text)
 				{
-					differences.Add($"{location}: ours shows {shown}, Excel {excel.Text}");
+					found.Add($"{location}: ours shows {shown}, Excel {excel.Text}");
 
+					continue;
+				}
+
+				if (mineFormulas is null)
+				{
 					continue;
 				}
 
@@ -165,14 +173,14 @@ public class ExcelAnswersTests
 
 				if (Shown(ourFormula) != excel?.Formula)
 				{
-					differences.Add($"{location}: ours {ourFormula ?? "no formula"}, Excel {excel?.Formula ?? "no formula"}");
+					found.Add($"{location}: ours {ourFormula ?? "no formula"}, Excel {excel?.Formula ?? "no formula"}");
 				}
 			}
 		}
 
-		var listed = Differences.Where(d => d.File == file).ToList();
-		var unexplained = differences.Where(d => !listed.Any(l => d.StartsWith(l.Cell.EndsWith("!", StringComparison.Ordinal) ? l.Cell : l.Cell + ":", StringComparison.Ordinal))).ToList();
-		var unseen = listed.Where(l => !differences.Any(d => d.StartsWith(l.Cell.EndsWith("!", StringComparison.Ordinal) ? l.Cell : l.Cell + ":", StringComparison.Ordinal))).Select(l => l.Cell).ToList();
+		var listed = (differences ?? Differences).Where(d => d.File == file).ToList();
+		var unexplained = found.Where(d => !listed.Any(l => d.StartsWith(l.Cell.EndsWith("!", StringComparison.Ordinal) ? l.Cell : l.Cell + ":", StringComparison.Ordinal))).ToList();
+		var unseen = listed.Where(l => !found.Any(d => d.StartsWith(l.Cell.EndsWith("!", StringComparison.Ordinal) ? l.Cell : l.Cell + ":", StringComparison.Ordinal))).Select(l => l.Cell).ToList();
 		Assert.True(
 			unexplained.Count == 0 && unseen.Count == 0,
 			$"{file}, fast cells {(fastCells ? "on" : "off")}: not listed:\n{string.Join("\n", unexplained)}\nlisted but not found: [{string.Join(", ", unseen)}]");

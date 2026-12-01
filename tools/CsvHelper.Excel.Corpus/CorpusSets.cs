@@ -23,6 +23,14 @@ internal static class CorpusSets
 	/// </summary>
 	public static readonly string[] CrossChecks = ["excel/orders-1000.xlsx", "excel/packageassets-1695.xlsx", "excel/packageassets-report-250.xlsx"];
 
+	/// <summary>
+	/// The folder of Excel's probes of an <c>.xlsb</c>'s short cell records (Phase 10's step 11, 2026-11-30): Excel's own
+	/// <c>.xlsb</c> files with cell records rewritten short, of the formats set. Excel is asked to read them
+	/// (<c>oracle</c>) but not to export them: it refuses or repairs some, and the others differ from their sources in a
+	/// cell or a few.
+	/// </summary>
+	public const string ShortProbes = "excel/short/";
+
 	/// <summary>The extensions of the Office Open XML workbooks the corpus holds.</summary>
 	private static readonly string[] OpenXml = [".xlsx", ".xlsm", ".xltx"];
 
@@ -64,6 +72,11 @@ internal static class CorpusSets
 		|| file == "excel/encrypted.xlsx"
 		|| (file.StartsWith("encrypted/", StringComparison.Ordinal) && HasExtension(file, OpenXml.Concat(Binary).ToArray()))
 		|| Twins.Contains(file, StringComparer.Ordinal);
+
+	/// <summary>Whether a file is one of the short cell records' probes (<see cref="ShortProbes"/>), which Excel doesn't export.</summary>
+	/// <param name="file">The file, relative to the corpus folder.</param>
+	/// <returns>Whether it is one.</returns>
+	public static bool IsShortProbe(string file) => file.StartsWith(ShortProbes, StringComparison.Ordinal);
 
 	/// <summary>Whether a file's name ends in one of the extensions, ignoring case.</summary>
 	/// <param name="file">The file.</param>

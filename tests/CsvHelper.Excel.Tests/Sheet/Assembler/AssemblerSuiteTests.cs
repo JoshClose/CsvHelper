@@ -394,8 +394,9 @@ public class AssemblerSuiteTests
 	public async Task RejectsColumnRecordsExcelCantOpen()
 	{
 		// A last column before the first, and a first column outside the grid, before it or past it: the sheet's error, with
-		// SheetScanner's messages for a col's min and max, alone or after a good record. As .xlsx reads cols only when hidden
-		// columns are skipped, the records aren't read, or checked, otherwise.
+		// SheetScanner's messages for a col's min and max (BIFF12's, whose exception is thrown, in a BrtColInfo's words, the
+		// same once normalized), alone or after a good record. As .xlsx reads cols only when hidden columns are skipped, the
+		// records aren't read, or checked, otherwise.
 		var row = Row(1, "A");
 		var cases = new (SpecColumn Column, string Detail)[]
 		{
@@ -412,6 +413,7 @@ public class AssemblerSuiteTests
 			{
 				var e = await Assert.ThrowsAsync<CsvFormatException>(() => Assembled.ReadAsync(spec, CellReading.Hidden(rows: false, columns: true)));
 				Assert.Equal($"Sheet Data can't be read at byte # of #: {detail}.", Assembled.Normalize(e.Message));
+				Assert.Contains("a BrtColInfo's ", e.Message);
 				Assert.Null(e.Location);
 				Assert.Equal(0, e.LineNumber);
 

@@ -13,7 +13,7 @@ namespace CsvHelper.Excel.Tests.Corpus;
 public class DisplayAnswersTests
 {
 	/// <summary>The cases whose text differs from Excel's, each with its reason and how many cases it covers on this runtime.</summary>
-	private static readonly (string Reason, Func<DisplayCell, bool> Applies, int Cells)[] Differences =
+	internal static readonly (string Reason, Func<DisplayCell, bool> Applies, int Cells)[] Differences =
 	[
 		("[DBNum1] to [DBNum3] show East Asian numerals, which aren't rendered (Phase 8's decision 8)", c => CodeOf(c).Contains("DBNum"), 16),
 		("a locale code's or B2's calendar or numeral system (Hijri, Arabic-Indic and Thai digits, the Buddhist calendar) isn't rendered (decision 8)",
@@ -104,7 +104,7 @@ public class DisplayAnswersTests
 	/// <summary>A case's code as the set wrote it, or a built-in id's as Excel gives it.</summary>
 	/// <param name="cell">The case.</param>
 	/// <returns>The code.</returns>
-	private static string CodeOf(DisplayCell cell) => cell.Code ?? cell.NumberFormat;
+	internal static string CodeOf(DisplayCell cell) => cell.Code ?? cell.NumberFormat;
 
 	/// <summary>A workbook of the set's column C, the cases' values, by row, as a reader with these options gives them.</summary>
 	/// <param name="file">The workbook.</param>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using CsvHelper.Excel.Tests.Biff;
 using CsvHelper.Excel.Tests.Corpus;
 using CsvHelper.Excel.Tests.Package;
 
@@ -8,8 +9,8 @@ namespace CsvHelper.Excel.Tests.Api;
 
 /// <summary>
 /// The workbook's source (<see cref="WorkbookSource"/>) through the public API: the format of every workbook that opens
-/// (<see cref="ExcelWorkbook.Format"/>), an <c>.xlsb</c> rejected however its package gives its type, and a sheet's
-/// scanner of another format than <c>.xlsx</c>'s (a test double) under <c>ParallelEnumerate</c>, which reads serially.
+/// (<see cref="ExcelWorkbook.Format"/>), an <c>.xlsb</c> read however its package gives its type (Phase 10's step 11), and a
+/// sheet's scanner of another format than <c>.xlsx</c>'s (a test double) under <c>ParallelEnumerate</c>, which reads serially.
 /// </summary>
 public class WorkbookSourceTests
 {
@@ -58,31 +59,44 @@ public class WorkbookSourceTests
 	[InlineData("NoContentTypes", true)]
 	[InlineData("UpperCase", false)]
 	[InlineData("UpperCase", true)]
-	public async Task RejectsAnXlsbHoweverItsTypeIsGiven(string shape, bool async)
+	public async Task ReadsAnXlsbHoweverItsTypeIsGiven(string shape, bool async)
 	{
-		var stream = BinaryPackages.Of(shape).ToStream();
+		// A workbook of BIFF12 parts, its main part typed in each of the ways BinaryPackages shapes it.
+		var stream = XlsbPackage.Shaped(shape).ToStream();
 
-		var e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(stream) : ExcelWorkbook.Open(stream));
-		Assert.Equal(BinaryPackages.Message, e.Message);
+		using var workbook = async ? await ExcelWorkbook.OpenAsync(stream) : ExcelWorkbook.Open(stream);
+		Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
+		using var reader = await workbook.OpenReaderAsync(async, new ExcelReaderOptions { Csv = new() { HasHeader = false } });
+		Assert.Equal(["A1|B1", "A2|B2"], await reader.ReadAllAsync(async));
+
+		// The XML workbook of the same shapes is told an .xlsb too, and read as one: its part isn't BIFF12's.
+		var xml = BinaryPackages.Of(shape).ToStream();
+		var e = await Assert.ThrowsAsync<InvalidDataException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(xml) : ExcelWorkbook.Open(xml));
+		Assert.StartsWith($"The records of {(shape == "UpperCase" ? "xl/Workbook.BIN" : "xl/workbook.bin")} can't be read at byte ", e.Message);
 
 		// The open failed, so the caller's stream is left open, the caller's to dispose.
-		Assert.True(stream.CanRead);
+		Assert.True(xml.CanRead);
 	}
 
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task RejectsExcelsXlsbWithOrWithoutItsContentTypes(bool async)
+	public async Task ReadsExcelsXlsbWithOrWithoutItsContentTypes(bool async)
 	{
 		// Excel gives binary.xlsb's main part its type by a Default for bin; without content types, its name, xl/workbook.bin, tells.
 		var path = CorpusFiles.PathOf("excel/binary.xlsb");
-		var e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(path) : ExcelWorkbook.Open(path));
-		Assert.Equal(BinaryPackages.Message, e.Message);
-
 		var untyped = Without(File.ReadAllBytes(path), "[Content_Types].xml");
-		e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(untyped) : ExcelWorkbook.Open(untyped));
-		Assert.Equal(BinaryPackages.Message, e.Message);
-		Assert.True(untyped.CanRead);
+		var records = new List<List<string>>();
+		foreach (var open in new Func<Task<ExcelWorkbook>>[] { async () => async ? await ExcelWorkbook.OpenAsync(path) : ExcelWorkbook.Open(path), async () => async ? await ExcelWorkbook.OpenAsync(untyped) : ExcelWorkbook.Open(untyped) })
+		{
+			using var workbook = await open();
+			Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
+			using var reader = await workbook.OpenReaderAsync(async);
+			records.Add(await reader.ReadAllAsync(async));
+		}
+
+		Assert.Equal(records[0], records[1]);
+		Assert.NotEmpty(records[0]);
 	}
 
 	[Theory]

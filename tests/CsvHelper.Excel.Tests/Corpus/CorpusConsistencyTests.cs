@@ -99,9 +99,10 @@ public class CorpusConsistencyTests
 				.Select(f => f.Substring(folder.Length, f.Length - folder.Length - ".json".Length)),
 			StringComparer.Ordinal);
 
-		// The exports leave out the encrypted workbooks whose open could have prompted.
+		// The exports leave out the encrypted workbooks whose open could have prompted, and the short cell records' probes.
 		var asked = new HashSet<string>(
-			CorpusFiles.Files.Where(f => CorpusSets.IsAnsweredCorpusWorkbook(f) || (CorpusSets.IsFormatsWorkbook(f) && (includesMayPrompt || Encrypted.Find(f) is not { MayPrompt: true }))),
+			CorpusFiles.Files.Where(f =>
+				CorpusSets.IsAnsweredCorpusWorkbook(f) || (CorpusSets.IsFormatsWorkbook(f) && (includesMayPrompt || (Encrypted.Find(f) is not { MayPrompt: true } && !CorpusSets.IsShortProbe(f))))),
 			StringComparer.Ordinal);
 		var missing = asked.Where(f => !answered.Contains(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
 		var orphans = answered.Where(f => !asked.Contains(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();

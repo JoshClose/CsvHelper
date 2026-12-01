@@ -108,27 +108,26 @@ internal static class CorpusFiles
 	public static string PathOf(string file) => Path.Combine(Folder, file);
 
 	/// <summary>
-	/// Reads every worksheet of a workbook with CsvHelper.Excel's own layers (the package, the workbook part, the styles,
-	/// the shared strings and the sheet scanner), so that each cell's kind can be compared, not only its text.
+	/// Reads every worksheet of a workbook with CsvHelper.Excel's own layers (the workbook's source of its format, the
+	/// styles, the shared strings and the format's sheet scanner), so that each cell's kind can be compared, not only its
+	/// text.
 	/// </summary>
 	/// <param name="file">The workbook, relative to <see cref="Folder"/>.</param>
 	/// <param name="date1904">Whether the workbook uses the 1904 date system.</param>
 	/// <param name="formulas">What cells with a formula read as: their cached values, or their formulas.</param>
-	/// <param name="fastCells">Whether the scanner reads the cells it can through its fast path, rather than every cell token by token.</param>
+	/// <param name="fastCells">Whether an <c>.xlsx</c>'s scanner reads the cells it can through its fast path, rather than every cell token by token.</param>
 	/// <returns>The cells with a value of each worksheet.</returns>
 	public static SheetCells Read(string file, out bool date1904, ExcelFormulas formulas = ExcelFormulas.CachedValue, bool fastCells = true)
 	{
-		using var archive = SyncOrAsync.Result(PackageArchive.OpenAsync(PathOf(file), Packages.Limits, false, CancellationToken.None));
-		var workbook = SyncOrAsync.Result(WorkbookPart.LoadAsync(archive, Packages.Limits, false, CancellationToken.None));
-		var styles = SyncOrAsync.Result(StyleTable.LoadAsync(archive, workbook.StylesPart, Packages.Limits, false, CancellationToken.None));
-		var strings = SyncOrAsync.Result(SharedStrings.LoadAsync(archive, workbook.SharedStringsPart, Packages.Limits, false, CancellationToken.None));
-		date1904 = workbook.Date1904;
+		using var source = OpenSource(file);
+		var styles = SyncOrAsync.Result(source.LoadStylesAsync(Packages.Limits, false, CancellationToken.None));
+		var strings = SyncOrAsync.Result(source.LoadSharedStringsAsync(Packages.Limits, false, CancellationToken.None));
+		date1904 = source.Date1904;
 		var result = new SheetCells();
-		foreach (var sheet in workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.PartName is not null))
+		foreach (var sheet in source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.PartName is not null))
 		{
-			var stream = SyncOrAsync.Result(archive.OpenPartAsync(sheet.PartName!, false, Packages.Limits, false, CancellationToken.None));
-			var xml = new XmlScanner(new XmlWindow(stream, sheet.PartName!, Packages.Limits.MaxPartSize));
-			using var scanner = new SheetScanner(xml, sheet.Name, strings, styles, true, stream, workbook.Date1904, ExcelErrorCells.Text, formulas, fastCells: fastCells);
+			var options = new SheetScanOptions { Limits = Packages.Limits, Formulas = formulas, SkipEmptyRows = true, Strings = strings, Styles = styles, FastCells = fastCells };
+			using var scanner = SyncOrAsync.Result(source.OpenScannerAsync(sheet, options, false, CancellationToken.None));
 			var captured = new Captured(int.MaxValue);
 			Sheets.FillAllAsync(scanner, captured, false).GetAwaiter().GetResult();
 			var cells = new Dictionary<(long, int), CellValue>();
@@ -153,27 +152,38 @@ internal static class CorpusFiles
 	/// <summary>
 	/// Reads every worksheet's hidden rows and columns and merged ranges with CsvHelper.Excel's own layers: the rows a read
 	/// that keeps empty rows gives, less those a read that skips hidden rows gives; the columns the layout of a read that
-	/// skips hidden columns leaves out; and the ranges <see cref="MergedCells"/> finds.
+	/// skips hidden columns leaves out; and the ranges the workbook's source finds (<see cref="MergedCells"/>, or an
+	/// <c>.xlsb</c>'s pre-pass).
 	/// </summary>
 	/// <param name="file">The workbook, relative to <see cref="Folder"/>.</param>
-	/// <param name="fastCells">Whether the scanners read the cells they can through their fast path, rather than every cell token by token.</param>
+	/// <param name="fastCells">Whether an <c>.xlsx</c>'s scanners read the cells they can through their fast path, rather than every cell token by token.</param>
 	/// <returns>Each worksheet's structure, by name.</returns>
 	public static Dictionary<string, SheetStructure> Structures(string file, bool fastCells = true)
 	{
-		using var archive = SyncOrAsync.Result(PackageArchive.OpenAsync(PathOf(file), Packages.Limits, false, CancellationToken.None));
-		var workbook = SyncOrAsync.Result(WorkbookPart.LoadAsync(archive, Packages.Limits, false, CancellationToken.None));
-		var styles = SyncOrAsync.Result(StyleTable.LoadAsync(archive, workbook.StylesPart, Packages.Limits, false, CancellationToken.None));
-		var strings = SyncOrAsync.Result(SharedStrings.LoadAsync(archive, workbook.SharedStringsPart, Packages.Limits, false, CancellationToken.None));
+		using var source = OpenSource(file);
+
+		return Structures(source, fastCells);
+	}
+
+	/// <summary>Reads every worksheet's hidden rows and columns and merged ranges of a workbook's source, as <see cref="Structures(string, bool)"/> reads a corpus file's.</summary>
+	/// <param name="source">The workbook's source, which the caller disposes.</param>
+	/// <param name="fastCells">Whether an <c>.xlsx</c>'s scanners read the cells they can through their fast path, rather than every cell token by token.</param>
+	/// <returns>Each worksheet's structure, by name.</returns>
+	public static Dictionary<string, SheetStructure> Structures(WorkbookSource source, bool fastCells = true)
+	{
+		var styles = SyncOrAsync.Result(source.LoadStylesAsync(Packages.Limits, false, CancellationToken.None));
+		var strings = SyncOrAsync.Result(source.LoadSharedStringsAsync(Packages.Limits, false, CancellationToken.None));
 		var result = new Dictionary<string, SheetStructure>();
-		foreach (var sheet in workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.PartName is not null))
+		foreach (var sheet in source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.PartName is not null))
 		{
 			List<CapturedRecord> Records(bool skipHidden, out SheetLayout? layout)
 			{
-				var stream = SyncOrAsync.Result(archive.OpenPartAsync(sheet.PartName!, false, Packages.Limits, false, CancellationToken.None));
-				var xml = new XmlScanner(new XmlWindow(stream, sheet.PartName!, Packages.Limits.MaxPartSize));
-				using var scanner = new SheetScanner(
-					xml, sheet.Name, strings, styles, false, stream, workbook.Date1904, layout: skipHidden ? SheetLayout.Sheet : null, skipHiddenRows: skipHidden,
-					skipHiddenColumns: skipHidden, fastCells: fastCells);
+				var options = new SheetScanOptions
+				{
+					Limits = Packages.Limits, Layout = skipHidden ? SheetLayout.Sheet : null, SkipHiddenRows = skipHidden, SkipHiddenColumns = skipHidden, Strings = strings,
+					Styles = styles, FastCells = fastCells,
+				};
+				using var scanner = SyncOrAsync.Result(source.OpenScannerAsync(sheet, options, false, CancellationToken.None));
 				var captured = new Captured(int.MaxValue);
 				Sheets.FillAllAsync(scanner, captured, false).GetAwaiter().GetResult();
 				layout = scanner.Layout;
@@ -191,12 +201,26 @@ internal static class CorpusFiles
 				hiddenColumns[shown.ColumnOf(field)] = false;
 			}
 
-			var merged = SyncOrAsync.Result(MergedCells.LoadAsync(archive, sheet.PartName!, sheet.Name, Packages.Limits, false, CancellationToken.None));
+			var merged = SyncOrAsync.Result(source.LoadMergedCellsAsync(sheet, Packages.Limits, true, false, CancellationToken.None));
 			var ranges = merged?.Ranges.Where(r => r.RowCount > 1 || r.ColumnCount > 1).Select(r => r.ToString()) ?? [];
 			result[sheet.Name] = new SheetStructure(lastRow, hiddenRows, hiddenColumns, [.. ranges]);
 		}
 
 		return result;
+	}
+
+	/// <summary>
+	/// Opens a corpus workbook's source, of its format (<see cref="WorkbookSource.OpenAsync"/>), under <see cref="Packages.Limits"/>,
+	/// as an open through the public API makes it.
+	/// </summary>
+	/// <param name="file">The workbook, relative to <see cref="Folder"/>.</param>
+	/// <returns>The source, which owns the file.</returns>
+	public static WorkbookSource OpenSource(string file)
+	{
+		var options = new ExcelReaderOptions { MaxPartSize = Packages.Limits.MaxPartSize, MaxUncompressedSize = Packages.Limits.MaxUncompressedSize };
+		var input = SyncOrAsync.Result(WorkbookInput.OpenAsync(PathOf(file), options.Limits, false, CancellationToken.None));
+
+		return SyncOrAsync.Result(WorkbookSource.OpenAsync(input, options, false, CancellationToken.None));
 	}
 
 	/// <summary>

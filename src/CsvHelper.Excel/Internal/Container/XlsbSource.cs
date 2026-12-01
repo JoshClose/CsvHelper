@@ -6,20 +6,23 @@ namespace CsvHelper.Excel;
 
 /// <summary>
 /// The source of an <c>.xlsb</c> workbook (Excel's binary workbook, BIFF12): its package, as an <c>.xlsx</c>'s, with the
-/// binary loaders of its workbook part (<see cref="XlsbWorkbook"/>), styles (<see cref="XlsbStyles"/>) and shared strings
-/// (<see cref="XlsbStrings"/>).
+/// binary loaders of its workbook part and tables (<see cref="XlsbWorkbook"/>, <see cref="XlsbTables"/>), styles
+/// (<see cref="XlsbStyles"/>) and shared strings (<see cref="XlsbStrings"/>), and of its worksheets: their scanner
+/// (<see cref="XlsbSheetScanner"/>), merged ranges (<see cref="XlsbMergedCells"/>) and stated dimension
+/// (<see cref="XlsbDimension"/>). The open's dispatch
+/// (<see cref="WorkbookSource.OpenPackageAsync(PackageArchive, ExcelReaderOptions, bool, CancellationToken)"/>) opens it for
+/// a package whose main part is an <c>.xlsb</c>'s (Phase 10's step 11).
 /// </summary>
 /// <remarks>
-/// <para>
-/// Phase 10's step 10 builds the workbook's loaders; step 11 reads its sheets (their scanner, merged ranges and dimension)
-/// and their tables, and makes the open's dispatch (<see cref="WorkbookSource.OpenPackageAsync"/>) open this source. Until
-/// then an <c>.xlsb</c> opens as <see cref="NotSupportedException"/> there, and the sheets' loaders here throw it too.
-/// </para>
 /// <para>
 /// Formulas read as text (<see cref="ExcelFormulas.FormulaText"/>) need the formula decompiler, step 15's: until then an
 /// open whose options ask for them throws <see cref="NotSupportedException"/> naming the format, as soon as the format is
 /// known (recommendation 36), and so does a reader whose options ask for them. The tokens and the names' and extern sheets'
 /// tables are kept for it (<see cref="Workbook"/>).
+/// </para>
+/// <para>
+/// Its sheets read serially under <c>CsvReader.ParallelEnumerate</c> (recommendation 37, decision 42): only an
+/// <c>.xlsx</c>'s scanner reads in segments.
 /// </para>
 /// </remarks>
 internal sealed class XlsbSource : WorkbookSource
@@ -28,9 +31,6 @@ internal sealed class XlsbSource : WorkbookSource
 	public const string FormulaTextNotRead =
 		"The workbook is an Excel binary workbook (.xlsb), whose formulas CsvHelper.Excel doesn't read as text (ExcelFormulas.FormulaText) yet: " +
 		"it reads their saved values (ExcelFormulas.CachedValue).";
-
-	/// <summary>The message of the <see cref="NotSupportedException"/> that a sheet's loaders throw until step 11 reads sheets.</summary>
-	public const string SheetsNotRead = "The workbook is an Excel binary workbook (.xlsb), whose sheets CsvHelper.Excel doesn't read yet.";
 
 	private readonly PackageArchive archive;
 	// The size the parts' records' windows start at: a test's knob, so that small parts refill.
@@ -55,8 +55,8 @@ internal sealed class XlsbSource : WorkbookSource
 	public override bool IsDisposed => archive.IsDisposed;
 
 	/// <summary>
-	/// Loads the workbook part of a package whose main part is an <c>.xlsb</c>'s, and makes the source over it, unless the
-	/// open's options read formulas as text, which the source can't yet.
+	/// Loads the workbook part of a package whose main part is an <c>.xlsb</c>'s, and its worksheets' tables, and makes the
+	/// source over them, unless the open's options read formulas as text, which the source can't yet.
 	/// </summary>
 	/// <param name="archive">The package, which the source owns once it is made; the caller disposes it when this fails.</param>
 	/// <param name="main">The package's main part (<see cref="WorkbookPart.FindMainAsync"/>), an <c>.xlsb</c>'s.</param>
@@ -91,22 +91,44 @@ internal sealed class XlsbSource : WorkbookSource
 		XlsbStrings.LoadAsync(archive, Workbook.SharedStringsPart, limits, async, cancellationToken, windowSize);
 
 	/// <inheritdoc/>
-	/// <exception cref="NotSupportedException">Always, until step 11 reads sheets.</exception>
+	/// <remarks>
+	/// A pre-pass over the part's record headers to its merged ranges, after its rows (<see cref="XlsbMergedCells"/>); raw
+	/// skips are an <c>.xlsx</c>'s, and don't apply.
+	/// </remarks>
 	public override ValueTask<MergedCells?> LoadMergedCellsAsync(WorkbookSheet sheet, PartLimits limits, bool rawSkips, bool async, CancellationToken cancellationToken) =>
-		throw new NotSupportedException(SheetsNotRead);
+		XlsbMergedCells.LoadAsync(archive, sheet.PartName!, sheet.Name, limits, async, cancellationToken, windowSize);
 
 	/// <inheritdoc/>
-	/// <exception cref="NotSupportedException">Always, until step 11 reads sheets.</exception>
 	public override ValueTask<ExcelRange?> ReadDimensionAsync(WorkbookSheet sheet, PartLimits limits, bool async, CancellationToken cancellationToken) =>
-		throw new NotSupportedException(SheetsNotRead);
+		XlsbDimension.ReadAsync(archive, sheet.PartName!, limits, async, cancellationToken, windowSize);
 
 	/// <inheritdoc/>
-	/// <exception cref="NotSupportedException">The reader's formulas read as text; otherwise always, until step 11 reads sheets.</exception>
-	public override ValueTask<ISheetScanner> OpenScannerAsync(WorkbookSheet sheet, SheetScanOptions options, bool async, CancellationToken cancellationToken)
+	/// <remarks>
+	/// The scanner reads the sheet's part through a <see cref="Biff12Records"/> window bounded by the reader's
+	/// <see cref="PartLimits.MaxPartSize"/>; the switches of an <c>.xlsx</c>'s scanner (<see cref="SheetScanOptions.RawSkips"/>,
+	/// <see cref="SheetScanOptions.FastCells"/>) don't apply.
+	/// </remarks>
+	/// <exception cref="NotSupportedException">The reader's formulas read as text, which an <c>.xlsb</c> can't until step 15.</exception>
+	public override async ValueTask<ISheetScanner> OpenScannerAsync(WorkbookSheet sheet, SheetScanOptions options, bool async, CancellationToken cancellationToken)
 	{
 		CheckFormulas(options.Formulas);
+		var partName = sheet.PartName!;
+		var limits = options.Limits;
+		var stream = await archive.OpenPartAsync(partName, false, limits, async, cancellationToken).ConfigureAwait(false);
+		try
+		{
+			var records = new Biff12Records(stream, partName, limits.MaxPartSize, windowSize);
 
-		throw new NotSupportedException(SheetsNotRead);
+			return new XlsbSheetScanner(
+				records, sheet.Name, options.Strings, options.Styles, options.SkipEmptyRows, records.Budget, options.ErrorCells, options.Layout, options.SkipHiddenRows,
+				options.SkipHiddenColumns, options.MergedCells, options.Formatter);
+		}
+		catch
+		{
+			stream.Dispose();
+
+			throw;
+		}
 	}
 
 	/// <inheritdoc/>

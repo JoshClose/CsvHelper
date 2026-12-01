@@ -64,22 +64,28 @@ public class RowAssemblerTests
 		Assert.Equal(1, rows.Layout!.Width);
 		Assert.Equal(255, rows.Layout.LastColumn);
 
-		// One starting past the grid, or ending before its start, is the sheet's error at the record, in the grid's words;
-		// unread, and unchecked, when hidden columns aren't skipped.
-		var cases = new (int First, int Last, string Detail)[]
+		// One starting past the grid, or ending before its start, is the sheet's error at the record, in the grid's words:
+		// an .xlsx col's, or a binary record's when it is named; unread, and unchecked, when hidden columns aren't skipped.
+		var cases = new (int First, int Last, string Detail, string Binary)[]
 		{
-			(256, 300, "the attribute min=\"257\" is not a column's number (1 to 256)"),
-			(-1, 2, "the attribute min=\"0\" is not a column's number (1 to 256)"),
-			(int.MaxValue, int.MaxValue, "the attribute min=\"2147483648\" is not a column's number (1 to 256)"),
-			(3, 2, "a col's max, 3, is before its min, 4"),
-			(0, int.MinValue, "a col's max, -2147483647, is before its min, 1"),
+			(256, 300, "the attribute min=\"257\" is not a column's number (1 to 256)", "a ColInfo's first column (colFirst), 256, is not one of the grid's (0 to 255)"),
+			(-1, 2, "the attribute min=\"0\" is not a column's number (1 to 256)", "a ColInfo's first column (colFirst), -1, is not one of the grid's (0 to 255)"),
+			(
+				int.MaxValue, int.MaxValue, "the attribute min=\"2147483648\" is not a column's number (1 to 256)",
+				"a ColInfo's first column (colFirst), 2147483647, is not one of the grid's (0 to 255)"
+			),
+			(3, 2, "a col's max, 3, is before its min, 4", "a ColInfo's last column (colLast), 2, is before its first, 3"),
+			(0, int.MinValue, "a col's max, -2147483647, is before its min, 1", "a ColInfo's last column (colLast), -2147483648, is before its first, 0"),
 		};
 
-		foreach (var (first, last, detail) in cases)
+		foreach (var (first, last, detail, binary) in cases)
 		{
 			var skipping = new RowAssembler(SheetGrid.Xls, "Data", "the Workbook stream", true, null, skipHiddenColumns: true);
 			var e = Assert.Throws<CsvFormatException>(() => skipping.SetColumnsHidden(first, last, true, 1234));
 			Assert.Equal($"Sheet Data can't be read at byte 1234 of the Workbook stream: {detail}.", e.Message);
+			var named = new RowAssembler(SheetGrid.Xls, "Data", "the Workbook stream", true, null, skipHiddenColumns: true);
+			e = Assert.Throws<CsvFormatException>(() => named.SetColumnsHidden(first, last, true, 1234, "a ColInfo"));
+			Assert.Equal($"Sheet Data can't be read at byte 1234 of the Workbook stream: {binary}.", e.Message);
 			new RowAssembler(SheetGrid.Xls, "Data", "the Workbook stream", true, null).SetColumnsHidden(first, last, true, 1234);
 		}
 	}

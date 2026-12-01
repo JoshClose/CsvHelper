@@ -137,11 +137,12 @@ public class CorpusTests
 	}
 
 	[Theory]
-	[InlineData("excel/binary.xlsb", WorkbookPart.XlsbNotRead)]
 	[InlineData("excel/legacy.xls", WorkbookSource.XlsNotRead)]
+	[InlineData("encrypted/excel.xlsb", WorkbookSource.EncryptedXlsbNotRead)]
 	public void RejectsTheFormatsItDoesntRead(string file, string message)
 	{
-		var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf(file)));
+		// An .xlsb reads since Phase 10's step 11 (Xlsb/XlsbCorpusTests); an encrypted one waits for step 14.
+		var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf(file), new ExcelReaderOptions { Password = "secret" }));
 		Assert.Equal(message, e.Message);
 	}
 

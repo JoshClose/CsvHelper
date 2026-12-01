@@ -344,7 +344,7 @@ internal static class Sheets
 	/// <param name="captured">Takes the records.</param>
 	/// <param name="async">Whether to fill asynchronously.</param>
 	/// <returns>A task that completes after the last fill.</returns>
-	public static async Task FillAllAsync(SheetScanner sheet, Captured captured, bool async)
+	public static async Task FillAllAsync(ISheetScanner sheet, Captured captured, bool async)
 	{
 		var target = new CapturingTarget(captured);
 		while (true)

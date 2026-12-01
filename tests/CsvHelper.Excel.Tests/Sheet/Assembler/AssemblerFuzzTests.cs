@@ -1,5 +1,6 @@
 using System.Globalization;
 using CsvHelper.Excel.Tests.Api;
+using CsvHelper.Excel.Tests.Biff;
 using CsvHelper.Excel.Tests.Package;
 using static CsvHelper.Excel.Tests.Sheet.Assembler.Spec;
 
@@ -12,13 +13,16 @@ namespace CsvHelper.Excel.Tests.Sheet.Assembler;
 /// than their cells, column records that hide by their flag or a width of 0 and overlap, the defaults that hide missing
 /// rows and uncovered columns, merged ranges, the fake format's rows' start record or none, and now and then rows or
 /// cells out of order, a row past the grid, a shared string past the table, overlapping ranges or a column record Excel
-/// can't open), each read as <c>.xlsx</c> and in the fake format under a reading in turn (areas, hidden rows and columns,
-/// merged cells, a held record, <see cref="ExcelText.Formatted"/> with and without formats that change text, error cells
-/// as null), with empty rows kept or not as the seed draws it (every reading meets both), in two of the
-/// <see cref="AssemblyMode"/>s: the same outcome (<see cref="Assembled"/>). Under budgets that trip at each stage of the
-/// charges, the same trip after the same records, the bytes a string has beyond its cell included. And through the
-/// workbook, under random reader options, the same records. A failure names the seed, the reading and the mode, and shows
-/// the sheet.
+/// can't open), each read as <c>.xlsx</c>, in the fake format and as BIFF12 (Phase 10's step 11) under a reading in turn
+/// (areas, hidden rows and columns, merged cells, a held record, <see cref="ExcelText.Formatted"/> with and without
+/// formats that change text, error cells as null), with empty rows kept or not as the seed draws it (every reading meets
+/// both), in two of the <see cref="AssemblyMode"/>s: the same outcome (<see cref="Assembled"/>). Under budgets that trip at
+/// each stage of the charges, the same trip after the same records, the bytes a string has beyond its cell included. And
+/// through the workbook, under random reader options, the same records, a real <c>.xlsb</c> of the workbook among them. A
+/// failure names the seed, the reading and the mode, and shows the sheet. Under a budget, BIFF12 is held to the
+/// <c>.xlsx</c>'s charges where no value has bytes beyond its shorter record (<see cref="SpecFormat.ChargesAlike"/>); where
+/// one has, to its own: the <c>.xlsx</c>'s total with each value's bytes beyond its record in place of those beyond its
+/// cell, where every value is decoded, and a trip after a prefix of its own records under its own budgets.
 /// </summary>
 public class AssemblerFuzzTests
 {
@@ -121,6 +125,8 @@ public class AssemblerFuzzTests
 		// in both, after the same records, with the same bytes charged.
 		var met = new HashSet<(int Reading, bool SkipEmptyRows)>();
 		var modes = new HashSet<(int Reading, AssemblyMode Mode)>();
+		var own = 0;
+		var totals = 0;
 		for (var i = 0; i < BudgetCases; i++)
 		{
 			var seed = 30000 + i;
@@ -133,18 +139,26 @@ public class AssemblerFuzzTests
 			foreach (var mode in pair)
 			{
 				modes.Add((reading, mode));
-				var total = (await ReadOneAsync(spec, BudgetReadings[reading].Reading, skipEmptyRows, mode, long.MaxValue / 4, xml: true)).ChargedBytes;
+				var total = (await ReadOneAsync(spec, BudgetReadings[reading].Reading, skipEmptyRows, mode, long.MaxValue / 4, SpecFormat.Xlsx)).ChargedBytes;
 				foreach (var allowance in new[] { 0, 1, total / 3, total / 2, total - 1, total }.Where(a => a >= 0).Distinct())
 				{
 					var what = $"seed {seed}, {BudgetReadings[reading].Name}, {EmptyRows(skipEmptyRows)}, a budget of {allowance} of {total} bytes";
 					await AssertSameAsync(spec, BudgetReadings[reading].Reading, skipEmptyRows, mode, allowance, what);
 				}
+
+				if (!SpecFormat.Xlsb.ChargesAlike(spec, Strings))
+				{
+					own++;
+					totals += await AssertOwnChargesAsync(spec, reading, skipEmptyRows, mode, total, $"seed {seed}, {BudgetReadings[reading].Name}, {EmptyRows(skipEmptyRows)}") ? 1 : 0;
+				}
 			}
 		}
 
-		// Every reading with empty rows kept and skipped, and in more than one sync and one async mode.
+		// Every reading with empty rows kept and skipped, and in more than one sync and one async mode; and BIFF12's own
+		// charges, where values pass their records, in cases enough, their totals among them.
 		Assert.Equal(2 * BudgetReadings.Length, met.Count);
 		Assert.All(Enumerable.Range(0, BudgetReadings.Length), r => Assert.True(modes.Count(m => m.Reading == r) >= 4, $"Budget reading {r} meets too few modes."));
+		Assert.True(own >= BudgetCases / 2 && totals >= BudgetCases / 4, $"BIFF12's own charges in {own} reads, its totals in {totals}.");
 	}
 
 	[Fact]
@@ -156,7 +170,7 @@ public class AssemblerFuzzTests
 			var choices = Choices(seed);
 
 			// The strings the sheets' indexes are drawn from; a few sheets end in one past them, for the error, in column A.
-			var package = AssemblerWorkbookTests.Book(Generate(seed, pastTheTable: i % 16 == 5), StringTexts);
+			var spec = Generate(seed, pastTheTable: i % 16 == 5);
 			var options = new ExcelReaderOptions
 			{
 				Csv = new() { HasHeader = choices.Next(2) == 0, SkipEmptyLines = choices.Next(2) == 0 },
@@ -189,7 +203,7 @@ public class AssemblerFuzzTests
 				options = options with { Range = null, Table = null, DefinedName = null, SkipHiddenColumns = false, FillMergedCells = false };
 			}
 
-			await AssemblerWorkbookTests.AssertSameAsync(package, options, i % 2 == 1, $"seed {seed}, {options}");
+			await AssemblerWorkbookTests.AssertSameAsync(spec, StringTexts, options, i % 2 == 1, $"seed {seed}, {options}");
 		}
 	}
 
@@ -222,14 +236,66 @@ public class AssemblerFuzzTests
 	/// <param name="skipEmptyRows">Whether rows without a value are dropped.</param>
 	/// <param name="mode">The mode.</param>
 	/// <param name="allowance">The budget's bytes, or <see langword="null"/>.</param>
-	/// <param name="xml">Whether to read the <c>.xlsx</c>, rather than the fake format.</param>
+	/// <param name="format">The format.</param>
 	/// <returns>A task whose result is the outcome.</returns>
-	private static Task<AssemblyOutcome> ReadOneAsync(SheetSpec spec, CellReading reading, bool skipEmptyRows, AssemblyMode mode, long? allowance, bool xml) =>
-		Assembled.ReadOneAsync(
-			xml ? Assembled.XmlOpener(System.Text.Encoding.UTF8.GetBytes(spec.Xml()), mode, Strings, "Data") : Assembled.FakeOpener(spec.Fake(), mode, Strings, "Data"),
-			reading, skipEmptyRows, mode, allowance);
+	private static Task<AssemblyOutcome> ReadOneAsync(SheetSpec spec, CellReading reading, bool skipEmptyRows, AssemblyMode mode, long? allowance, SpecFormat format) =>
+		Assembled.ReadOneAsync(format.Opener(format.Emit(spec), mode, Strings, "Data"), reading, skipEmptyRows, mode, allowance);
 
-	/// <summary>Reads a case both ways, and fails with both outcomes when they differ.</summary>
+	/// <summary>
+	/// Holds BIFF12 to its own charges where a value passes its record, which <see cref="AssertSameAsync"/> leaves out under a
+	/// budget (Phase 10's step 11 review, risk 2): where the reading decodes every value but those merged ranges cover, its
+	/// unbounded total is the <c>.xlsx</c>'s, each value's bytes beyond its record in place of those beyond its cell
+	/// (<see cref="XlsbSheets.ChargeDifference"/>); and under allowances from none to that total, each read gives a prefix of
+	/// its unbounded records and trips <see cref="ExcelReaderOptions.MaxUncompressedSize"/>, but for the whole total, which
+	/// reads as unbounded.
+	/// </summary>
+	/// <param name="spec">The sheet.</param>
+	/// <param name="reading">The budget reading's index.</param>
+	/// <param name="skipEmptyRows">Whether rows without a value are dropped.</param>
+	/// <param name="mode">The mode.</param>
+	/// <param name="xlsxTotal">The <c>.xlsx</c>'s unbounded charges.</param>
+	/// <param name="what">The case, for failures.</param>
+	/// <returns>A task whose result is whether the total was compared: the reading decodes every value.</returns>
+	private static async Task<bool> AssertOwnChargesAsync(SheetSpec spec, int reading, bool skipEmptyRows, AssemblyMode mode, long xlsxTotal, string what)
+	{
+		var cellReading = BudgetReadings[reading].Reading;
+		var whole = await ReadOneAsync(spec, cellReading, skipEmptyRows, mode, long.MaxValue / 4, SpecFormat.Xlsb);
+		var total = whole.ChargedBytes;
+		var merged = spec.Merged.Select(r => ExcelRange.Parse(r)).ToList();
+		Func<long, SpecCell, bool>? decodes = reading switch
+		{
+			0 => (_, _) => true,
+			1 => (row, cell) => !merged.Any(m =>
+				row >= m.FirstRow && row <= m.LastRow && cell.Column >= m.FirstColumnIndex && cell.Column <= m.LastColumnIndex && (row != m.FirstRow || cell.Column != m.FirstColumnIndex)),
+			_ => null,
+		};
+		if (decodes is not null)
+		{
+			var expected = xlsxTotal + XlsbSheets.ChargeDifference(spec, Strings, decodes);
+			Assert.True(expected == total, $"{what}, {mode}: BIFF12 charged {total} bytes, where the .xlsx's {xlsxTotal} and the values' bytes beyond their records make {expected}.\n{spec}");
+		}
+
+		var all = whole.Records.Select(r => r.Styled()).ToList();
+		foreach (var allowance in new[] { 0, 1, total / 3, total / 2, total - 1, total }.Where(a => a >= 0).Distinct())
+		{
+			var run = await ReadOneAsync(spec, cellReading, skipEmptyRows, mode, allowance, SpecFormat.Xlsb);
+			var records = run.Records.Select(r => r.Styled()).ToList();
+			var budget = $"{what}, {mode}, BIFF12 under a budget of {allowance} of its {total} bytes";
+			Assert.True(records.Count <= all.Count && records.SequenceEqual(all.Take(records.Count)), $"{budget}: its records aren't a prefix of its unbounded ones.\n{spec}");
+			if (allowance >= total)
+			{
+				Assert.True(records.Count == all.Count && run.Error?.Message == whole.Error?.Message, $"{budget}: it doesn't read as unbounded.\n{spec}");
+			}
+			else
+			{
+				Assert.True(run.Error is InvalidDataException && run.Error.Message.Contains("ExcelReaderOptions.MaxUncompressedSize"), $"{budget}: {run.Error?.Message ?? "it read"}.\n{spec}");
+			}
+		}
+
+		return decodes is not null;
+	}
+
+	/// <summary>Reads a case as <c>.xlsx</c> and in each other format, and fails with both outcomes where one differs.</summary>
 	/// <param name="spec">The sheet.</param>
 	/// <param name="reading">The reading.</param>
 	/// <param name="skipEmptyRows">Whether rows without a value are dropped.</param>
@@ -239,15 +305,18 @@ public class AssemblerFuzzTests
 	/// <returns>A task that completes when they are the same.</returns>
 	private static async Task AssertSameAsync(SheetSpec spec, CellReading reading, bool skipEmptyRows, AssemblyMode mode, long? allowance, string what)
 	{
-		var xml = await ReadOneAsync(spec, reading, skipEmptyRows, mode, allowance, xml: true);
-		var fake = await ReadOneAsync(spec, reading, skipEmptyRows, mode, allowance, xml: false);
-		try
+		var xml = await ReadOneAsync(spec, reading, skipEmptyRows, mode, allowance, SpecFormat.Xlsx);
+		foreach (var format in SpecFormat.Others.Where(f => allowance is null || f.ChargesAlike(spec, Strings)))
 		{
-			Assembled.AssertSame(xml, fake, spec, mode);
-		}
-		catch (Xunit.Sdk.XunitException e)
-		{
-			throw new Xunit.Sdk.XunitException($"{what}: {e.Message}");
+			var other = await ReadOneAsync(spec, reading, skipEmptyRows, mode, allowance, format);
+			try
+			{
+				Assembled.AssertSame(xml, other, spec, mode, format);
+			}
+			catch (Xunit.Sdk.XunitException e)
+			{
+				throw new Xunit.Sdk.XunitException($"{what}: {e.Message}");
+			}
 		}
 	}
 

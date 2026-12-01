@@ -192,16 +192,18 @@ internal sealed class RowAssembler
 	/// columns are skipped. Otherwise the record is neither read nor checked, as <see cref="SheetScanner"/> reads
 	/// <c>cols</c> only then. A last column past the grid is the grid's last, as Excel clamps an <c>.xls</c>
 	/// <c>ColInfo</c>'s last column of 256 and an <c>.xlsx</c> <c>col</c>'s <c>max</c> past <c>XFD</c>; a first column outside
-	/// the grid, or a last before the first, is the sheet's error, with <see cref="SheetScanner"/>'s messages for a
-	/// <c>col</c>'s <c>min</c> and <c>max</c>, as Excel opens no such file.
+	/// the grid, or a last before the first, is the sheet's error, as Excel opens no such file: in the binary record's words
+	/// (its <c>colFirst</c> and <c>colLast</c>, from 0) when <paramref name="record"/> names it, else in
+	/// <see cref="SheetScanner"/>'s, for a <c>col</c>'s <c>min</c> and <c>max</c>.
 	/// </summary>
 	/// <param name="first">The first column, from 0.</param>
 	/// <param name="last">The last column, from 0.</param>
 	/// <param name="hidden">Whether the columns are hidden: by a hidden flag, or a width of 0.</param>
 	/// <param name="offset">The offset of the column record, for errors.</param>
+	/// <param name="record">The binary column record, for errors, such as "a BrtColInfo"; <see langword="null"/> for an <c>.xlsx</c> <c>col</c>'s words.</param>
 	/// <exception cref="CsvFormatException">The first column is not one of the grid's, or the last is before it.</exception>
 	/// <exception cref="InvalidOperationException">The rows have begun: the layout is final.</exception>
-	public void SetColumnsHidden(int first, int last, bool hidden, long offset)
+	public void SetColumnsHidden(int first, int last, bool hidden, long offset, string? record = null)
 	{
 		CheckBeforeRows();
 		if (hiddenColumns is null)
@@ -211,12 +213,20 @@ internal sealed class RowAssembler
 
 		if ((uint)first >= (uint)grid.MaxColumns)
 		{
-			throw Error(offset, $"the attribute min=\"{(long)first + 1}\" is not a column's number (1 to {grid.MaxColumns})", -1, 0);
+			var detail = record is null
+				? $"the attribute min=\"{(long)first + 1}\" is not a column's number (1 to {grid.MaxColumns})"
+				: $"{record}'s first column (colFirst), {first}, is not one of the grid's (0 to {grid.MaxColumns - 1})";
+
+			throw Error(offset, detail, -1, 0);
 		}
 
 		if (last < first)
 		{
-			throw Error(offset, $"a col's max, {(long)last + 1}, is before its min, {first + 1}", -1, 0);
+			var detail = record is null
+				? $"a col's max, {(long)last + 1}, is before its min, {first + 1}"
+				: $"{record}'s last column (colLast), {last}, is before its first, {first}";
+
+			throw Error(offset, detail, -1, 0);
 		}
 
 		hiddenColumns.Set(first, Math.Min(last, grid.MaxColumns - 1), hidden);

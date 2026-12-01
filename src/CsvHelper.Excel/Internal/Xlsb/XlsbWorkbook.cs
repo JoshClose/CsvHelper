@@ -64,9 +64,9 @@ internal sealed class Biff12Name
 
 /// <summary>
 /// The workbook part of an <c>.xlsb</c> (<c>xl/workbook.bin</c>) and what it names, as <see cref="WorkbookPart"/> reads an
-/// <c>.xlsx</c>'s: the sheets in tab order with their kinds and parts, the 1904 date system, the defined names, and the
-/// styles and shared strings parts. For the formula decompiler (Phase 10's step 15) it also keeps every name as stored and
-/// the extern sheets.
+/// <c>.xlsx</c>'s: the sheets in tab order with their kinds and parts, the 1904 date system, the defined names, the styles
+/// and shared strings parts, and each worksheet's tables (<see cref="XlsbTables"/>). For the formula decompiler (Phase 10's
+/// step 15) it also keeps every name as stored and the extern sheets.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -146,7 +146,10 @@ internal sealed class XlsbWorkbook
 	/// <summary>The shared strings part, or <see langword="null"/> when the workbook names none.</summary>
 	public string? SharedStringsPart { get; private set; }
 
-	/// <summary>Loads the workbook part of an <c>.xlsb</c> package, once its main part is found (<see cref="WorkbookPart.FindMainAsync"/>).</summary>
+	/// <summary>
+	/// Loads the workbook part of an <c>.xlsb</c> package, once its main part is found (<see cref="WorkbookPart.FindMainAsync"/>),
+	/// and its worksheets' tables.
+	/// </summary>
 	/// <param name="archive">The package.</param>
 	/// <param name="main">The package's main part, an <c>.xlsb</c>'s workbook part.</param>
 	/// <param name="limits">The limits of the call.</param>
@@ -198,6 +201,7 @@ internal sealed class XlsbWorkbook
 
 		workbook.Externs = new ExternSheets(workbook.books, workbook.externSheets);
 		workbook.DefinedNames = workbook.ListNames();
+		await XlsbTables.LoadAsync(archive, workbook.sheets, limits, async, cancellationToken, windowSize).ConfigureAwait(false);
 
 		return workbook;
 	}

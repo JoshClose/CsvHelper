@@ -5,9 +5,9 @@ using CsvHelper.Excel.Tests.Package;
 namespace CsvHelper.Excel.Tests.Xlsb;
 
 /// <summary>
-/// The source of an <c>.xlsb</c> as Phase 10's step 10 leaves it: its workbook's loaders, formulas as text refused where
-/// the format is first seen (recommendation 36), the sheets' loaders refused until step 11, and the open's dispatch as it
-/// was (an <c>.xlsb</c> still <see cref="NotSupportedException"/> there).
+/// The source of an <c>.xlsb</c>: its workbook's loaders (Phase 10's step 10), formulas as text refused where the format is
+/// first seen (recommendation 36), its sheets' scanner, merged ranges and dimension (step 11), and the open's dispatch,
+/// which sends an <c>.xlsb</c> to it (step 11).
 /// </summary>
 public class XlsbSourceTests
 {
@@ -48,23 +48,28 @@ public class XlsbSourceTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task ReadsNoSheetUntilStepEleven(bool async)
+	public async Task ReadsItsSheets(bool async)
 	{
-		using var source = await XlsbPackage.OpenFileAsync("excel/binary.xlsb", async);
-		var sheet = source.Sheets[0];
+		using var source = await XlsbPackage.OpenFileAsync("excel/messy.xlsb", async);
+		var report = source.Sheets[0];
 
-		var scanner = await Assert.ThrowsAsync<NotSupportedException>(
-			() => Packages.Run(async, a => source.OpenScannerAsync(sheet, new SheetScanOptions { Limits = Packages.Limits }, a, CancellationToken.None)));
-		Assert.Equal(XlsbSource.SheetsNotRead, scanner.Message);
-		Assert.Throws<NotSupportedException>(() => source.LoadMergedCellsAsync(sheet, Packages.Limits, true, async, CancellationToken.None));
-		Assert.Throws<NotSupportedException>(() => source.ReadDimensionAsync(sheet, Packages.Limits, async, CancellationToken.None));
+		// A scanner of the sheet's part, which reads serially (decision 42), and the sheet's loaders.
+		await using (var scanner = await Packages.Run(async, a => source.OpenScannerAsync(report, new SheetScanOptions { Limits = Packages.Limits }, a, CancellationToken.None)))
+		{
+			Assert.IsType<XlsbSheetScanner>(scanner);
+			Assert.Equal(0, scanner.FallbackCells);
+		}
 
-		// Through the workbook: its sheets and names are there; a reader isn't, and a sheet's dimension reads as none.
+		var merged = await Packages.Run(async, a => source.LoadMergedCellsAsync(report, Packages.Limits, true, a, CancellationToken.None));
+		Assert.Equal(["B1:G1", "B5:B7", "B8:B10", "B11:B12", "C11:D12", "B13:B14"], merged!.Ranges.Select(r => r.ToString()));
+		Assert.Equal(ExcelRange.Parse("B1:G15"), await Packages.Run(async, a => source.ReadDimensionAsync(report, Packages.Limits, a, CancellationToken.None)));
+
+		// Through the workbook: its tables, found through each worksheet's table relationships, and a reader.
 		using var workbook = new ExcelWorkbook(source, ExcelReaderOptions.Default, false);
 		Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
-		Assert.Equal(7, workbook.Sheets.Count);
-		var reader = Assert.Throws<NotSupportedException>(() => workbook.OpenReader());
-		Assert.Equal(XlsbSource.SheetsNotRead, reader.Message);
+		Assert.Equal(["NoHeader", "Sales", "Away", "Wrapped"], workbook.Tables.Select(t => t.Name));
+		using var reader = workbook.OpenReader();
+		Assert.True(reader.Read());
 	}
 
 	[Theory]
@@ -145,11 +150,27 @@ public class XlsbSourceTests
 		Assert.False(owned.CanRead);
 	}
 
-	[Fact]
-	public void StillRefusesAnXlsbAtTheOpen()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task OpensAnXlsbThroughTheDispatch(bool async)
 	{
-		// Step 11 sends the open here; until then the dispatch is as it was.
-		var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf("excel/binary.xlsb")));
-		Assert.Equal(WorkbookPart.XlsbNotRead, e.Message);
+		// Step 11 sends the open here, with the open's options: formulas as text are refused as the format is known.
+		var path = CorpusFiles.PathOf("excel/binary.xlsb");
+		using (var workbook = async ? await ExcelWorkbook.OpenAsync(path) : ExcelWorkbook.Open(path))
+		{
+			Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
+			Assert.Equal(7, workbook.Sheets.Count);
+		}
+
+		var options = new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText };
+		var e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(path, options) : ExcelWorkbook.Open(path, options));
+		Assert.Equal(XlsbSource.FormulaTextNotRead, e.Message);
+
+		// A stream the failed open leaves open, the caller's to dispose.
+		var stream = new MemoryStream(File.ReadAllBytes(path));
+		e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(stream, options) : ExcelWorkbook.Open(stream, options));
+		Assert.Equal(XlsbSource.FormulaTextNotRead, e.Message);
+		Assert.True(stream.CanRead);
 	}
 }

@@ -262,12 +262,25 @@ internal sealed record SheetSpec(IReadOnlyList<SpecRow> Rows)
 	/// <returns>The bytes.</returns>
 	private static byte[] IndexBytes(string index, long row, SpecCell cell)
 	{
-		var xml = CellXml(row, cell);
-		var source = Encoding.UTF8.GetByteCount(xml.Substring(0, xml.IndexOf("</v>", StringComparison.Ordinal) + "</v>".Length));
+		var source = ValueEnd(row, cell);
 		var bytes = new byte[Math.Max(4, source - FakeFormat.HeaderSize - 9)];
 		BinaryPrimitives.WriteInt32LittleEndian(bytes, int.Parse(index, CultureInfo.InvariantCulture));
 
 		return bytes;
+	}
+
+	/// <summary>
+	/// The bytes of a cell's <c>.xlsx</c> XML up to the end of its <c>&lt;/v&gt;</c>, from which <see cref="SheetScanner"/>
+	/// measures what a shared string has beyond its cell.
+	/// </summary>
+	/// <param name="row">The cell's row.</param>
+	/// <param name="cell">The cell: one with a <c>&lt;v&gt;</c>.</param>
+	/// <returns>The bytes.</returns>
+	public static int ValueEnd(long row, SpecCell cell)
+	{
+		var xml = CellXml(row, cell);
+
+		return Encoding.UTF8.GetByteCount(xml.Substring(0, xml.IndexOf("</v>", StringComparison.Ordinal) + "</v>".Length));
 	}
 
 	/// <summary>

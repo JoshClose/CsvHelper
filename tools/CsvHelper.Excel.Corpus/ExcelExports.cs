@@ -22,8 +22,8 @@ namespace CsvHelper.Excel.Corpus;
 /// workbook's answers hold its <see cref="Written.PartsHash"/>, and <c>cultures.xlsx</c>'s the fingerprint of the
 /// culture data it read, as <c>excel-written/</c>'s do. <see cref="AnswerSet"/> limits a run to the corpus, to Phase 10's
 /// other formats (<see cref="CorpusSets.IsFormatsWorkbook"/>: an encrypted one opened with its password, but POI's that
-/// Excel might prompt for) or to the written set, whose answers are <c>excel-csv/excel-written/</c>: the others' answers
-/// are kept as they are.
+/// Excel might prompt for and the short cell records' probes, <see cref="CorpusSets.ShortProbes"/>) or to the written set,
+/// whose answers are <c>excel-csv/excel-written/</c>: the others' answers are kept as they are.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class ExcelExports
@@ -73,7 +73,7 @@ internal static class ExcelExports
 		var workbooks = Directory.EnumerateFiles(files, "*", SearchOption.AllDirectories)
 			.Select(p => Path.GetRelativePath(files, p).Replace(Path.DirectorySeparatorChar, '/'))
 			.Where(p => ((set is AnswerSet.All or AnswerSet.Corpus) && CorpusSets.IsAnsweredCorpusWorkbook(p))
-				|| ((set is AnswerSet.All or AnswerSet.Formats) && CorpusSets.IsFormatsWorkbook(p) && Encrypted.Find(p) is not { MayPrompt: true }))
+				|| ((set is AnswerSet.All or AnswerSet.Formats) && CorpusSets.IsFormatsWorkbook(p) && Encrypted.Find(p) is not { MayPrompt: true } && !CorpusSets.IsShortProbe(p)))
 			.OrderBy(p => p, StringComparer.Ordinal)
 			.ToList();
 		var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CsvHelper.Excel.Corpus." + Guid.NewGuid().ToString("N"))).FullName;

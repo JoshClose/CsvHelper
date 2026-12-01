@@ -39,9 +39,10 @@ public class ShownCorpusTests(ITestOutputHelper output)
 		.. new[]
 		{
 			"closedxml/typed.xlsx", "excel/typed.xlsx", "excel/typed-1904.xlsx", "excel/typed-strict.xlsx", "openpyxl/typed.xlsx", "openpyxl/typed-isodates.xlsx",
-			"poi/typed.xlsx", "xlsxwriter/typed.xlsx",
+			"poi/typed.xlsx", "xlsxwriter/typed.xlsx", "excel/typed.xlsb", "excel/typed-1904.xlsb",
 		}.Select(f => (f, "Dates!B68", ElapsedAfterDate)),
-		.. new[] { "excel/typed.xlsx", "excel/typed-1904.xlsx", "excel/typed-strict.xlsx" }.Select(f => (f, "Numbers!B45", ExcelAnswersTests.NewerErrors)),
+		.. new[] { "excel/typed.xlsx", "excel/typed-1904.xlsx", "excel/typed-strict.xlsx", "excel/typed.xlsb", "excel/typed-1904.xlsb" }.Select(f => (f, "Numbers!B45", ExcelAnswersTests.NewerErrors)),
+		.. Xlsb.XlsbCorpusTests.RichValueErrors.Select(c => ("excel/errors.xlsb", c, ExcelAnswersTests.NewerErrors)),
 		.. new[] { "closedxml/typed.xlsx", "openpyxl/typed.xlsx", "openpyxl/typed-isodates.xlsx", "xlsxwriter/typed.xlsx" }.Select(f => (f, "Numbers!B21", ExcelAnswersTests.Overflow)),
 		("closedxml/typed.xlsx", "Numbers!B38", ExcelAnswersTests.ClosedXmlNa),
 		.. new[] { "Dates!B91", "Dates!B92", "Dates!B93", "Dates!B102", "Dates!B106" }.Select(c => ("excel/typed-strict.xlsx", c, ExcelAnswersTests.DateCompatibility)),

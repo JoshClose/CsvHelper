@@ -75,9 +75,9 @@ public class EncryptedCorpusTests
 		var options = new ExcelReaderOptions { Password = entry.Password };
 		if (file.EndsWith(".xlsb", StringComparison.Ordinal))
 		{
-			// Excel's encrypted .xlsb decrypts to an .xlsb package, which step 11 reads.
+			// Excel's encrypted .xlsb decrypts to an .xlsb package, which step 11 reads unencrypted and step 14 reads decrypted.
 			var e = await Assert.ThrowsAsync<NotSupportedException>(() => EncryptedFiles.ReadSheetsAsync(file, options, async));
-			Assert.Equal(WorkbookPart.XlsbNotRead, e.Message);
+			Assert.Equal(WorkbookSource.EncryptedXlsbNotRead, e.Message);
 
 			return;
 		}

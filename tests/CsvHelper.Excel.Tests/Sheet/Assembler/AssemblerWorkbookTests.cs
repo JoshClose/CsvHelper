@@ -1,4 +1,5 @@
 using CsvHelper.Excel.Tests.Api;
+using CsvHelper.Excel.Tests.Biff;
 using CsvHelper.Excel.Tests.Package;
 using static CsvHelper.Excel.Tests.Sheet.Assembler.Spec;
 
@@ -12,7 +13,9 @@ namespace CsvHelper.Excel.Tests.Sheet.Assembler;
 /// searches, <see cref="ExcelText.Formatted"/>, the error cells' policies, sync and async. Each record is described with its
 /// fields' bytes, text and typed reads (<see cref="ParallelReads.Describe"/>), and the two must read alike, errors included
 /// but for their byte offsets and parts. Under <c>ParallelEnumerate</c>, a fake sheet reads serially (recommendation 37), with
-/// the sequential read's records and error.
+/// the sequential read's records and error. Since Phase 10's step 11, each case is read a third time, as a real <c>.xlsb</c>
+/// of the same workbook (<see cref="XlsbBook"/>: BIFF12 parts written by <see cref="BiffBuilder"/>) opened through the
+/// public open's dispatch, which must read alike too.
 /// </summary>
 public class AssemblerWorkbookTests
 {
@@ -73,10 +76,9 @@ public class AssemblerWorkbookTests
 	[MemberData(nameof(OptionSets))]
 	public async Task ReadsAsTheXlsxReadsUnderEachOption(string name)
 	{
-		var package = Book(Orders);
 		foreach (var async in new[] { false, true })
 		{
-			await AssertSameAsync(package, Options[name], async, name);
+			await AssertSameAsync(Orders, null, Options[name], async, name);
 		}
 	}
 
@@ -89,10 +91,10 @@ public class AssemblerWorkbookTests
 		var spec = Rows(Row(1, "AB"), Row(2, "AB"), Row(4, N("C4", "1"), N("B4", "2")), Row(5, "A"));
 		foreach (var options in new ExcelReaderOptions[] { new(), new() { Csv = new() { HasHeader = false } }, new() { FillMergedCells = true }, new() { Range = "A2:C9" } })
 		{
-			await AssertSameAsync(Book(spec), options, async, "cells out of order");
+			await AssertSameAsync(spec, null, options, async, "cells out of order");
 		}
 
-		await AssertSameAsync(Book(Rows(Row(1, "AB"), Row(3, "AB"), Row(2, "A"))), new ExcelReaderOptions { Csv = new() { HasHeader = false } }, async, "rows out of order");
+		await AssertSameAsync(Rows(Row(1, "AB"), Row(3, "AB"), Row(2, "A")), null, new ExcelReaderOptions { Csv = new() { HasHeader = false } }, async, "rows out of order");
 	}
 
 	[Theory]
@@ -105,13 +107,15 @@ public class AssemblerWorkbookTests
 		var options = new ExcelReaderOptions { MaxUncompressedSize = 200_000, Csv = new() { HasHeader = false, SkipEmptyLines = false } };
 		using var xlsx = await Workbooks.OpenAsync(Book(spec), async, options);
 		using var fake = await FakeSource.OpenAsync(Book(spec), options, async);
+		using var xlsb = await OpenXlsbAsync(spec, null, options, async);
 		var expected = await ParallelReads.ReadSequentiallyAsync(xlsx, null, options, async);
-		var actual = await ParallelReads.ReadSequentiallyAsync(fake, null, options, async);
-
-		Assert.IsType<InvalidDataException>(expected.Error);
-		Assert.IsType<InvalidDataException>(actual.Error);
-		Assert.Contains("ExcelReaderOptions.MaxUncompressedSize", actual.Error!.Message);
-		Assert.NotEmpty(actual.Records);
+		foreach (var actual in new[] { await ParallelReads.ReadSequentiallyAsync(fake, null, options, async), await ParallelReads.ReadSequentiallyAsync(xlsb, null, options, async) })
+		{
+			Assert.IsType<InvalidDataException>(expected.Error);
+			Assert.IsType<InvalidDataException>(actual.Error);
+			Assert.Contains("ExcelReaderOptions.MaxUncompressedSize", actual.Error!.Message);
+			Assert.NotEmpty(actual.Records);
+		}
 	}
 
 	[Theory]
@@ -140,6 +144,13 @@ public class AssemblerWorkbookTests
 			ParallelReads.Force(xlsx, 1);
 			var twin = await ParallelReads.ReadInParallelAsync(xlsx, null, ParallelReads.NoHeader, degree, async);
 			AssertSame(twin, parallel, $"ParallelEnumerate at degree {degree}");
+
+			// And as a real .xlsb, which reads serially too.
+			using var xlsb = await OpenXlsbAsync(spec, null, ExcelReaderOptions.Default, async);
+			ParallelReads.Force(xlsb, 1);
+			var binary = await ParallelReads.ReadInParallelAsync(xlsb, null, ParallelReads.NoHeader, degree, async);
+			Assert.Equal(0, binary.Counts.Starts);
+			AssertSame(twin, binary, $"ParallelEnumerate over the .xlsb at degree {degree}");
 		}
 	}
 
@@ -167,19 +178,60 @@ public class AssemblerWorkbookTests
 		.Table(Sheets.PartName, TablePartTests.Table("name=\"Orders\" displayName=\"Orders\" ref=\"A1:F8\"", "Region", "Name", "Qty", "Price", "Paid", "Note"))
 		.DefinedNames("<definedName name=\"Block\">Data!$B$2:$D$8</definedName>");
 
-	/// <summary>Reads a package's sheet as <c>.xlsx</c> and in the fake format, and fails where they differ.</summary>
-	/// <param name="package">The package (<see cref="Book"/>).</param>
+	/// <summary>
+	/// The workbook of <see cref="Book"/> as a real <c>.xlsb</c> (Phase 10's step 11): its workbook part with the sheet
+	/// <c>Data</c> and the name <c>Block</c> (a <c>PtgArea3d</c> through a <c>BrtSupSelf</c>), styles of the same formats,
+	/// the same shared strings, the sheet's records (<see cref="XlsbSheets.Of"/>), and the table <c>Orders</c>.
+	/// </summary>
+	/// <param name="spec">The sheet.</param>
+	/// <param name="strings">The shared strings' texts, or <see langword="null"/> for <c>plum</c> and <c>xyz</c>.</param>
+	/// <returns>The package.</returns>
+	internal static TestPackage XlsbBook(SheetSpec spec, IReadOnlyList<string>? strings = null)
+	{
+		var formats = FormattedTextTests.Formats;
+		var ids = formats.Select((f, i) => int.TryParse(f, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 164 + i).ToArray();
+		var styles = XlsbPackage.Styles(formats.Select((f, i) => (Id: ids[i], Code: f)).Where(f => f.Id >= 164), ids);
+		var block = BiffBuilder.Name(0, Biff12Name.WorkbookScope, "Block", BiffBuilder.Area3d(0, 1, 7, BiffBuilder.ColumnWord(1), BiffBuilder.ColumnWord(3)));
+		var table = XlsbSheets.Table("Orders", "Orders", XlsbSheets.Area("A1:F8"), 1, 0, [.. new[] { "Region", "Name", "Qty", "Price", "Paid", "Note" }.Select(c => ((string?)null, (string?)c))]);
+
+		return XlsbPackage.Sheet(XlsbSheets.Of(spec), XlsbPackage.Strings([.. strings ?? DefaultStrings]), styles, [block], [(0, 0, 0)])
+			.WithTable("xl/worksheets/sheet1.bin", table);
+	}
+
+	/// <summary>Opens <see cref="XlsbBook"/>'s workbook through the public open, from a stream, as any workbook opens.</summary>
+	/// <param name="spec">The sheet.</param>
+	/// <param name="strings">The shared strings' texts, or <see langword="null"/> for <c>plum</c> and <c>xyz</c>.</param>
+	/// <param name="options">The workbook's options.</param>
+	/// <param name="async">Whether to open asynchronously.</param>
+	/// <returns>A task whose result is the workbook, whose format is <see cref="ExcelFileFormat.Xlsb"/>.</returns>
+	internal static async Task<ExcelWorkbook> OpenXlsbAsync(SheetSpec spec, IReadOnlyList<string>? strings, ExcelReaderOptions options, bool async)
+	{
+		var stream = XlsbBook(spec, strings).ToStream();
+		var workbook = async ? await ExcelWorkbook.OpenAsync(stream, options) : ExcelWorkbook.Open(stream, options);
+		Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
+
+		return workbook;
+	}
+
+	/// <summary>
+	/// Reads a sheet as <c>.xlsx</c>, in the fake format and as a real <c>.xlsb</c> (<see cref="Book"/>, <see cref="XlsbBook"/>),
+	/// and fails where they differ.
+	/// </summary>
+	/// <param name="spec">The sheet.</param>
+	/// <param name="strings">The shared strings' texts, or <see langword="null"/> for <c>plum</c> and <c>xyz</c>.</param>
 	/// <param name="options">The reader's options, and the workbook's.</param>
 	/// <param name="async">Whether to open and read asynchronously.</param>
 	/// <param name="what">What is read, for failures.</param>
 	/// <returns>A task that completes when they read alike.</returns>
-	internal static async Task AssertSameAsync(TestPackage package, ExcelReaderOptions options, bool async, string what)
+	internal static async Task AssertSameAsync(SheetSpec spec, IReadOnlyList<string>? strings, ExcelReaderOptions options, bool async, string what)
 	{
+		var package = Book(spec, strings);
 		using var xlsx = await Workbooks.OpenAsync(package, async, options);
 		using var fake = await FakeSource.OpenAsync(package, options, async);
+		using var xlsb = await OpenXlsbAsync(spec, strings, options, async);
 		var expected = await ParallelReads.ReadSequentiallyAsync(xlsx, null, options, async);
-		var actual = await ParallelReads.ReadSequentiallyAsync(fake, null, options, async);
-		AssertSame(expected, actual, $"{what}, {(async ? "async" : "sync")}");
+		AssertSame(expected, await ParallelReads.ReadSequentiallyAsync(fake, null, options, async), $"{what}, {(async ? "async" : "sync")}");
+		AssertSame(expected, await ParallelReads.ReadSequentiallyAsync(xlsb, null, options, async), $"{what}, {(async ? "async" : "sync")}, as .xlsb");
 	}
 
 	/// <summary>Fails where two readings differ: a record, the header, or the error but for its byte offset and part.</summary>

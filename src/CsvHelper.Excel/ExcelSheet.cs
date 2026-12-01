@@ -41,11 +41,11 @@ public sealed class ExcelSheet
 	public IReadOnlyList<ExcelTable> Tables { get; }
 
 	/// <summary>
-	/// The used range the sheet states (its <c>&lt;dimension ref&gt;</c>), as its producer wrote it. Excel keeps it as the
-	/// block from the first used cell to the last, cells with only formatting included, and states <c>A1</c> for an empty
-	/// sheet. It is <see langword="null"/> when the sheet states none (the Open XML SDK, SpreadCheetah, LargeXlsx and Google
-	/// Sheets write none), when the sheet is not a worksheet, or when the start of its part can't be read (reading the sheet
-	/// then says why).
+	/// The used range the sheet states (an <c>.xlsx</c>'s <c>&lt;dimension ref&gt;</c>, an <c>.xlsb</c>'s <c>BrtWsDim</c>),
+	/// as its producer wrote it. Excel keeps it as the block from the first used cell to the last, cells with only
+	/// formatting included, and states <c>A1</c> for an empty sheet. It is <see langword="null"/> when the sheet states none
+	/// (the Open XML SDK, SpreadCheetah, LargeXlsx and Google Sheets write none), when the sheet is not a worksheet, or when
+	/// the start of its part can't be read (reading the sheet then says why).
 	/// </summary>
 	/// <remarks>
 	/// It is read the first time it is asked for, from the start of the sheet's part (a few KB inflated, under the

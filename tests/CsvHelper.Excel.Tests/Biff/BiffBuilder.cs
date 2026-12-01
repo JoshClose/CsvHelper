@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Spec = CsvHelper.Excel.Tests.Sheet.Assembler.Spec;
 
 namespace CsvHelper.Excel.Tests.Biff;
 
@@ -38,6 +39,42 @@ internal static class Brt
 
 	/// <summary><c>BrtEndCellStyleXFs</c>: they end.</summary>
 	public const int EndCellStyleXFs = 627;
+
+	/// <summary><c>BrtCellMeta</c>: a cell's metadata (a dynamic array's anchor), before its cell record.</summary>
+	public const int CellMeta = 49;
+
+	/// <summary><c>BrtValueMeta</c>: a value's metadata (a newer error's rich value), before its cell record.</summary>
+	public const int ValueMeta = 50;
+
+	/// <summary><c>BrtWsProp</c>: a sheet's properties.</summary>
+	public const int WsProp = 147;
+
+	/// <summary><c>BrtEndList</c>: a table part's records end.</summary>
+	public const int EndList = 344;
+
+	/// <summary><c>BrtBeginListCols</c>: a table's columns begin.</summary>
+	public const int BeginListCols = 345;
+
+	/// <summary><c>BrtEndListCols</c>: they end.</summary>
+	public const int EndListCols = 346;
+
+	/// <summary><c>BrtEndListCol</c>: a column ends.</summary>
+	public const int EndListCol = 348;
+
+	/// <summary><c>BrtBeginColInfos</c>: a sheet's column records begin.</summary>
+	public const int BeginColInfos = 390;
+
+	/// <summary><c>BrtEndColInfos</c>: they end.</summary>
+	public const int EndColInfos = 391;
+
+	/// <summary><c>BrtArrFmla</c>: an array formula's tokens, after its anchor.</summary>
+	public const int ArrFmla = 426;
+
+	/// <summary><c>BrtShrFmla</c>: a shared formula's tokens, after its anchor.</summary>
+	public const int ShrFmla = 427;
+
+	/// <summary><c>BrtRwDescent</c>: a row's descent, in an alternate-content block before each row, as Excel writes it.</summary>
+	public const int RwDescent = 1024;
 }
 
 /// <summary>
@@ -452,7 +489,59 @@ internal static class XlsbPackage
 		return builder.Record(Brt.EndSst).ToArray();
 	}
 
-	/// <summary>Opens a package's workbook as an <c>.xlsb</c>'s source, as the open will once step 11 sends <c>.xlsb</c> to it.</summary>
+	/// <summary>
+	/// A workbook of one worksheet, <c>Data</c>, whose part holds a sheet's records (<see cref="XlsbSheets"/>), with a styles
+	/// and a shared strings part when given, and names and extern sheets when given.
+	/// </summary>
+	/// <param name="sheet">The worksheet's records.</param>
+	/// <param name="strings">The shared strings part's records, or <see langword="null"/> for none.</param>
+	/// <param name="styles">The styles part's records, or <see langword="null"/> for none.</param>
+	/// <param name="names">Each name's <c>BrtName</c> body, or <see langword="null"/> for none.</param>
+	/// <param name="externs">The extern sheets, through a <c>BrtSupSelf</c>, or <see langword="null"/> for no externals.</param>
+	/// <param name="date1904">Whether the workbook uses the 1904 date system.</param>
+	/// <returns>The package.</returns>
+	public static TestPackage Sheet(
+		byte[] sheet, byte[]? strings = null, byte[]? styles = null, IEnumerable<byte[]>? names = null, (int Book, int First, int Last)[]? externs = null, bool date1904 = false) =>
+		Create(Workbook([BiffBuilder.BundleSheet(0, "rId1", "Data")], externs, names, date1904), styles, strings, "worksheet").Set("xl/worksheets/sheet1.bin", sheet);
+
+	/// <summary>Adds a table part to a worksheet, as Excel does: <c>xl/tables/tableN.bin</c>, numbered across the package, and a <c>table</c> relationship from the sheet.</summary>
+	/// <param name="package">The package.</param>
+	/// <param name="sheetPart">The worksheet's part, such as <c>xl/worksheets/sheet1.bin</c>.</param>
+	/// <param name="table">The table part's records (<see cref="XlsbSheets.Table"/>).</param>
+	/// <returns>The package.</returns>
+	public static TestPackage WithTable(this TestPackage package, string sheetPart, byte[] table)
+	{
+		var number = package.Names.Count(n => n.StartsWith("xl/tables/", StringComparison.Ordinal)) + 1;
+
+		return package.Set($"xl/tables/table{number}.bin", table).Relate(sheetPart, TestPackage.RelationshipType("table"), $"../tables/table{number}.bin");
+	}
+
+	/// <summary>
+	/// A workbook of BIFF12 parts whose worksheet, <c>Data</c>, has <c>A1:B2</c> with their references as text, its main
+	/// part's type given as <c>BinaryPackages</c> gives an XML part's: <c>Default</c> for <c>bin</c>, as Excel writes it; an
+	/// <c>Override</c>; <c>Untyped</c>; <c>NoContentTypes</c>; or <c>UpperCase</c>, without them and the main part named
+	/// <c>xl/Workbook.BIN</c>.
+	/// </summary>
+	/// <param name="shape">The shape.</param>
+	/// <returns>The package.</returns>
+	public static TestPackage Shaped(string shape)
+	{
+		var package = Sheet(XlsbSheets.Of(Spec.Rows(Spec.Row(1, "AB"), Spec.Row(2, "AB"))));
+		var typed = $"<Default Extension=\"bin\" ContentType=\"{ContentTypes.BinaryWorkbook}\"/>";
+
+		return shape switch
+		{
+			"Default" => package,
+			"Override" => package.Replace("[Content_Types].xml", typed, $"<Override PartName=\"/xl/workbook.bin\" ContentType=\"{ContentTypes.BinaryWorkbook}\"/>"),
+			"Untyped" => package.Replace("[Content_Types].xml", typed, ""),
+			"NoContentTypes" => package.Remove("[Content_Types].xml"),
+			"UpperCase" => package.Remove("[Content_Types].xml").Rename("xl/workbook.bin", "xl/Workbook.BIN").Rename("xl/_rels/workbook.bin.rels", "xl/_rels/Workbook.BIN.rels")
+				.Replace("_rels/.rels", "Target=\"xl/workbook.bin\"", "Target=\"xl/Workbook.BIN\""),
+			_ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "Not a shape."),
+		};
+	}
+
+	/// <summary>Opens a package's workbook as an <c>.xlsb</c>'s source, as the open's dispatch does since step 11.</summary>
 	/// <param name="package">The package.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="options">The open's options, or <see langword="null"/> for the defaults.</param>

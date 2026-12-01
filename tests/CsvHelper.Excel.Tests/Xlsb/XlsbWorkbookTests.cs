@@ -7,7 +7,8 @@ namespace CsvHelper.Excel.Tests.Xlsb;
 /// <summary>
 /// The workbook part of an <c>.xlsb</c> (Phase 10's step 10): Excel's files in the corpus against their <c>.xlsx</c> twins
 /// (the sheets with their states and kinds, the 1904 date system, the defined names as decision 24 lists them and decision
-/// 23 renders them), the tables kept for the decompiler, and synthetic workbooks for what Excel's files don't hold.
+/// 23 renders them, and each worksheet's tables, step 11's), the tables kept for the decompiler, and synthetic workbooks
+/// for what Excel's files don't hold.
 /// </summary>
 public class XlsbWorkbookTests
 {
@@ -45,7 +46,14 @@ public class XlsbWorkbookTests
 			{
 				Assert.Null(sheet.Problem);
 				Assert.EndsWith(".bin", sheet.PartName);
-				Assert.Empty(sheet.Tables);
+
+				// Its tables as the twin's: each one's name, cells, header and totals rows, and columns (a caption's raw line
+				// feed the .xlsx's decoded _x000a_), in the order of their relationships, which Excel writes in another order.
+				var tables = expected.Sheets[sheet.Index].Tables;
+				Assert.Equal(
+					tables.Select(Describe).OrderBy(t => t, StringComparer.Ordinal),
+					sheet.Tables.Select(Describe).OrderBy(t => t, StringComparer.Ordinal));
+				Assert.All(sheet.Tables, t => Assert.EndsWith(".bin", t.PartName));
 			}
 
 			// Names as the twin lists them, each with its text, or none until the decompiler.
@@ -54,6 +62,12 @@ public class XlsbWorkbookTests
 				source.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text)));
 		}
 	}
+
+	/// <summary>A table, as the twins compare it.</summary>
+	/// <param name="table">The table.</param>
+	/// <returns>Its name, cells, header and totals rows, and columns.</returns>
+	internal static string Describe(TablePart table) =>
+		$"{table.Name} {table.Range} {table.HeaderRowCount} {table.TotalsRowCount} {CellValue.Show(string.Join("|", table.Columns))}";
 
 	[Fact]
 	public async Task ReadsBinaryXlsb()

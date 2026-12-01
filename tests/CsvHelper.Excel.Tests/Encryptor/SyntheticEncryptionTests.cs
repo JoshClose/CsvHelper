@@ -80,7 +80,7 @@ public class SyntheticEncryptionTests
 	[InlineData(true)]
 	public async Task DecryptsAnEncryptedXlsbAndSaysWhatItIs(bool async)
 	{
-		// Excel encrypts an .xlsb as it does an .xlsx: the decrypted package is an .xlsb, which step 11 reads.
+		// Excel encrypts an .xlsb as it does an .xlsx: the decrypted package is an .xlsb, which step 14 reads decrypted.
 		var xlsb = File.ReadAllBytes(CorpusFiles.PathOf("excel/binary.xlsb"));
 		var bytes = (TestEncryptor.Excel with { SpinCount = 1 }).Encrypt(xlsb, "secret");
 
@@ -88,7 +88,7 @@ public class SyntheticEncryptionTests
 		var e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async
 			? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" })
 			: ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }));
-		Assert.Equal(WorkbookPart.XlsbNotRead, e.Message);
+		Assert.Equal(WorkbookSource.EncryptedXlsbNotRead, e.Message);
 		Assert.False((await Assert.ThrowsAsync<ExcelPasswordException>(async () => _ = await ExcelWorkbook.OpenAsync(new MemoryStream(bytes)))).PasswordGiven);
 	}
 

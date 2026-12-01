@@ -72,10 +72,11 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 	private int skipType;
 	private long skipOffset;
 	// The last record handed out: its header's place (a long, since a refill subtracts what it drops, and more than 2 GB can
-	// be skipped before the next record), its type and its body's length.
+	// be skipped before the next record), its type, its body's length, and its bytes with its header's.
 	private long recordStart;
 	private int recordType = -1;
 	private int recordLength;
+	private int recordSize;
 	// The blocks open (alternate content and future records, counted together), and the outermost one's offset.
 	private long depth;
 	private long blockOffset;
@@ -131,11 +132,24 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 	/// <summary>The type of the last record handed out; -1 before the first.</summary>
 	public int Type => recordType;
 
+	/// <summary>The bytes of the last record handed out: its header's and its body's.</summary>
+	public int RecordSize => recordSize;
+
+	/// <summary>The offset in the part of the next record's header: at the part's end, once it is read, the part's length.</summary>
+	public long Position => discarded + position;
+
 	/// <summary>
 	/// The most bytes a body of a type the readers read can have, from [MS-XLSB]'s layouts (Phase 10's "Internal design"):
 	/// fixed for the cells, a row's header, a column's, a merged range, the dimension and a cell format; a cell's inline
 	/// string at most 32,767 characters. Other types, such as a name or a formula's, are bounded only by the window's limit.
 	/// </summary>
+	/// <remarks>
+	/// The short cell records (12 to 18, <c>BrtShortRk</c> and the like), which [MS-XLSB] revision 23.0 doesn't list, are
+	/// bounded by the layout Excel 365 reads (Phase 10's step 11 probe, <c>probe-short</c>, 2026-11-30): the full record's
+	/// body without the cell's 4-byte column, so a 3-byte style and the flags byte in place of the 8-byte cell header; and a
+	/// short error (14) of exactly 8 bytes, the only size Excel opens. <c>BrtShortRString</c> (61), which Excel removes as
+	/// damage, has no bound of its own, as <c>BrtCellRString</c> hasn't.
+	/// </remarks>
 	/// <param name="type">The record's type.</param>
 	/// <returns>The most bytes, or <see cref="MaxLength"/> for a type without a bound of its own.</returns>
 	public static int MaxBody(int type) => type switch
@@ -148,8 +162,8 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 		Biff12Type.CellReal => 16,
 		Biff12Type.CellString => 12 + 2 * 32767,
 		Biff12Type.ShortBlank => 4,
-		Biff12Type.ShortRk or Biff12Type.ShortIsst => 8,
-		Biff12Type.ShortError or Biff12Type.ShortBool => 5,
+		Biff12Type.ShortRk or Biff12Type.ShortIsst or Biff12Type.ShortError => 8,
+		Biff12Type.ShortBool => 5,
 		Biff12Type.ShortReal => 12,
 		Biff12Type.ShortString => 8 + 2 * 32767,
 		Biff12Type.ColumnInfo => 18,
@@ -186,7 +200,7 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 				{
 					if (eof)
 					{
-						throw RecordError.Create(partName, skipOffset, $"the part ends inside a record of type {skipType}: it has {skipping} bytes fewer than its size says");
+						throw RecordError.Create(partName, skipOffset, $"the part ends inside a record of type {skipType}: it has {skipping} bytes fewer than its size says", skipType);
 					}
 
 					return false;
@@ -232,7 +246,7 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 			{
 				if (depth == 0)
 				{
-					throw Error(start, $"its record of type {next} ends a block of records, and none is open");
+					throw Error(start, $"its record of type {next} ends a block of records, and none is open", next);
 				}
 
 				depth--;
@@ -251,21 +265,22 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 			var most = MaxBody(next);
 			if (length > most)
 			{
-				throw Error(start, $"its record of type {next} has {length} bytes, more than the {most} that type can have");
+				throw Error(start, $"its record of type {next} has {length} bytes, more than the {most} that type can have", next);
 			}
 
 			if (end - bodyStart < length)
 			{
 				// The body isn't whole: the refills keep the record from its header, the window doubling as its bytes come,
-				// never to the size it claims before they are there.
-				if ((long)bodyStart - start + length > maxSize)
-				{
-					throw Error(start, $"its record of type {next} has {length} bytes, more than ExcelReaderOptions.MaxPartSize ({maxSize} bytes)");
-				}
-
+				// never to the size it claims before they are there. A part known to end first is damage, whatever the size.
 				if (eof)
 				{
-					throw Error(start, $"the part ends inside a record of type {next}: it has {end - bodyStart} of its {length} bytes");
+					throw Error(start, $"the part ends inside a record of type {next}: it has {end - bodyStart} of its {length} bytes", next);
+				}
+
+				if ((long)bodyStart - start + length > maxSize)
+				{
+					// A limit, not damage: no record's offset and detail for a scanner to name a cell by.
+					throw RecordError.Limit(partName, discarded + start, $"its record of type {next} has {length} bytes, more than ExcelReaderOptions.MaxPartSize ({maxSize} bytes)");
 				}
 
 				return false;
@@ -274,6 +289,7 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 			recordStart = start;
 			recordType = next;
 			recordLength = length;
+			recordSize = bodyStart - start + length;
 			position = bodyStart + length;
 			type = next;
 			body = buffer.AsSpan(bodyStart, length);
@@ -410,7 +426,7 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 	/// <summary>Creates the exception for the last record handed out, which isn't as its type's layout says.</summary>
 	/// <param name="detail">What is wrong, as a clause, such as "a BrtBundleSh's name needs 62 bytes, and the record has 10 left".</param>
 	/// <returns>The exception, to throw.</returns>
-	public InvalidDataException Error(string detail) => RecordError.Create(partName, Offset, detail);
+	public InvalidDataException Error(string detail) => RecordError.Create(partName, Offset, detail, recordType);
 
 	/// <summary>Returns the window's buffer and disposes the stream.</summary>
 	public void Dispose()
@@ -535,7 +551,7 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 			// A record read whole fits the limit (TryRead checks it), unless a mark keeps more before it.
 			if (capacity >= maxSize)
 			{
-				throw RecordError.Create(partName, discarded, $"the records from there take more than ExcelReaderOptions.MaxPartSize ({maxSize} bytes)");
+				throw RecordError.Limit(partName, discarded, $"the records from there take more than ExcelReaderOptions.MaxPartSize ({maxSize} bytes)");
 			}
 
 			Grow((int)Math.Min(2L * capacity, maxSize));
@@ -576,8 +592,9 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 	/// <summary>Creates the exception for bytes at a place in the window that can't be read.</summary>
 	/// <param name="place">The place in the window of what can't be read.</param>
 	/// <param name="detail">What is wrong, as a clause.</param>
+	/// <param name="type">The record's type, or -1 when its header can't be read.</param>
 	/// <returns>The exception, to throw.</returns>
-	private InvalidDataException Error(int place, string detail) => RecordError.Create(partName, discarded + place, detail);
+	private InvalidDataException Error(int place, string detail, int type = -1) => RecordError.Create(partName, discarded + place, detail, type);
 
 	/// <summary>Marks the reader disposed and returns its buffer to the pool.</summary>
 	/// <returns>Whether the reader was not disposed already.</returns>
@@ -639,19 +656,44 @@ internal static class RecordError
 	/// <summary>The key of what is wrong in <see cref="Exception.Data"/>.</summary>
 	private const string DetailKey = "CsvHelper.Excel.RecordDetail";
 
+	/// <summary>The key of the record's type in <see cref="Exception.Data"/>.</summary>
+	private const string TypeKey = "CsvHelper.Excel.RecordType";
+
 	/// <summary>Creates the exception.</summary>
 	/// <param name="partName">The name of the part, such as <c>xl/workbook.bin</c>.</param>
 	/// <param name="offset">The offset in the part of the record that can't be read.</param>
 	/// <param name="detail">What is wrong, as a clause.</param>
+	/// <param name="type">
+	/// The type of the record that can't be read, so that a sheet's scanner names the row only for a cell's record
+	/// (<see cref="TypeOf"/>); -1 when its header can't be read.
+	/// </param>
 	/// <returns>The exception, to throw.</returns>
-	public static InvalidDataException Create(string partName, long offset, string detail)
+	public static InvalidDataException Create(string partName, long offset, string detail, int type = -1)
 	{
 		var exception = new InvalidDataException($"The records of {partName} can't be read at byte {offset}: {detail}.");
 		exception.Data[OffsetKey] = offset;
 		exception.Data[DetailKey] = detail;
+		exception.Data[TypeKey] = type;
 
 		return exception;
 	}
+
+	/// <summary>Gets the type of the record that can't be read from an exception that <see cref="Create"/> made.</summary>
+	/// <param name="exception">The exception.</param>
+	/// <returns>The type, or -1 when the record's header can't be read or the exception isn't one of the records'.</returns>
+	public static int TypeOf(Exception exception) => exception.Data[TypeKey] is int type ? type : -1;
+
+	/// <summary>
+	/// Creates the exception for records that pass a limit (<c>ExcelReaderOptions.MaxPartSize</c>): its message is
+	/// <see cref="Create"/>'s, but it keeps no offset or detail, so that <see cref="TryGet"/> tells it from damage and a
+	/// sheet's scanner leaves it an <see cref="InvalidDataException"/>, as a limit is everywhere.
+	/// </summary>
+	/// <param name="partName">The name of the part.</param>
+	/// <param name="offset">The offset in the part of the record or records that pass the limit.</param>
+	/// <param name="detail">What passes it, as a clause.</param>
+	/// <returns>The exception, to throw.</returns>
+	public static InvalidDataException Limit(string partName, long offset, string detail) =>
+		new($"The records of {partName} can't be read at byte {offset}: {detail}.");
 
 	/// <summary>Gets the offset and what is wrong from an exception that <see cref="Create"/> made.</summary>
 	/// <param name="exception">The exception.</param>

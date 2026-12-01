@@ -6,7 +6,10 @@ using System.Text;
 
 namespace CsvHelper.Excel;
 
-/// <summary>The BIFF12 record types the <c>.xlsb</c> reader reads or skips by name ([MS-XLSB] 2.3.2).</summary>
+/// <summary>
+/// The BIFF12 record types the <c>.xlsb</c> reader reads or skips by name ([MS-XLSB] 2.3.2), and the short cell records,
+/// which [MS-XLSB] doesn't list, by the names SheetJS's notes give them.
+/// </summary>
 internal static class Biff12Type
 {
 	/// <summary><c>BrtRowHdr</c>: a row's start.</summary>
@@ -33,25 +36,40 @@ internal static class Biff12Type
 	/// <summary><c>BrtCellIsst</c>: a shared string.</summary>
 	public const int CellIsst = 7;
 
-	/// <summary><c>BrtShortBlank</c>: a cell with a style and no value, without its column.</summary>
+	/// <summary><c>BrtFmlaString</c>: a formula whose saved value is a string.</summary>
+	public const int FormulaString = 8;
+
+	/// <summary><c>BrtFmlaNum</c>: a formula whose saved value is a number.</summary>
+	public const int FormulaNumber = 9;
+
+	/// <summary><c>BrtFmlaBool</c>: a formula whose saved value is a boolean.</summary>
+	public const int FormulaBool = 10;
+
+	/// <summary><c>BrtFmlaError</c>: a formula whose saved value is an error.</summary>
+	public const int FormulaError = 11;
+
+	/// <summary>
+	/// <c>BrtShortBlank</c>: <see cref="CellBlank"/>'s body without the cell's column, which is the previous cell's + 1, as
+	/// each short cell record's is (<see cref="ShortRk"/> to <see cref="ShortIsst"/>, the full type + 11).
+	/// </summary>
 	public const int ShortBlank = 12;
 
-	/// <summary><c>BrtShortRk</c>: an RK, without its column.</summary>
+	/// <summary><c>BrtShortRk</c>: <see cref="CellRk"/>'s body without the cell's column.</summary>
 	public const int ShortRk = 13;
 
-	/// <summary><c>BrtShortError</c>: an error, without its column.</summary>
+	/// <summary><c>BrtShortError</c>: an error as <see cref="CellError"/>'s body without the cell's column, and 3 bytes after the error that Excel requires and ignores.</summary>
 	public const int ShortError = 14;
 
-	/// <summary><c>BrtShortBool</c>: a boolean, without its column.</summary>
+	/// <summary><c>BrtShortBool</c>: <see cref="CellBool"/>'s body without the cell's column.</summary>
 	public const int ShortBool = 15;
 
-	/// <summary><c>BrtShortReal</c>: a double, without its column.</summary>
+	/// <summary><c>BrtShortReal</c>: <see cref="CellReal"/>'s body without the cell's column.</summary>
 	public const int ShortReal = 16;
 
-	/// <summary><c>BrtShortSt</c>: a string in the cell, without its column.</summary>
+	/// <summary><c>BrtShortSt</c>: <see cref="CellString"/>'s body without the cell's column.</summary>
 	public const int ShortString = 17;
 
-	/// <summary><c>BrtShortIsst</c>: a shared string, without its column.</summary>
+	/// <summary><c>BrtShortIsst</c>: <see cref="CellIsst"/>'s body without the cell's column.</summary>
 	public const int ShortIsst = 18;
 
 	/// <summary><c>BrtSSTItem</c>: a shared string.</summary>
@@ -81,11 +99,32 @@ internal static class Biff12Type
 	/// <summary><c>BrtColInfo</c>: a range of columns' width and state.</summary>
 	public const int ColumnInfo = 60;
 
+	/// <summary>
+	/// <c>BrtShortRString</c>: <see cref="CellRichString"/>'s body without the cell's column, as LibreOffice reads it. Excel
+	/// removes it as damage ("Removed Records: Cell information"), so the reader refuses it.
+	/// </summary>
+	public const int ShortRichString = 61;
+
+	/// <summary><c>BrtCellRString</c>: a string in the cell, with rich text runs or phonetic data.</summary>
+	public const int CellRichString = 62;
+
+	/// <summary><c>BrtBeginSheet</c>: a sheet part's first record.</summary>
+	public const int BeginSheet = 129;
+
+	/// <summary><c>BrtEndSheet</c>: a sheet part's last record.</summary>
+	public const int EndSheet = 130;
+
 	/// <summary><c>BrtBeginBook</c>: the workbook part's first record.</summary>
 	public const int BeginBook = 131;
 
 	/// <summary><c>BrtEndBook</c>: the workbook part's last record.</summary>
 	public const int EndBook = 132;
+
+	/// <summary><c>BrtBeginSheetData</c>: a sheet's rows begin.</summary>
+	public const int BeginSheetData = 145;
+
+	/// <summary><c>BrtEndSheetData</c>: a sheet's rows end.</summary>
+	public const int EndSheetData = 146;
 
 	/// <summary><c>BrtWsDim</c>: a sheet's used range.</summary>
 	public const int SheetDimension = 148;
@@ -102,8 +141,20 @@ internal static class Biff12Type
 	/// <summary><c>BrtMergeCell</c>: a merged range.</summary>
 	public const int MergeCell = 176;
 
+	/// <summary><c>BrtBeginMergeCells</c>: a sheet's merged ranges begin.</summary>
+	public const int BeginMergeCells = 177;
+
+	/// <summary><c>BrtEndMergeCells</c>: a sheet's merged ranges end.</summary>
+	public const int EndMergeCells = 178;
+
 	/// <summary><c>BrtBeginStyleSheet</c>: the styles part's first record.</summary>
 	public const int BeginStyleSheet = 278;
+
+	/// <summary><c>BrtBeginList</c>: a table part's first record: the table's cells, header and totals rows, and names.</summary>
+	public const int BeginList = 343;
+
+	/// <summary><c>BrtBeginListCol</c>: a table's column, its names.</summary>
+	public const int BeginListColumn = 347;
 
 	/// <summary><c>BrtSupBookSrc</c>: another workbook that formulas refer to, through an external link part's relationship.</summary>
 	public const int ExternalBook = 355;
@@ -119,6 +170,9 @@ internal static class Biff12Type
 
 	/// <summary><c>BrtExternSheet</c>: the sheets 3-D references name, by book.</summary>
 	public const int ExternSheet = 362;
+
+	/// <summary><c>BrtWsFmtInfo</c>: a sheet's defaults: the columns' width and the rows' height and state.</summary>
+	public const int SheetFormat = 485;
 
 	/// <summary><c>BrtBeginCellXFs</c>: the cell formats begin.</summary>
 	public const int BeginCellFormats = 617;
@@ -162,6 +216,18 @@ internal ref struct Biff12Body
 	/// <returns>The value.</returns>
 	/// <exception cref="InvalidDataException">The record has fewer than 4 bytes left.</exception>
 	public uint ReadUInt32(string field) => BinaryPrimitives.ReadUInt32LittleEndian(Take(4, field));
+
+	/// <summary>Reads a 4-byte signed integer.</summary>
+	/// <param name="field">The field, for errors, such as "column".</param>
+	/// <returns>The value.</returns>
+	/// <exception cref="InvalidDataException">The record has fewer than 4 bytes left.</exception>
+	public int ReadInt32(string field) => BinaryPrimitives.ReadInt32LittleEndian(Take(4, field));
+
+	/// <summary>Reads an 8-byte IEEE 754 double (<c>Xnum</c>).</summary>
+	/// <param name="field">The field, for errors.</param>
+	/// <returns>The value, whatever its bits are: a NaN or an infinity too.</returns>
+	/// <exception cref="InvalidDataException">The record has fewer than 8 bytes left.</exception>
+	public double ReadDouble(string field) => BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(Take(8, field)));
 
 	/// <summary>Reads a 2-byte unsigned integer.</summary>
 	/// <param name="field">The field, for errors.</param>

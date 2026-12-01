@@ -1,14 +1,17 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using CsvHelper.Excel.Tests.Biff;
 using CsvHelper.Excel.Tests.Package;
 using CsvHelper.Excel.Tests.Xml;
 
 namespace CsvHelper.Excel.Tests.Sheet.Assembler;
 
 /// <summary>
-/// A way of reading a sheet in both formats: synchronously or not, whole reads or a byte at a time (the <c>.xlsx</c> part
-/// through <see cref="ScanMode"/>'s window, the fake sheet through its records), and the records a fill takes.
+/// A way of reading a sheet in every format: synchronously or not, whole reads or a byte at a time (the <c>.xlsx</c> part
+/// through <see cref="ScanMode"/>'s window, the fake sheet through its records, the BIFF12 part through a window of
+/// <see cref="Biff12Records.MinimumSize"/> bytes that refills, compacts and grows at every record), and the records a fill
+/// takes.
 /// </summary>
 /// <param name="Async">Whether to read asynchronously.</param>
 /// <param name="Trickle">Whether the stream returns one byte per read.</param>
@@ -42,10 +45,25 @@ internal sealed record SpecFormat(string Name, Func<SheetSpec, byte[]> Emit, Fun
 	public static SpecFormat Fake { get; } = new("fake", s => s.Fake(), Assembled.FakeOpener);
 
 	/// <summary>
-	/// The formats read through <see cref="RowAssembler"/>, each held to <see cref="Xlsx"/>'s outcome: the fake format; Phase 10's
-	/// steps 10 and 12 add BIFF12 and BIFF8, written by their <c>BiffBuilder</c>.
+	/// <c>.xlsb</c>'s BIFF12, written by <see cref="XlsbSheets.Of"/>, through <see cref="XlsbSheetScanner"/> and
+	/// <see cref="RowAssembler"/> (Phase 10's step 11). Its records are shorter than the <c>.xlsx</c> cells, so it charges
+	/// alike only where no value has bytes beyond its record (<see cref="XlsbSheets.ChargesBeyondRecords"/>).
 	/// </summary>
-	public static IReadOnlyList<SpecFormat> Others { get; } = [Fake];
+	public static SpecFormat Xlsb { get; } = new(".xlsb", XlsbSheets.Of, Assembled.XlsbOpener) { ChargesAlike = (s, strings) => !XlsbSheets.ChargesBeyondRecords(s, strings) };
+
+	/// <summary>
+	/// The formats read through <see cref="RowAssembler"/>, each held to <see cref="Xlsx"/>'s outcome: the fake format and
+	/// BIFF12; Phase 10's step 12 adds BIFF8, written by its <c>BiffBuilder</c>.
+	/// </summary>
+	public static IReadOnlyList<SpecFormat> Others { get; } = [Fake, Xlsb];
+
+	/// <summary>
+	/// Whether a sheet's charges in the format are the <c>.xlsx</c>'s, with these shared strings: the bytes a value has
+	/// beyond its record depend on the record's length, which differs between the formats. Gaps, padding, missing rows and
+	/// fills charge alike in every format; a format whose records are shorter than the <c>.xlsx</c>'s cells is compared under
+	/// a budget only where no value has bytes beyond its record. Always, by default.
+	/// </summary>
+	public Func<SheetSpec, SharedStrings, bool> ChargesAlike { get; init; } = (_, _) => true;
 }
 
 /// <summary>Opens a sheet's scanner in one format, with a reading and a budget.</summary>
@@ -56,8 +74,8 @@ internal sealed record SpecFormat(string Name, Func<SheetSpec, byte[]> Emit, Fun
 internal delegate ISheetScanner ScannerOpener(CellReading reading, bool skipEmptyRows, LimitedReadStream? budget);
 
 /// <summary>
-/// Reads a <see cref="SheetSpec"/> in both formats, <c>.xlsx</c> through <see cref="SheetScanner"/> and the fake format
-/// through <see cref="RowAssembler"/>, in every <see cref="AssemblyMode"/>, and checks that the two give the same outcome in
+/// Reads a <see cref="SheetSpec"/> in every format, <c>.xlsx</c> through <see cref="SheetScanner"/> and the fake format and
+/// BIFF12 through <see cref="RowAssembler"/>, in every <see cref="AssemblyMode"/>, and checks that they give the same outcome in
 /// each: every fill's records, each record's row and each field's bytes, kind and style, the fields of a record an error
 /// left unended, and the error (its type, its message but for the byte offset and the part's name, its location and its
 /// line); under a budget, the same bytes charged. Their record is the suite's (Phase 10's recommendation 30).
@@ -67,6 +85,9 @@ internal static class Assembled
 	/// <summary>The window's size limit, and a record's.</summary>
 	public const long MaxSize = 1 << 20;
 
+	/// <summary>The part's name of a sheet in BIFF12: an <c>.xlsb</c>'s first worksheet's.</summary>
+	public const string XlsbPartName = "xl/worksheets/sheet1.bin";
+
 	/// <summary>The workbook whose budget the budget's charges count toward: its parts are never read.</summary>
 	private static readonly TestPackage BudgetPackage = TestPackage.Workbook("Data");
 
@@ -75,6 +96,12 @@ internal static class Assembled
 
 	/// <summary>The part's name in a limit's message.</summary>
 	private static readonly Regex LimitPart = new(@"^Reading \S+ takes", RegexOptions.CultureInvariant);
+
+	/// <summary>A BIFF12 column record's first column outside the grid, in its own words (from 0), which the <c>.xlsx</c> says of a <c>col</c>'s <c>min</c>.</summary>
+	private static readonly Regex ColumnFirst = new(@"a BrtColInfo's first column \(colFirst\), (-?\d+), is not one of the grid's \(0 to (\d+)\)", RegexOptions.CultureInvariant);
+
+	/// <summary>A BIFF12 column record's last column before its first, in its own words (from 0), which the <c>.xlsx</c> says of a <c>col</c>'s <c>max</c>.</summary>
+	private static readonly Regex ColumnLast = new(@"a BrtColInfo's last column \(colLast\), (-?\d+), is before its first, (-?\d+)", RegexOptions.CultureInvariant);
 
 	/// <summary>
 	/// Reads a sheet in both formats in every mode, checks that they agree, and gives the records of the first mode (all the
@@ -115,7 +142,10 @@ internal static class Assembled
 		reading ??= CellReading.Default;
 		strings ??= SharedStrings.Empty;
 
-		return await CompareAsync(spec, styled, (format, bytes, mode) => ReadOneAsync(format.Opener(bytes, mode, strings, sheetName), reading, skipEmptyRows, mode, allowance));
+		// Under a budget, a format is held to the .xlsx's charges where they are alike.
+		return await CompareAsync(
+			spec, styled, (format, bytes, mode) => ReadOneAsync(format.Opener(bytes, mode, strings, sheetName), reading, skipEmptyRows, mode, allowance),
+			format => allowance is null || format.ChargesAlike(spec, strings));
 	}
 
 	/// <summary>
@@ -140,7 +170,7 @@ internal static class Assembled
 		reading ??= CellReading.Default;
 		strings ??= SharedStrings.Empty;
 		var (records, _) = await CompareAsync(
-			spec, styled, (format, bytes, mode) => ReadAfterHeaderOneAsync(format.Opener(bytes, mode, strings, sheetName), headerRow, reading, skipEmptyRows, csv, mode));
+			spec, styled, (format, bytes, mode) => ReadAfterHeaderOneAsync(format.Opener(bytes, mode, strings, sheetName), headerRow, reading, skipEmptyRows, csv, mode), _ => true);
 
 		return records;
 	}
@@ -160,6 +190,38 @@ internal static class Assembled
 		var sheet = new SheetScanner(
 			scanner, sheetName, strings, reading.Styles, skipEmptyRows, budget, reading.Date1904, reading.ErrorCells, reading.Formulas, reading.Layout, reading.SkipHiddenRows,
 			reading.SkipHiddenColumns, merged, reading.Formatter, fastCells: scan.FastCells);
+		if (reading.Held is not null)
+		{
+			sheet.HoldFirstRecord(reading.Held);
+		}
+
+		return sheet;
+	};
+
+	/// <summary>
+	/// The opener of a BIFF12 sheet's scanner (<see cref="XlsbSheetScanner"/>), its merged ranges found first by the pre-pass
+	/// when they fill (<see cref="XlsbMergedCells"/>); in the one-byte modes, its window starts at
+	/// <see cref="Biff12Records.MinimumSize"/> bytes.
+	/// </summary>
+	/// <param name="part">The sheet's part.</param>
+	/// <param name="mode">How to read it.</param>
+	/// <param name="strings">The shared strings.</param>
+	/// <param name="sheetName">The sheet's name.</param>
+	/// <returns>The opener.</returns>
+	public static ScannerOpener XlsbOpener(byte[] part, AssemblyMode mode, SharedStrings strings, string sheetName) => (reading, skipEmptyRows, budget) =>
+	{
+		var window = mode.Trickle ? Biff12Records.MinimumSize : Biff12Records.DefaultSize;
+		MergedCells? merged = null;
+		if (reading.FillMergedCells)
+		{
+			using var records = new Biff12Records(new MemoryStream(part), XlsbPartName, MaxSize, window);
+			merged = SyncOrAsync.Result(XlsbMergedCells.ReadAsync(records, sheetName, MaxSize, false, CancellationToken.None));
+		}
+
+		Stream stream = mode.Trickle ? new TrickleStream(part) : new MemoryStream(part);
+		var sheet = new XlsbSheetScanner(
+			new Biff12Records(stream, XlsbPartName, MaxSize, window), sheetName, strings, reading.Styles, skipEmptyRows, budget, reading.ErrorCells, reading.Layout,
+			reading.SkipHiddenRows, reading.SkipHiddenColumns, merged, reading.Formatter);
 		if (reading.Held is not null)
 		{
 			sheet.HoldFirstRecord(reading.Held);
@@ -191,10 +253,22 @@ internal static class Assembled
 		return sheet;
 	};
 
-	/// <summary>A sheet's error message without what differs between the formats: the byte offset and the part's name.</summary>
+	/// <summary>
+	/// A sheet's error message without what differs between the formats: the byte offset and the part's name, the shared
+	/// strings part's name an <c>.xlsb</c>'s message gives (<c>xl/sharedStrings.bin</c> for the <c>.xlsx</c>'s <c>.xml</c>),
+	/// and a BIFF12 column record's words for its columns (<c>colFirst</c> and <c>colLast</c>, from 0) for the <c>.xlsx</c>'s.
+	/// </summary>
 	/// <param name="message">The message.</param>
 	/// <returns>The message, its place replaced.</returns>
-	public static string Normalize(string message) => LimitPart.Replace(Place.Replace(message, "at byte # of #: "), "Reading # takes");
+	public static string Normalize(string message)
+	{
+		var placeless = LimitPart.Replace(Place.Replace(message, "at byte # of #: "), "Reading # takes").Replace("xl/sharedStrings.bin", "xl/sharedStrings.xml");
+		placeless = ColumnFirst.Replace(placeless, m => $"the attribute min=\"{Number(m.Groups[1].Value) + 1}\" is not a column's number (1 to {Number(m.Groups[2].Value) + 1})");
+
+		return ColumnLast.Replace(placeless, m => $"a col's max, {Number(m.Groups[1].Value) + 1}, is before its min, {Number(m.Groups[2].Value) + 1}");
+
+		static long Number(string text) => long.Parse(text, CultureInfo.InvariantCulture);
+	}
 
 	/// <summary>Reads a sheet to its end, or to what it throws, and describes the outcome, under a budget when one is given.</summary>
 	/// <param name="open">Opens the scanner.</param>
@@ -296,16 +370,18 @@ internal static class Assembled
 	/// <summary>
 	/// Reads in every mode in each format, fails with both outcomes where a format read through <see cref="RowAssembler"/>
 	/// differs from <c>.xlsx</c>, and gives the first mode's records; when the reads threw, throws the last format's
-	/// exception, every mode having thrown the same.
+	/// exception, every mode having thrown the same. A format <c>compares</c> leaves out isn't read.
 	/// </summary>
 	/// <param name="spec">The sheet.</param>
 	/// <param name="styled">Whether the descriptions have the fields' styles.</param>
 	/// <param name="read">Reads the sheet's bytes in a format, in a mode.</param>
+	/// <param name="compares">Whether a format is held to the <c>.xlsx</c>'s outcome for this sheet; the fake format always is.</param>
 	/// <returns>A task whose result is the records and the bytes charged.</returns>
-	private static async Task<(List<string> Records, long Charged)> CompareAsync(SheetSpec spec, bool styled, Func<SpecFormat, byte[], AssemblyMode, Task<AssemblyOutcome>> read)
+	private static async Task<(List<string> Records, long Charged)> CompareAsync(
+		SheetSpec spec, bool styled, Func<SpecFormat, byte[], AssemblyMode, Task<AssemblyOutcome>> read, Func<SpecFormat, bool> compares)
 	{
 		var reference = SpecFormat.Xlsx.Emit(spec);
-		var others = SpecFormat.Others.Select(f => (Format: f, Bytes: f.Emit(spec))).ToList();
+		var others = SpecFormat.Others.Where(f => f == SpecFormat.Fake || compares(f)).Select(f => (Format: f, Bytes: f.Emit(spec))).ToList();
 		List<string>? first = null;
 		Exception? error = null;
 		var charged = 0L;
