@@ -25,6 +25,9 @@ internal sealed class OracleStructure(List<string>? tables, Dictionary<string, s
 	/// <summary>Whether each column, from 0, is hidden, by worksheet; missing when the oracle doesn't read columns.</summary>
 	public Dictionary<string, bool[]> HiddenColumns { get; } = [];
 
+	/// <summary>The rows the oracle read of each sheet, by sheet; missing when it doesn't count them.</summary>
+	public Dictionary<string, long> Rows { get; } = [];
+
 	/// <summary>The tables, in order, or <see langword="null"/>.</summary>
 	public List<string>? Tables => tables;
 
@@ -173,18 +176,7 @@ internal static class Oracles
 				row++;
 				for (var i = 0; i < reader.FieldCount; i++)
 				{
-					CellValue? typed = reader.GetValue(i) switch
-					{
-						null => reader.GetCellError(i) is { } error ? new CellValue(ErrorText(error), SheetCellKind.Error) : null,
-						string text when text.Length > 0 => new CellValue(text, SheetCellKind.Text),
-						double number => new CellValue(Number(number), SheetCellKind.Number),
-						bool flag => new CellValue(flag ? "1" : "0", SheetCellKind.Bool),
-						DateTime date => new CellValue(CorpusFiles.DateText(date), SheetCellKind.DateNumber),
-						TimeSpan time => new CellValue(CorpusFiles.DurationText(time), SheetCellKind.Duration),
-						string => null,
-						var other => new CellValue(Convert.ToString(other, CultureInfo.InvariantCulture) ?? "", SheetCellKind.Text),
-					};
-					if (typed is { } some)
+					if (ValueOf(reader, i) is { } some)
 					{
 						cells[(row, i)] = some;
 					}
@@ -197,6 +189,81 @@ internal static class Oracles
 
 		return result;
 	}
+
+	/// <summary>
+	/// ExcelDataReader, as <see cref="ExcelDataReader(string)"/> reads, up to the first exception it throws, which is given
+	/// back rather than thrown: the rows read whole before it, the sheet it threw in among the sheets (an <c>.xls</c>'s
+	/// reader reads a block of rows ahead, so it throws before giving the rows of the block).
+	/// </summary>
+	/// <param name="file">The workbook, relative to the corpus folder.</param>
+	/// <param name="failure">The exception ExcelDataReader threw, or <see langword="null"/> when it read the workbook whole.</param>
+	/// <param name="sheet">The sheet it threw in, or its last sheet when it didn't throw; <see langword="null"/> when it threw before its first.</param>
+	/// <param name="rows">The rows read whole of <paramref name="sheet"/>.</param>
+	/// <returns>The cells read.</returns>
+	public static SheetCells ExcelDataReaderUntilFailure(string file, out Exception? failure, out string? sheet, out long rows)
+	{
+		var result = new SheetCells();
+		failure = null;
+		sheet = null;
+		rows = 0;
+		using var stream = File.OpenRead(CorpusFiles.PathOf(file));
+		IExcelDataReader? reader = null;
+		try
+		{
+			reader = ExcelReaderFactory.CreateReader(stream);
+			do
+			{
+				var cells = new Dictionary<(long, int), CellValue>();
+				sheet = reader.Name;
+				result[sheet] = cells;
+				rows = 0;
+				while (reader.Read())
+				{
+					var row = new List<(int Column, CellValue Value)>();
+					for (var i = 0; i < reader.FieldCount; i++)
+					{
+						if (ValueOf(reader, i) is { } some)
+						{
+							row.Add((i, some));
+						}
+					}
+
+					rows++;
+					foreach (var (column, value) in row)
+					{
+						cells[(rows, column)] = value;
+					}
+				}
+			}
+			while (reader.NextResult());
+		}
+		catch (Exception e)
+		{
+			failure = e;
+		}
+		finally
+		{
+			reader?.Dispose();
+		}
+
+		return result;
+	}
+
+	/// <summary>A field of ExcelDataReader's current row in <see cref="CellValue"/> form, or <see langword="null"/> when it has no value.</summary>
+	/// <param name="reader">The reader, on a row.</param>
+	/// <param name="i">The field.</param>
+	/// <returns>The value.</returns>
+	private static CellValue? ValueOf(IExcelDataReader reader, int i) => reader.GetValue(i) switch
+	{
+		null => reader.GetCellError(i) is { } error ? new CellValue(ErrorText(error), SheetCellKind.Error) : null,
+		string text when text.Length > 0 => new CellValue(text, SheetCellKind.Text),
+		double number => new CellValue(Number(number), SheetCellKind.Number),
+		bool flag => new CellValue(flag ? "1" : "0", SheetCellKind.Bool),
+		DateTime date => new CellValue(CorpusFiles.DateText(date), SheetCellKind.DateNumber),
+		TimeSpan time => new CellValue(CorpusFiles.DurationText(time), SheetCellKind.Duration),
+		string => null,
+		var other => new CellValue(Convert.ToString(other, CultureInfo.InvariantCulture) ?? "", SheetCellKind.Text),
+	};
 
 	/// <summary>
 	/// ClosedXML's structures: each worksheet's merged ranges (<c>MergedRanges</c>), its hidden rows of 1 to the row given
@@ -236,9 +303,9 @@ internal static class Oracles
 	}
 
 	/// <summary>
-	/// ExcelDataReader's structures: each worksheet's merged ranges (<c>MergeCells</c>), and its hidden rows as rows whose
-	/// <c>RowHeight</c> is 0, the rows counted from the first as its reader returns them. It has no hidden columns, tables
-	/// or names.
+	/// ExcelDataReader's structures: each worksheet's merged ranges (<c>MergeCells</c>), its hidden rows as rows whose
+	/// <c>RowHeight</c> is 0, the rows counted from the first as its reader returns them, and how many rows it read. It has
+	/// no hidden columns, tables or names.
 	/// </summary>
 	/// <param name="file">The workbook, relative to the corpus folder.</param>
 	/// <returns>The structures.</returns>
@@ -262,6 +329,7 @@ internal static class Oracles
 			}
 
 			result.HiddenRows[reader.Name] = hidden;
+			result.Rows[reader.Name] = row;
 		}
 		while (reader.NextResult());
 
@@ -399,6 +467,7 @@ internal static class Oracles
 		CellError.NAME => "#NAME?",
 		CellError.NUM => "#NUM!",
 		CellError.NA => "#N/A",
+		CellError.GETTING_DATA => "#GETTING_DATA",
 		_ => error.ToString(),
 	};
 }

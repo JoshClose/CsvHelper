@@ -5,10 +5,11 @@ using CsvHelper.Excel.Corpus;
 namespace CsvHelper.Excel.Tests.Corpus;
 
 /// <summary>
-/// LibreOffice as an oracle: every corpus workbook, and every workbook of the written set as this runtime writes it,
-/// converted to CSV, a file per sheet, with its headless <c>--convert-to</c> in a throwaway profile. A workbook with a
-/// sheet whose name can't be a file name (<c>Q&amp;A &lt;1&gt;</c>) is converted to <c>.xlsx</c> instead, since LibreOffice
-/// stops exporting at that sheet. CI installs LibreOffice; elsewhere the tests are skipped without it.
+/// LibreOffice as an oracle: every corpus workbook, the plain <c>.xlsb</c> and <c>.xls</c> workbooks, and every workbook of
+/// the written set as this runtime writes it, converted to CSV, a file per sheet, with its headless <c>--convert-to</c> in a
+/// throwaway profile. A workbook with a sheet whose name can't be a file name (<c>Q&amp;A &lt;1&gt;</c>) is converted to
+/// <c>.xlsx</c> instead, since LibreOffice stops exporting at that sheet. CI installs LibreOffice; elsewhere the tests are
+/// skipped without it.
 /// </summary>
 internal static class LibreOffice
 {
@@ -50,6 +51,13 @@ internal static class LibreOffice
 
 	/// <summary>The display set's workbooks converted to CSV in a locale, by locale, each made once for every test.</summary>
 	private static readonly ConcurrentDictionary<string, Lazy<string>> DisplayInLocale = new(StringComparer.Ordinal);
+
+	/// <summary>
+	/// The corpus's plain binary workbooks (<see cref="BinaryOracleTests.PlainBinaries"/>) converted to CSV in en-US, whose
+	/// booleans read <c>TRUE</c> and <c>FALSE</c>, made once for every test.
+	/// </summary>
+	private static readonly Lazy<string> ConvertedBinaries = new(() => Convert(
+		BinaryOracleTests.PlainBinaries.Select(f => (BinaryName(f), File.ReadAllBytes(CorpusFiles.PathOf(f)))), CsvFilter, "en-US"));
 
 	/// <summary>LibreOffice's <c>soffice</c>: <c>CSVHELPER_SOFFICE</c>, or the default install's; <see langword="null"/> when there is none.</summary>
 	public static string? Program { get; } = new[] { Environment.GetEnvironmentVariable("CSVHELPER_SOFFICE"), @"C:\Program Files\LibreOffice\program\soffice.exe" }
@@ -104,6 +112,33 @@ internal static class LibreOffice
 		return Records(Path.Combine(folder, $"{name}-{name}.csv"));
 	}
 
+	/// <summary>The records of a plain binary workbook's sheet as LibreOffice exports it in en-US, as <see cref="Sheet"/> gives them.</summary>
+	/// <param name="file">The workbook, an <c>.xlsb</c> or <c>.xls</c> relative to the corpus folder.</param>
+	/// <param name="sheet">The sheet's name.</param>
+	/// <returns>The records, or <see langword="null"/> when LibreOffice exported no such sheet.</returns>
+	public static List<string[]>? BinarySheet(string file, string sheet) =>
+		Records(Path.Combine(ConvertedBinaries.Value, $"{Path.GetFileNameWithoutExtension(BinaryName(file))}-{sheet}.csv"));
+
+	/// <summary>
+	/// The sheets of a plain binary workbook that LibreOffice exported, each a CSV file of its own: its worksheets, and its
+	/// chart, dialog and macro sheets too.
+	/// </summary>
+	/// <param name="file">The workbook, an <c>.xlsb</c> or <c>.xls</c> relative to the corpus folder.</param>
+	/// <returns>The sheets' names.</returns>
+	public static List<string> BinarySheets(string file)
+	{
+		var prefix = Path.GetFileNameWithoutExtension(BinaryName(file)) + "-";
+
+		return
+		[
+			.. Directory.EnumerateFiles(ConvertedBinaries.Value, "*.csv")
+				.Select(Path.GetFileNameWithoutExtension)
+				.Where(n => n!.StartsWith(prefix, StringComparison.Ordinal))
+				.Select(n => n!.Substring(prefix.Length))
+				.OrderBy(n => n, StringComparer.Ordinal),
+		];
+	}
+
 	/// <summary>A CSV file's records, or <see langword="null"/> when there is no such file.</summary>
 	/// <param name="path">The file.</param>
 	/// <returns>The records.</returns>
@@ -129,16 +164,30 @@ internal static class LibreOffice
 	/// <returns>The name, such as <c>excel_basic</c>.</returns>
 	private static string Flat(string file) => Path.ChangeExtension(file, null).Replace('/', '_');
 
-	/// <summary>Converts workbooks in one run of LibreOffice.</summary>
+	/// <summary>
+	/// A binary workbook's name without folders, its extension in it too, so that an <c>.xlsb</c> and an <c>.xls</c> of one
+	/// content convert to names of their own.
+	/// </summary>
+	/// <param name="file">The workbook, relative to the corpus folder.</param>
+	/// <returns>The name, such as <c>excel_messy_xlsb.xlsb</c>.</returns>
+	private static string BinaryName(string file) => Flat(file) + "_" + Path.GetExtension(file).Substring(1) + Path.GetExtension(file);
+
+	/// <summary>
+	/// Converts workbooks in one run of LibreOffice, in a temporary folder of their own: the inputs and the profile are
+	/// deleted when LibreOffice exits, and the converted files when the test process exits. A run that fails or passes 5
+	/// minutes is stopped with its child processes and its folder deleted.
+	/// </summary>
 	/// <param name="workbooks">Each workbook's file name and bytes.</param>
 	/// <param name="filter">The filter to convert with.</param>
 	/// <param name="locale">The locale its profile sets, or <see langword="null"/> for the system's.</param>
 	/// <returns>The folder of the converted files.</returns>
+	/// <exception cref="TimeoutException">LibreOffice didn't convert the workbooks within 5 minutes.</exception>
 	private static string Convert(IEnumerable<(string Name, byte[] Bytes)> workbooks, string filter, string? locale = null)
 	{
 		var folder = Path.Combine(Path.GetTempPath(), "CsvHelper.Excel.Tests.LibreOffice." + Guid.NewGuid().ToString("N"));
 		var inputs = Directory.CreateDirectory(Path.Combine(folder, "in")).FullName;
 		var output = Directory.CreateDirectory(Path.Combine(folder, "out")).FullName;
+		AppDomain.CurrentDomain.ProcessExit += (_, _) => TryDelete(folder);
 		foreach (var (name, bytes) in workbooks)
 		{
 			File.WriteAllBytes(Path.Combine(inputs, name), bytes);
@@ -170,12 +219,67 @@ internal static class LibreOffice
 		var stderr = process.StandardError.ReadToEndAsync();
 		if (!process.WaitForExit(300_000))
 		{
+			Stop(process);
+			TryDelete(folder);
+
 			throw new TimeoutException("LibreOffice didn't convert the workbooks within 5 minutes.");
+		}
+
+		TryDelete(inputs);
+		TryDelete(Path.Combine(folder, "profile"));
+		if (process.ExitCode != 0)
+		{
+			TryDelete(folder);
 		}
 
 		Assert.True(process.ExitCode == 0, $"LibreOffice exited with {process.ExitCode}: {stdout.Result}{stderr.Result}");
 
 		return output;
+	}
+
+	/// <summary>
+	/// Stops a LibreOffice run and the processes it started (<c>soffice.exe</c> starts <c>soffice.bin</c>): through
+	/// <c>Kill(true)</c> on .NET, and Windows' <c>taskkill /T</c> on .NET Framework, whose <c>Kill</c> stops one process.
+	/// </summary>
+	/// <param name="process">The run.</param>
+	private static void Stop(Process process)
+	{
+		try
+		{
+#if NET
+			process.Kill(entireProcessTree: true);
+#else
+			using var kill = Process.Start(new ProcessStartInfo("taskkill", $"/PID {process.Id} /T /F") { UseShellExecute = false, CreateNoWindow = true })!;
+			kill.WaitForExit(30_000);
+#endif
+			process.WaitForExit(30_000);
+		}
+		catch (InvalidOperationException)
+		{
+			// It exited meanwhile.
+		}
+	}
+
+	/// <summary>Deletes a folder of a conversion and what it holds, if it can: a file LibreOffice still holds is left for the test process's exit.</summary>
+	/// <param name="folder">The folder.</param>
+	private static void TryDelete(string folder)
+	{
+		try
+		{
+			Directory.Delete(folder, true);
+		}
+		catch (DirectoryNotFoundException)
+		{
+			// Deleted already.
+		}
+		catch (IOException)
+		{
+			// A file is held; the test process's exit tries again.
+		}
+		catch (UnauthorizedAccessException)
+		{
+			// A file is held; the test process's exit tries again.
+		}
 	}
 }
 

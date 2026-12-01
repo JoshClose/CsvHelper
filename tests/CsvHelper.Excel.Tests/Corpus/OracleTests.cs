@@ -24,19 +24,24 @@ public class OracleTests
 	/// <summary>ExcelDataReader reads an ISO 8601 date and time as a <see cref="DateTimeOffset"/>, and puts a time alone on today's date.</summary>
 	private const string LocalDateTimes = "ExcelDataReader reads a t=\"d\" date and time as a DateTimeOffset in the local time zone, a time alone on today's date, and a date with 17 digits of fraction, or in a format it doesn't take for a date, as text";
 
-	private const string IdsSeventyNineAndEighty = "ExcelDataReader takes built-in ids 79 for elapsed time and 80 for a time of day; Excel shows 79 as mm:ss and 80 as [h]:mm:ss";
+	/// <summary>ExcelDataReader takes built-in number formats 79 and 80 for each other's.</summary>
+	internal const string IdsSeventyNineAndEighty = "ExcelDataReader takes built-in ids 79 for elapsed time and 80 for a time of day; Excel shows 79 as mm:ss and 80 as [h]:mm:ss";
 
-	private const string FormatSections = "ExcelDataReader classifies e (an era's year) as a number, yyyy-mm-dd [h]:mm as elapsed time and 0;yyyy as a date; Excel takes the first section only, a date part over elapsed time, and e for a date";
+	/// <summary>ExcelDataReader classifies some formats' sections otherwise than Excel.</summary>
+	internal const string FormatSections = "ExcelDataReader classifies e (an era's year) as a number, yyyy-mm-dd [h]:mm as elapsed time and 0;yyyy as a date; Excel takes the first section only, a date part over elapsed time, and e for a date";
 
 	private const string UnroundedTimeSpans = "ExcelDataReader's TimeSpan isn't rounded to the millisecond on .NET (00:59:59.9999999 for 0.041666666666666664 days), where TimeSpan.FromDays doesn't round; CsvHelper.Excel's is, as Excel shows it";
 
 	private const string FrameworkOverflow = "a number past the largest double, from a producer's 15 or 16 digits: .NET Framework's double.Parse throws on it, so ExcelDataReader there gives its text, where .NET gives infinity, as CsvHelper.Excel's number does";
 
-	private const string SerialSixty = "serial 60 is 1900-02-29, which Excel shows and no DateTime has: ExcelDataReader gives 1900-02-28, CsvHelper.Excel no date (decision 10)";
+	/// <summary>ExcelDataReader gives serial 60, 1900-02-29, as 1900-02-28.</summary>
+	internal const string SerialSixty = "serial 60 is 1900-02-29, which Excel shows and no DateTime has: ExcelDataReader gives 1900-02-28, CsvHelper.Excel no date (decision 10)";
 
-	private const string PastTheLastDay = "a serial past the date system's last day, 9999-12-31: ExcelDataReader gives the number, CsvHelper.Excel a date cell that no date target takes";
+	/// <summary>ExcelDataReader gives a serial past the last day as a number.</summary>
+	internal const string PastTheLastDay = "a serial past the date system's last day, 9999-12-31: ExcelDataReader gives the number, CsvHelper.Excel a date cell that no date target takes";
 
-	private const string NegativeSerials = "a negative serial: ExcelDataReader gives a date before the date system's day 0, CsvHelper.Excel none, as Excel shows none in the 1900 system";
+	/// <summary>ExcelDataReader gives a negative serial as a date.</summary>
+	internal const string NegativeSerials = "a negative serial: ExcelDataReader gives a date before the date system's day 0, CsvHelper.Excel none, as Excel shows none in the 1900 system";
 
 	private const string DateCompatibility = "a Strict workbook (dateCompatibility=\"0\") counts days as OLE Automation dates do; its 1899-12-30, which the 1900 system lacks, stays text";
 
@@ -378,7 +383,7 @@ public class OracleTests
 	/// <param name="ours">CsvHelper.Excel's structures of its worksheets.</param>
 	/// <param name="theirs">The oracle's.</param>
 	/// <returns>The differences, such as <c>Report rows: ours [8, 13-14], theirs [8]</c>.</returns>
-	private static List<string> StructureDifferences(ExcelWorkbook workbook, Dictionary<string, SheetStructure> ours, OracleStructure theirs)
+	internal static List<string> StructureDifferences(ExcelWorkbook workbook, Dictionary<string, SheetStructure> ours, OracleStructure theirs)
 	{
 		static string Runs(IEnumerable<long> numbers)
 		{
