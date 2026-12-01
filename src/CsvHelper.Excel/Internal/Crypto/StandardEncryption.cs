@@ -253,10 +253,13 @@ internal sealed class StandardEncryption : PackageEncryption
 		return info.AsSpan(12, (int)size);
 	}
 
-	/// <summary>The provider's name in a header: UTF-16 to its first null character or the header's end, at most 256 characters.</summary>
-	/// <param name="header">The header.</param>
+	/// <summary>
+	/// The provider's name in a header: UTF-16 to its first null character or the header's end, at most 256 characters.
+	/// An <c>.xls</c>'s RC4 CryptoAPI header has the same layout (<see cref="XlsEncryption"/>).
+	/// </summary>
+	/// <param name="header">The header, its fixed fields and the name after them.</param>
 	/// <returns>The name; <see langword="null"/> when it is empty.</returns>
-	private static string? Provider(ReadOnlySpan<byte> header)
+	public static string? Provider(ReadOnlySpan<byte> header)
 	{
 		var bytes = header.Slice(HeaderFields);
 		var length = 0;

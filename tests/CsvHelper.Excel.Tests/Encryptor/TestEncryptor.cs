@@ -8,26 +8,30 @@ using CsvHelper.Excel.Tests.Compound;
 namespace CsvHelper.Excel.Tests.Encryptor;
 
 /// <summary>
-/// The tests' encryptor of password-protected workbooks (Phase 10's step 7, decision 21, the plan's recommendation 26):
-/// a package, its bytes given, encrypted with agile or standard encryption ([MS-OFFCRYPTO] 2.3.4) into a compound file of
-/// version 3 or 4, with the producers' layouts and descriptors as knobs and decision 45's quirks. The tests make with it
-/// what no committed file has (Excel for Mac's parameters, Excel 2007's standard files, sizes at every boundary), and the
-/// benchmarks link it for their encrypted workbooks.
+/// The tests' encryptor of password-protected workbooks (Phase 10's steps 7 and 8, decision 21, the plan's
+/// recommendation 26): a package, its bytes given, encrypted with agile or standard encryption ([MS-OFFCRYPTO] 2.3.4) into
+/// a compound file of version 3 or 4, with the producers' layouts and descriptors as knobs and decision 45's quirks; and an
+/// <c>.xls</c>'s <c>Workbook</c> stream encrypted with binary RC4 or RC4 CryptoAPI (2.3.5, 2.3.6). The tests make with it
+/// what no committed file has (Excel for Mac's parameters, Excel 2007's standard files, sizes at every boundary, every key
+/// size of RC4 CryptoAPI), and the benchmarks link it for their encrypted workbooks.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Only the BCL's cryptography</b> (<see cref="Aes"/>, <see cref="SHA1"/> to <see cref="SHA512"/>, <see cref="MD5"/>,
-/// <see cref="HMAC"/>), never the library's <c>PasswordHash</c> or <c>BlockCipher</c>, so that a mistake they share
-/// can't hide; the compound file is <see cref="TestCompoundFile"/>'s. It is checked by making POI's, Excel's and
-/// msoffcrypto-tool's streams again, byte for byte, from the material <see cref="Recover"/> reads back from their files.
+/// <see cref="HMAC"/>), never the library's <c>PasswordHash</c>, <c>BlockCipher</c> or <c>Rc4</c>, so that a mistake they
+/// share can't hide: RC4, which the BCL hasn't, is a loop of its own here. The compound file is
+/// <see cref="TestCompoundFile"/>'s. It is checked by making POI's, Excel's, LibreOffice's and msoffcrypto-tool's streams
+/// again, byte for byte, from the material <see cref="Recover"/> and <see cref="RecoverXls"/> read back from their files.
 /// </para>
 /// <para>
 /// <b>Randomness</b> is seeded (<see cref="Seed"/>): salts, keys, verifiers and random padding come from
 /// <see cref="Random"/>, whose seeded sequence is the same on .NET and .NET Framework, unless the material is given.
 /// </para>
 /// <para>
-/// <b>The <c>.xls</c> half</b> (binary RC4 and RC4 CryptoAPI, a <c>FilePass</c> after the globals' <c>BOF</c> and the sheets'
-/// offsets moved) is step 8's, beside its decryptor: <see cref="EncryptionKind"/> takes its kinds then.
+/// <b>The <c>.xls</c> half</b> (<see cref="EncryptWorkbook"/>, step 8's): a <c>FilePass</c> inserted after the globals'
+/// <c>BOF</c>, the stream's offsets moved past it, and every record body after it encrypted by its offset in the stream,
+/// RC4 keyed again for each 1,024-byte block, the clear records and the sheets' offsets left as they are ([MS-XLS]
+/// 2.2.10). It walks the stream's record headers itself, as the library's reader isn't there to use.
 /// </para>
 /// </remarks>
 internal sealed record TestEncryptor
@@ -50,6 +54,24 @@ internal sealed record TestEncryptor
 	/// <summary>The XML declaration every producer writes.</summary>
 	private const string Declaration = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
 
+	/// <summary>The bytes of a block of an <c>.xls</c>'s <c>Workbook</c> stream, each encrypted with its own RC4 key.</summary>
+	private const int XlsBlock = 1024;
+
+	/// <summary>The type of the BIFF8 record <c>BOF</c>.</summary>
+	private const ushort BofType = 0x0809;
+
+	/// <summary>The type of <c>FilePass</c>.</summary>
+	private const ushort FilePassType = 0x002F;
+
+	/// <summary>The type of <c>BoundSheet8</c>, whose first 4 bytes are its sheet's offset in the stream.</summary>
+	private const ushort BoundSheetType = 0x0085;
+
+	/// <summary>The type of <c>Index</c>, whose <c>ibXF</c> and <c>rgibRw</c> are offsets in the stream.</summary>
+	private const ushort IndexType = 0x020B;
+
+	/// <summary>The type of <c>ExtSST</c>, whose strings' <c>ib</c> are offsets in the stream.</summary>
+	private const ushort ExtSstType = 0x00FF;
+
 	/// <summary>The block key of the verifier's input ([MS-OFFCRYPTO] 2.3.4.13).</summary>
 	private static readonly byte[] VerifierInputBlock = [0xFE, 0xA7, 0xD2, 0x76, 0x3B, 0x4B, 0x9E, 0x79];
 
@@ -65,6 +87,12 @@ internal sealed record TestEncryptor
 	/// <summary>The block key of the HMAC's value.</summary>
 	private static readonly byte[] HmacValueBlock = [0xA0, 0x67, 0x7F, 0x02, 0xB2, 0x2C, 0x84, 0x33];
 
+	/// <summary>
+	/// The records an <c>.xls</c>'s encryption leaves clear ([MS-XLS] 2.2.10): <c>BOF</c>, <c>FilePass</c>, <c>UsrExcl</c>,
+	/// <c>FileLock</c>, <c>InterfaceHdr</c>, <c>RRDInfo</c> and <c>RRDHead</c>.
+	/// </summary>
+	private static readonly HashSet<ushort> ClearRecords = [0x0809, 0x002F, 0x0194, 0x0195, 0x00E1, 0x0196, 0x0138];
+
 	/// <summary>The encryptions it writes.</summary>
 	public enum EncryptionKind
 	{
@@ -73,6 +101,12 @@ internal sealed record TestEncryptor
 
 		/// <summary>Standard encryption, version 2.2, 3.2 or 4.2: a binary header, AES in ECB, no integrity.</summary>
 		Standard,
+
+		/// <summary>An <c>.xls</c>'s binary RC4, version 1.1: MD5's keys, 128 bits from a base of 40.</summary>
+		Rc4,
+
+		/// <summary>An <c>.xls</c>'s RC4 CryptoAPI, version 2.2, 3.2 or 4.2: SHA-1's keys of 40 to 128 bits.</summary>
+		Rc4CryptoApi,
 	}
 
 	/// <summary>The shape of an agile descriptor's XML, as each producer writes it.</summary>
@@ -104,10 +138,10 @@ internal sealed record TestEncryptor
 		Given,
 	}
 
-	/// <summary>Agile or standard encryption.</summary>
+	/// <summary>Agile or standard encryption, for a package; binary RC4 or RC4 CryptoAPI, for an <c>.xls</c>.</summary>
 	public EncryptionKind Kind { get; init; } = EncryptionKind.Agile;
 
-	/// <summary>The secret key's bits (agile's <c>keyData</c>, or standard's key): 128, 192 or 256.</summary>
+	/// <summary>The secret key's bits (agile's <c>keyData</c>, or standard's key): 128, 192 or 256; RC4 CryptoAPI's: 40 to 128.</summary>
 	public int KeyBits { get; init; } = 256;
 
 	/// <summary>Agile's <c>keyData</c> hash, by the descriptor's name: <c>SHA1</c>, <c>SHA-1</c>, <c>SHA256</c>, <c>SHA384</c>, <c>SHA512</c> or <c>MD5</c>.</summary>
@@ -137,14 +171,17 @@ internal sealed record TestEncryptor
 	/// <summary>The padding's bytes, under <see cref="PaddingKind.Given"/>: as many as the last block needs, or more.</summary>
 	public byte[]? PaddingBytes { get; init; }
 
-	/// <summary>Standard encryption's major version: 2, 3 (Excel 2007's and LibreOffice's) or 4 (POI's).</summary>
+	/// <summary>Standard encryption's and RC4 CryptoAPI's major version: 2, 3 (Excel 2007's and LibreOffice's standard) or 4 (POI's, and Excel's RC4 CryptoAPI).</summary>
 	public int StandardMajor { get; init; } = 4;
 
 	/// <summary>Standard encryption's <c>Reserved1</c>, which Excel 2007 left set once (<c>0x036A4F60</c>).</summary>
 	public uint Reserved1 { get; init; }
 
-	/// <summary>Standard encryption's provider: the Enhanced provider, or Excel 2007's "(Prototype)" one, whose header is 164 bytes.</summary>
+	/// <summary>Standard encryption's provider: the Enhanced provider, or Excel 2007's "(Prototype)" one, whose header is 164 bytes; or RC4 CryptoAPI's.</summary>
 	public string Provider { get; init; } = "Microsoft Enhanced RSA and AES Cryptographic Provider";
+
+	/// <summary>RC4 CryptoAPI's <c>fDocProps</c>: set, as Excel sets it, its property sets in the clear; POI clears it.</summary>
+	public bool DocProps { get; init; } = true;
 
 	/// <summary>Whether the file has the data spaces of a password's encryption (<c>\x06DataSpaces</c>), as Excel's and POI's have; LibreOffice's haven't.</summary>
 	public bool DataSpaces { get; init; } = true;
@@ -161,7 +198,7 @@ internal sealed record TestEncryptor
 	/// <summary>Agile's <c>keyData</c> salt, or <see langword="null"/> for a seeded one.</summary>
 	public byte[]? KeySalt { get; init; }
 
-	/// <summary>The password's salt (agile's key encryptor's, or standard's verifier's), or <see langword="null"/> for a seeded one.</summary>
+	/// <summary>The password's salt (agile's key encryptor's, standard's verifier's, or an <c>.xls</c>'s), or <see langword="null"/> for a seeded one.</summary>
 	public byte[]? PasswordSalt { get; init; }
 
 	/// <summary>The verifier's random input, or <see langword="null"/> for a seeded one.</summary>
@@ -209,6 +246,40 @@ internal sealed record TestEncryptor
 		Container = () => new TestCompoundFile { Colours = TestCompoundFile.TreeColours.AllRed, MinorVersion = 0x3B },
 	};
 
+	/// <summary>
+	/// Excel 365's encryption of <c>.xls</c>: RC4 CryptoAPI 4.2, 128-bit keys, <c>fDocProps</c> set, the Enhanced provider,
+	/// in Excel's <c>.xls</c> layout (every entry black).
+	/// </summary>
+	public static TestEncryptor ExcelXls => new()
+	{
+		Kind = EncryptionKind.Rc4CryptoApi,
+		KeyBits = 128,
+		Provider = "Microsoft Enhanced Cryptographic Provider v1.0",
+	};
+
+	/// <summary>
+	/// Apache POI's RC4 CryptoAPI: 40-bit keys, <c>fDocProps</c> clear, the Base provider, in POI's layout. POI also moves
+	/// the property sets into an <c>encryption</c> stream, which this doesn't: only the <c>Workbook</c> stream is read.
+	/// </summary>
+	public static TestEncryptor PoiXls => new()
+	{
+		Kind = EncryptionKind.Rc4CryptoApi,
+		KeyBits = 40,
+		DocProps = false,
+		Provider = "Microsoft Base Cryptographic Provider v1.0",
+		Container = () => new TestCompoundFile { MinorVersion = 0x3B, DirectoryFirst = true, Fat = TestCompoundFile.FatPlacement.Every128 },
+	};
+
+	/// <summary>
+	/// Binary RC4, as LibreOffice writes it (and POI, and Excel for its default password), in LibreOffice's layout: every
+	/// entry red, minor version <c>0x3B</c>.
+	/// </summary>
+	public static TestEncryptor LibreOfficeXls => new()
+	{
+		Kind = EncryptionKind.Rc4,
+		Container = () => new TestCompoundFile { Colours = TestCompoundFile.TreeColours.AllRed, MinorVersion = 0x3B },
+	};
+
 	/// <summary>Encrypts a package into a compound file: its data spaces, if any, then <c>EncryptionInfo</c> and <c>EncryptedPackage</c>.</summary>
 	/// <param name="plaintext">The package's bytes.</param>
 	/// <param name="password">The password.</param>
@@ -232,11 +303,131 @@ internal sealed record TestEncryptor
 	/// <param name="plaintext">The package's bytes.</param>
 	/// <param name="password">The password.</param>
 	/// <returns>The two streams.</returns>
+	/// <exception cref="InvalidOperationException">The kind is an <c>.xls</c>'s: <see cref="EncryptWorkbook"/> encrypts those.</exception>
 	public (byte[] Info, byte[] Package) EncryptStreams(byte[] plaintext, string password)
 	{
 		var random = new Random(Seed);
 
-		return Kind == EncryptionKind.Agile ? Agile(plaintext, password, random) : Standard(plaintext, password, random);
+		return Kind switch
+		{
+			EncryptionKind.Agile => Agile(plaintext, password, random),
+			EncryptionKind.Standard => Standard(plaintext, password, random),
+			_ => throw new InvalidOperationException($"{Kind} is an .xls's encryption: EncryptWorkbook and EncryptXls make those."),
+		};
+	}
+
+	/// <summary>Encrypts an <c>.xls</c> into a compound file: its <c>Workbook</c> stream (<see cref="EncryptWorkbook"/>), then other streams as they are.</summary>
+	/// <param name="workbook">The plain <c>Workbook</c> stream.</param>
+	/// <param name="password">The password.</param>
+	/// <param name="others">The other streams, each by its path: the property sets, say.</param>
+	/// <returns>The file's bytes.</returns>
+	/// <exception cref="InvalidOperationException">The kind isn't an <c>.xls</c>'s, or RC4 CryptoAPI's key bits aren't 40 to 128 in steps of 8.</exception>
+	/// <exception cref="ArgumentException">The stream doesn't start with a <c>BOF</c>, or a record passes its end.</exception>
+	public byte[] EncryptXls(byte[] workbook, string password, params (string Path, byte[] Data)[] others)
+	{
+		var file = Container().Add("Workbook", EncryptWorkbook(workbook, password));
+		foreach (var (path, data) in others)
+		{
+			file.Add(path, data);
+		}
+
+		return file.ToArray();
+	}
+
+	/// <summary>
+	/// Encrypts an <c>.xls</c>'s <c>Workbook</c> stream with binary RC4 or RC4 CryptoAPI ([MS-OFFCRYPTO] 2.3.5, 2.3.6;
+	/// [MS-XLS] 2.2.10): a <c>FilePass</c> inserted after its first <c>BOF</c>; the stream's offsets moved past it (each
+	/// <c>BoundSheet8</c>'s <c>lbPlyPos</c>, <c>Index</c>'s <c>ibXF</c> when it is set and its <c>DBCell</c>s', and
+	/// <c>ExtSST</c>'s strings'), as the producers' encrypted streams have them; then every record body after it XORed with
+	/// RC4 keyed for the 1,024-byte block of each byte's offset, the clear records and <c>lbPlyPos</c> left as they are.
+	/// </summary>
+	/// <param name="workbook">The plain <c>Workbook</c> stream, its globals' <c>BOF</c> first.</param>
+	/// <param name="password">The password.</param>
+	/// <returns>The encrypted stream.</returns>
+	/// <exception cref="InvalidOperationException">The kind isn't an <c>.xls</c>'s, or RC4 CryptoAPI's key bits aren't 40 to 128 in steps of 8.</exception>
+	/// <exception cref="ArgumentException">The stream doesn't start with a <c>BOF</c>, or a record passes its end.</exception>
+	public byte[] EncryptWorkbook(byte[] workbook, string password)
+	{
+		if (Kind is not (EncryptionKind.Rc4 or EncryptionKind.Rc4CryptoApi))
+		{
+			throw new InvalidOperationException($"{Kind} is a package's encryption: Encrypt and EncryptStreams make those.");
+		}
+
+		if (Kind == EncryptionKind.Rc4CryptoApi && (KeyBits is < 40 or > 128 || KeyBits % 8 != 0))
+		{
+			throw new InvalidOperationException($"RC4 CryptoAPI's keys are 40 to 128 bits in steps of 8, not {KeyBits}: set KeyBits, whose default is agile's.");
+		}
+
+		var records = BiffRecords(workbook);
+		if (records.Count == 0 || records[0].Type != BofType)
+		{
+			throw new ArgumentException("A Workbook stream starts with its BOF.", nameof(workbook));
+		}
+
+		var random = new Random(Seed);
+		var salt = Bytes(random, 16, PasswordSalt);
+		var verifier = Bytes(random, 16, VerifierInput);
+		var keys = XlsKeys(Kind == EncryptionKind.Rc4CryptoApi, KeyBits, salt, password);
+		var filePass = FilePass(salt, verifier, keys);
+		var at = 4 + records[0].Length;
+		byte[] stream = [.. workbook.Take(at), .. UInt16(FilePassType), .. UInt16((ushort)filePass.Length), .. filePass, .. workbook.Skip(at)];
+		MoveOffsets(stream, 4 + filePass.Length);
+		Crypt(stream, keys);
+
+		return stream;
+	}
+
+	/// <summary>
+	/// Reads back the random material of an encrypted <c>.xls</c>'s <c>Workbook</c> stream with its password: its salt,
+	/// and its verifier, decrypted. So that an encryptor given it makes the same stream again.
+	/// </summary>
+	/// <param name="workbook">The encrypted <c>Workbook</c> stream.</param>
+	/// <param name="password">The password.</param>
+	/// <returns>The material: the salt and the verifier.</returns>
+	/// <exception cref="ArgumentException">The stream's second record isn't a <c>FilePass</c>, or a record passes its end.</exception>
+	public static Material RecoverXls(byte[] workbook, string password)
+	{
+		var (salt, encryptedVerifier, keys) = XlsParameters(workbook, password);
+		var verifier = Xor(encryptedVerifier, Rc4(keys(0), encryptedVerifier.Length));
+
+		return new Material(null, null, salt, verifier, null, []);
+	}
+
+	/// <summary>
+	/// Decrypts an encrypted <c>.xls</c>'s <c>Workbook</c> stream with its password, through the BCL's hashes and the RC4
+	/// here: every record body after its <c>FilePass</c>, but the clear records and <c>lbPlyPos</c>. The <c>FilePass</c>
+	/// stays, and the offsets after it.
+	/// </summary>
+	/// <param name="workbook">The encrypted stream.</param>
+	/// <param name="password">The password.</param>
+	/// <returns>The decrypted stream.</returns>
+	/// <exception cref="ArgumentException">The stream's second record isn't a <c>FilePass</c>, or a record passes its end.</exception>
+	public static byte[] DecryptWorkbook(byte[] workbook, string password)
+	{
+		var (_, _, keys) = XlsParameters(workbook, password);
+		var stream = (byte[])workbook.Clone();
+		Crypt(stream, keys);
+
+		return stream;
+	}
+
+	/// <summary>A decrypted <c>Workbook</c> stream as it was before it was encrypted: its <c>FilePass</c> taken out, and the offsets after it moved back.</summary>
+	/// <param name="decrypted">The decrypted stream, its <c>FilePass</c> second.</param>
+	/// <returns>The plain stream.</returns>
+	/// <exception cref="ArgumentException">The stream's second record isn't a <c>FilePass</c>.</exception>
+	public static byte[] RemoveFilePass(byte[] decrypted)
+	{
+		var records = BiffRecords(decrypted);
+		if (records.Count < 2 || records[1].Type != FilePassType)
+		{
+			throw new ArgumentException("The stream's second record isn't a FilePass.", nameof(decrypted));
+		}
+
+		var (offset, _, length) = records[1];
+		byte[] stream = [.. decrypted.Take(offset), .. decrypted.Skip(offset + 4 + length)];
+		MoveOffsets(stream, -(4 + length));
+
+		return stream;
 	}
 
 	/// <summary>
@@ -353,6 +544,247 @@ internal sealed record TestEncryptor
 		VerifierInput = material.VerifierInput,
 		HmacKey = material.HmacKey,
 	};
+
+	/// <summary>
+	/// An <c>.xls</c>'s block keys ([MS-OFFCRYPTO] 2.3.5.2, 2.3.6.2), through the BCL's hashes: RC4 CryptoAPI's
+	/// <c>SHA1(SHA1(salt + password) + block)</c> cut to the key's bits, a 40-bit key padded with zeros to 128; binary
+	/// RC4's <c>MD5(base + block)</c>, its base 5 bytes of <c>MD5(16 x (MD5(password)[0..5] + salt))</c>.
+	/// </summary>
+	/// <param name="cryptoApi">Whether the encryption is RC4 CryptoAPI, rather than binary RC4.</param>
+	/// <param name="keyBits">RC4 CryptoAPI's key bits.</param>
+	/// <param name="salt">The salt.</param>
+	/// <param name="password">The password.</param>
+	/// <returns>Each block's key, by its number.</returns>
+	private static Func<uint, byte[]> XlsKeys(bool cryptoApi, int keyBits, byte[] salt, string password)
+	{
+		var utf16 = Encoding.Unicode.GetBytes(password);
+		if (cryptoApi)
+		{
+			var h0 = Hash("SHA1", [.. salt, .. utf16]);
+
+			return block =>
+			{
+				var key = Hash("SHA1", [.. h0, .. UInt32(block)]).Take(keyBits / 8).ToArray();
+
+				return keyBits == 40 ? [.. key, .. new byte[11]] : key;
+			};
+		}
+
+		var first = Hash("MD5", utf16).Take(5).ToArray();
+		var keyBase = Hash("MD5", [.. Enumerable.Repeat(first.Concat(salt), 16).SelectMany(b => b)]).Take(5).ToArray();
+
+		return block => Hash("MD5", [.. keyBase, .. UInt32(block)]);
+	}
+
+	/// <summary>An encrypted <c>Workbook</c> stream's salt, encrypted verifier and block keys, from its <c>FilePass</c> and a password.</summary>
+	/// <param name="workbook">The encrypted stream.</param>
+	/// <param name="password">The password.</param>
+	/// <returns>The salt, the encrypted verifier, and the block keys.</returns>
+	/// <exception cref="ArgumentException">The stream's second record isn't a <c>FilePass</c>.</exception>
+	private static (byte[] Salt, byte[] EncryptedVerifier, Func<uint, byte[]> Keys) XlsParameters(byte[] workbook, string password)
+	{
+		var records = BiffRecords(workbook);
+		if (records.Count < 2 || records[1].Type != FilePassType)
+		{
+			throw new ArgumentException("The stream's second record isn't a FilePass.", nameof(workbook));
+		}
+
+		var body = workbook.AsSpan(records[1].Offset + 4, records[1].Length);
+		if (BinaryPrimitives.ReadUInt16LittleEndian(body.Slice(2)) == 1)
+		{
+			var salt = body.Slice(6, 16).ToArray();
+
+			return (salt, body.Slice(22, 16).ToArray(), XlsKeys(false, 128, salt, password));
+		}
+
+		var headerSize = BinaryPrimitives.ReadInt32LittleEndian(body.Slice(10));
+		var keyBits = BinaryPrimitives.ReadInt32LittleEndian(body.Slice(14 + 16));
+		var at = 14 + headerSize;
+		var cryptoSalt = body.Slice(at + 4, 16).ToArray();
+
+		return (cryptoSalt, body.Slice(at + 20, 16).ToArray(), XlsKeys(true, keyBits == 0 ? 40 : keyBits, cryptoSalt, password));
+	}
+
+	/// <summary>
+	/// RC4's key stream, a loop of its own (the BCL has no RC4, and the library's isn't used here): the key schedule, then
+	/// the stream's bytes.
+	/// </summary>
+	/// <param name="key">The key.</param>
+	/// <param name="count">The bytes of the stream.</param>
+	/// <returns>The stream's bytes.</returns>
+	private static byte[] Rc4(byte[] key, int count)
+	{
+		var state = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
+		for (int i = 0, j = 0; i < 256; i++)
+		{
+			j = (j + state[i] + key[i % key.Length]) & 0xFF;
+			(state[i], state[j]) = (state[j], state[i]);
+		}
+
+		var output = new byte[count];
+		for (int n = 0, i = 0, j = 0; n < count; n++)
+		{
+			i = (i + 1) & 0xFF;
+			j = (j + state[i]) & 0xFF;
+			(state[i], state[j]) = (state[j], state[i]);
+			output[n] = state[(state[i] + state[j]) & 0xFF];
+		}
+
+		return output;
+	}
+
+	/// <summary>Bytes XORed with a key stream, as many as the bytes.</summary>
+	/// <param name="data">The bytes.</param>
+	/// <param name="stream">A key stream at least as long.</param>
+	/// <returns>The XORed bytes.</returns>
+	private static byte[] Xor(byte[] data, byte[] stream) => [.. data.Select((b, i) => (byte)(b ^ stream[i]))];
+
+	/// <summary>A number's 2 bytes, little endian.</summary>
+	/// <param name="value">The number.</param>
+	/// <returns>The bytes.</returns>
+	private static byte[] UInt16(ushort value) => [(byte)value, (byte)(value >> 8)];
+
+	/// <summary>A BIFF8 stream's records, by their 4-byte headers (a type and a size, little endian), from its start to its end.</summary>
+	/// <param name="stream">The stream.</param>
+	/// <returns>Each record's offset, type and body's length.</returns>
+	/// <exception cref="ArgumentException">A record passes the stream's end.</exception>
+	private static List<(int Offset, ushort Type, int Length)> BiffRecords(byte[] stream)
+	{
+		var records = new List<(int Offset, ushort Type, int Length)>();
+		var at = 0;
+		while (at + 4 <= stream.Length)
+		{
+			var type = BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(at));
+			var length = BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(at + 2));
+			if (at + 4 + length > stream.Length)
+			{
+				throw new ArgumentException($"The record at {at} passes the stream's end.", nameof(stream));
+			}
+
+			records.Add((at, type, length));
+			at += 4 + length;
+		}
+
+		return records;
+	}
+
+	/// <summary>
+	/// Moves a plain BIFF8 stream's offsets by a count of bytes, as a record inserted or taken out before them moves them:
+	/// each <c>BoundSheet8</c>'s <c>lbPlyPos</c>, <c>Index</c>'s <c>ibXF</c> (unless 0, as POI leaves it) and its
+	/// <c>DBCell</c>s' offsets, and <c>ExtSST</c>'s strings' offsets.
+	/// </summary>
+	/// <param name="stream">The stream, changed in place.</param>
+	/// <param name="delta">The bytes to move them by.</param>
+	private static void MoveOffsets(byte[] stream, int delta)
+	{
+		void Move(int at) => BinaryPrimitives.WriteInt32LittleEndian(stream.AsSpan(at), BinaryPrimitives.ReadInt32LittleEndian(stream.AsSpan(at)) + delta);
+
+		foreach (var (offset, type, length) in BiffRecords(stream))
+		{
+			var body = offset + 4;
+			switch (type)
+			{
+				case BoundSheetType:
+					Move(body);
+
+					break;
+				case IndexType:
+					if (BinaryPrimitives.ReadInt32LittleEndian(stream.AsSpan(body + 12)) != 0)
+					{
+						Move(body + 12);
+					}
+
+					for (var at = 16; at + 4 <= length; at += 4)
+					{
+						Move(body + at);
+					}
+
+					break;
+				case ExtSstType:
+					for (var at = 2; at + 8 <= length; at += 8)
+					{
+						Move(body + at);
+					}
+
+					break;
+			}
+		}
+	}
+
+	/// <summary>
+	/// XORs RC4's key stream into a <c>Workbook</c> stream's record bodies after its <c>FilePass</c>, each byte by its
+	/// offset: byte <c>n % 1024</c> of block <c>n / 1024</c>'s stream. The clear records' bodies and <c>BoundSheet8</c>'s
+	/// first 4 bytes are left, though the stream runs over them. It encrypts and decrypts alike.
+	/// </summary>
+	/// <param name="stream">The stream, changed in place.</param>
+	/// <param name="keys">Each block's key, by its number.</param>
+	private static void Crypt(byte[] stream, Func<uint, byte[]> keys)
+	{
+		var blocks = new Dictionary<int, byte[]>();
+		var started = false;
+		foreach (var (offset, type, length) in BiffRecords(stream))
+		{
+			if (!started || ClearRecords.Contains(type))
+			{
+				started |= type == FilePassType;
+
+				continue;
+			}
+
+			for (var at = offset + 4 + (type == BoundSheetType ? Math.Min(4, length) : 0); at < offset + 4 + length; at++)
+			{
+				if (!blocks.TryGetValue(at / XlsBlock, out var block))
+				{
+					block = blocks[at / XlsBlock] = Rc4(keys((uint)(at / XlsBlock)), XlsBlock);
+				}
+
+				stream[at] ^= block[at % XlsBlock];
+			}
+		}
+	}
+
+	/// <summary>
+	/// A <c>FilePass</c> record's body: binary RC4's version 1.1, salt, and encrypted verifier and MD5 hash; or RC4
+	/// CryptoAPI's version, flags, header (RC4, SHA-1, the key's bits, the provider) and verifier (the salt, and the
+	/// encrypted verifier and SHA-1 hash). The verifier and its hash are one RC4 stream of block 0's key.
+	/// </summary>
+	/// <param name="salt">The salt.</param>
+	/// <param name="verifier">The verifier.</param>
+	/// <param name="keys">The block keys.</param>
+	/// <returns>The body.</returns>
+	private byte[] FilePass(byte[] salt, byte[] verifier, Func<uint, byte[]> keys)
+	{
+		var cryptoApi = Kind == EncryptionKind.Rc4CryptoApi;
+		var hash = Hash(cryptoApi ? "SHA1" : "MD5", verifier);
+		var encrypted = Xor([.. verifier, .. hash], Rc4(keys(0), verifier.Length + hash.Length));
+		if (!cryptoApi)
+		{
+			return [1, 0, 1, 0, 1, 0, .. salt, .. encrypted];
+		}
+
+		var flags = DocProps ? 0x0Cu : 0x04u;
+		var header = new List<byte>();
+		header.AddRange(UInt32(flags));
+		header.AddRange(UInt32(0));
+		header.AddRange(UInt32(0x6801));
+		header.AddRange(UInt32(0x8004));
+		header.AddRange(UInt32((uint)KeyBits));
+		header.AddRange(UInt32(1));
+		header.AddRange(UInt32(0));
+		header.AddRange(UInt32(0));
+		header.AddRange(Encoding.Unicode.GetBytes(Provider + "\0"));
+		var body = new List<byte> { 1, 0, (byte)StandardMajor, 0, 2, 0 };
+		body.AddRange(UInt32(flags));
+		body.AddRange(UInt32((uint)header.Count));
+		body.AddRange(header);
+		body.AddRange(UInt32(16));
+		body.AddRange(salt);
+		body.AddRange(encrypted.Take(16));
+		body.AddRange(UInt32((uint)hash.Length));
+		body.AddRange(encrypted.Skip(16));
+
+		return [.. body];
+	}
 
 	/// <summary>The bytes rounded up to AES's block.</summary>
 	/// <param name="bytes">The bytes.</param>
@@ -704,14 +1136,14 @@ internal sealed record TestEncryptor
 		}
 	}
 
-	/// <summary>The material of an encrypted file that is random: what <see cref="Recover"/> reads back, and <see cref="With"/> gives.</summary>
-	/// <param name="SecretKey">The secret key (standard's derived key).</param>
+	/// <summary>The material of an encrypted file that is random: what <see cref="Recover"/> and <see cref="RecoverXls"/> read back, and <see cref="With"/> gives.</summary>
+	/// <param name="SecretKey">The secret key (standard's derived key), or <see langword="null"/> for an <c>.xls</c>, whose keys come from the password alone.</param>
 	/// <param name="KeySalt">Agile's <c>keyData</c> salt, or <see langword="null"/>.</param>
 	/// <param name="PasswordSalt">The password's salt.</param>
 	/// <param name="VerifierInput">The verifier's random input.</param>
 	/// <param name="HmacKey">Agile's HMAC key, or <see langword="null"/>.</param>
-	/// <param name="Padding">The bytes after the package's size in its last block.</param>
-	public sealed record Material(byte[] SecretKey, byte[]? KeySalt, byte[] PasswordSalt, byte[] VerifierInput, byte[]? HmacKey, byte[] Padding);
+	/// <param name="Padding">The bytes after the package's size in its last block; none for an <c>.xls</c>.</param>
+	public sealed record Material(byte[]? SecretKey, byte[]? KeySalt, byte[] PasswordSalt, byte[] VerifierInput, byte[]? HmacKey, byte[] Padding);
 
 	/// <summary>Agile's encrypted values.</summary>
 	/// <param name="VerifierInput"><c>encryptedVerifierHashInput</c>.</param>

@@ -16,8 +16,12 @@ namespace CsvHelper.Excel.Tests.Crypto;
 /// <param name="Relation">How it relates to its twin: <c>bytes</c>, <c>cells</c>, <c>streams</c> or <c>records</c>.</param>
 /// <param name="TwinSha256">The twin's SHA-256, or <see langword="null"/>.</param>
 /// <param name="Plaintext">The SHA-256 of its decrypted package by POI, or <see langword="null"/> for an <c>.xls</c>.</param>
+/// <param name="Workbook">
+/// The SHA-256 of an <c>.xls</c>'s <c>Workbook</c> stream as msoffcrypto-tool decrypts it, its <c>FilePass</c> blanked (type
+/// and body zeros), or <see langword="null"/> for a package.
+/// </param>
 /// <param name="OpensWithout">Whether it opens without a password: Excel's default password encrypts it.</param>
-internal sealed record EncryptedFile(string File, string Encryption, string Password, string? Twin, string? Relation, string? TwinSha256, string? Plaintext, bool OpensWithout)
+internal sealed record EncryptedFile(string File, string Encryption, string Password, string? Twin, string? Relation, string? TwinSha256, string? Plaintext, string? Workbook, bool OpensWithout)
 {
 	/// <inheritdoc/>
 	public override string ToString() => File;
@@ -45,6 +49,10 @@ internal static class EncryptedFiles
 
 	/// <summary>The encrypted packages whose encryption CsvHelper.Excel refuses, by the record's encryption.</summary>
 	public static IEnumerable<EncryptedFile> Refused => All.Where(IsRefused);
+
+	/// <summary>The encrypted <c>.xls</c> whose encryption CsvHelper.Excel decrypts: binary RC4 and RC4 CryptoAPI, every one but XOR obfuscation's.</summary>
+	public static IEnumerable<EncryptedFile> DecryptedXls =>
+		All.Where(f => f.File.EndsWith(".xls", StringComparison.Ordinal) && !f.Encryption.Contains("XOR"));
 
 	/// <summary>The entry of a file.</summary>
 	/// <param name="file">The file, relative to the corpus folder.</param>
@@ -207,7 +215,7 @@ internal static class EncryptedFiles
 
 			files.Add(new EncryptedFile(
 				members["file"]!, members["encryption"]!, members["password"]!, Get(members, "twin"), Get(members, "relation"), Get(members, "twinSha256"),
-				Get(members, "plaintext"), Get(members, "opensWithout") == "true"));
+				Get(members, "plaintext"), Get(members, "workbook"), Get(members, "opensWithout") == "true"));
 		}
 
 		Assert.Equal(28, files.Count);
