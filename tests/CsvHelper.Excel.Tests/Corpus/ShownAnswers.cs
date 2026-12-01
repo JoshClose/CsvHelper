@@ -173,8 +173,24 @@ internal sealed class ExcelExportSheet(string name, string used, int visible, bo
 	/// <summary>The CSV's text after the byte-order mark.</summary>
 	public string Csv => csv;
 
-	/// <summary>The used range's top-left cell: the export's first record's row, and its first field's column, from 0.</summary>
-	public (long Row, int Column) Start => WrittenAnswers.Position(used.Split(':')[0]);
+	/// <summary>
+	/// The used range's top-left cell: the export's first record's row, and its first field's column, from 0. A range of whole
+	/// rows (<c>1:10</c>, as Excel gives an <c>.xls</c> sheet's whose rows are formatted to its last column) starts at column
+	/// A, and one of whole columns at row 1.
+	/// </summary>
+	public (long Row, int Column) Start
+	{
+		get
+		{
+			var corner = used.Split(':')[0];
+			if (corner.All(char.IsDigit))
+			{
+				return (long.Parse(corner, CultureInfo.InvariantCulture), 0);
+			}
+
+			return corner.All(char.IsLetter) ? WrittenAnswers.Position(corner + "1") : WrittenAnswers.Position(corner);
+		}
+	}
 
 	/// <summary>The export's records, each field the text of a cell from <see cref="Start"/>.</summary>
 	public List<string[]> Records => records.Value;

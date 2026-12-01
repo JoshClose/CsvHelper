@@ -9,13 +9,24 @@ namespace CsvHelper.Excel;
 /// The source of an <c>.xls</c> workbook (Excel 97-2003, BIFF8): its compound file and the <c>Workbook</c> stream in it, whose
 /// globals (<see cref="XlsWorkbook"/>: the sheets, names, formats and the date system) are read once, at the open, and whose
 /// shared strings (<see cref="XlsStrings"/>) are read at the first reader, from the offset the globals found (Phase 10's
-/// step 12). Each read opens a stream of its own over the compound file, with a position of its own, so that two readers of
-/// one workbook are used in turn as a package's are (recommendation 38).
+/// step 12), and of its worksheets: their scanner (<see cref="XlsSheetScanner"/>), merged ranges (<see cref="XlsMergedCells"/>)
+/// and stated dimension (<see cref="XlsDimension"/>), each from the sheet's substream (<see cref="WorkbookSheet.StreamOffset"/>,
+/// step 13). The open's dispatch (<see cref="WorkbookSource.OpenAsync"/>) makes it for a compound file whose
+/// <c>Workbook</c> stream is BIFF8's and not encrypted. Each read opens a stream of its own over the compound file, with a
+/// position of its own, so that two readers of one workbook are used in turn as a package's are (recommendation 38).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Not yet wired.</b> Until step 13 reads the sheets, the open's dispatch doesn't make this source: an <c>.xls</c> still
-/// throws <see cref="WorkbookSource.XlsNotRead"/>, and a sheet's loaders and scanner throw <see cref="SheetsNotRead"/>.
+/// <b>The grid.</b> An <c>.xls</c> sheet has 65,536 rows and 256 columns (<see cref="SheetGrid.Xls"/>, decision 36): a cell
+/// past them is the sheet's error, and the workbook clips an area to them, or refuses one past them
+/// (<c>ExcelWorkbook</c>, recommendation 38). An <c>.xls</c> lists no tables (decision 37): Excel writes them
+/// (<c>FeatHdr11</c>, <c>Feature11</c>, <c>List12</c>), but Phase 10 doesn't read them.
+/// </para>
+/// <para>
+/// <b>Budget.</b> What a sheet's reader makes beyond the records (gaps, missing rows, a shared string past its
+/// <c>LabelSst</c>) counts toward the workbook's uncompressed size through <see cref="XlsBudget"/>; the stream's own bytes
+/// aren't inflated, so aren't counted. Its sheets read serially under <c>CsvReader.ParallelEnumerate</c> (recommendation 37,
+/// decision 42).
 /// </para>
 /// <para>
 /// <b>Encryption.</b> Given a maker of decryptors (step 14's, from the <c>FilePass</c> and the password), each stream's
@@ -34,9 +45,6 @@ internal sealed class XlsSource : WorkbookSource
 	public const string FormulaTextNotRead =
 		"The workbook is an Excel 97-2003 workbook (.xls), whose formulas CsvHelper.Excel doesn't read as text (ExcelFormulas.FormulaText) yet: " +
 		"it reads their saved values (ExcelFormulas.CachedValue).";
-
-	/// <summary>The message of a sheet's loaders and scanner until Phase 10's step 13 reads an <c>.xls</c>'s sheets.</summary>
-	public const string SheetsNotRead = "The workbook is an Excel 97-2003 workbook (.xls), whose sheets CsvHelper.Excel doesn't read yet.";
 
 	private readonly CompoundFile file;
 	private readonly int stream;
@@ -97,14 +105,7 @@ internal sealed class XlsSource : WorkbookSource
 		}
 		finally
 		{
-			if (async)
-			{
-				await records.DisposeAsync().ConfigureAwait(false);
-			}
-			else
-			{
-				records.Dispose();
-			}
+			await DisposeRecordsAsync(records, async).ConfigureAwait(false);
 		}
 	}
 
@@ -132,37 +133,94 @@ internal sealed class XlsSource : WorkbookSource
 		}
 		finally
 		{
-			if (async)
-			{
-				await records.DisposeAsync().ConfigureAwait(false);
-			}
-			else
-			{
-				records.Dispose();
-			}
+			await DisposeRecordsAsync(records, async).ConfigureAwait(false);
 		}
 	}
 
 	/// <inheritdoc/>
-	/// <exception cref="NotSupportedException">Always, until Phase 10's step 13.</exception>
-	public override ValueTask<MergedCells?> LoadMergedCellsAsync(WorkbookSheet sheet, PartLimits limits, bool rawSkips, bool async, CancellationToken cancellationToken) =>
-		throw new NotSupportedException(SheetsNotRead);
+	/// <remarks>A walk of the sheet's records to its <c>EOF</c> (<see cref="XlsMergedCells"/>); raw skips are an <c>.xlsx</c>'s, and don't apply.</remarks>
+	public override async ValueTask<MergedCells?> LoadMergedCellsAsync(WorkbookSheet sheet, PartLimits limits, bool rawSkips, bool async, CancellationToken cancellationToken)
+	{
+		var records = OpenRecords(limits);
+		try
+		{
+			records.Seek(sheet.StreamOffset);
+
+			return await XlsMergedCells.ReadAsync(records, sheet.Name, limits.MaxPartSize, async, cancellationToken).ConfigureAwait(false);
+		}
+		finally
+		{
+			await DisposeRecordsAsync(records, async).ConfigureAwait(false);
+		}
+	}
 
 	/// <inheritdoc/>
-	/// <exception cref="NotSupportedException">Always, until Phase 10's step 13.</exception>
-	public override ValueTask<ExcelRange?> ReadDimensionAsync(WorkbookSheet sheet, PartLimits limits, bool async, CancellationToken cancellationToken) =>
-		throw new NotSupportedException(SheetsNotRead);
+	public override async ValueTask<ExcelRange?> ReadDimensionAsync(WorkbookSheet sheet, PartLimits limits, bool async, CancellationToken cancellationToken)
+	{
+		var records = OpenRecords(limits);
+		try
+		{
+			records.Seek(sheet.StreamOffset);
+
+			return await XlsDimension.ReadAsync(records, async, cancellationToken).ConfigureAwait(false);
+		}
+		finally
+		{
+			await DisposeRecordsAsync(records, async).ConfigureAwait(false);
+		}
+	}
 
 	/// <inheritdoc/>
-	/// <exception cref="NotSupportedException">Always, until Phase 10's step 13.</exception>
-	public override ValueTask<ISheetScanner> OpenScannerAsync(WorkbookSheet sheet, SheetScanOptions options, bool async, CancellationToken cancellationToken) =>
-		throw new NotSupportedException(SheetsNotRead);
+	/// <remarks>
+	/// The scanner reads the sheet's substream through a <see cref="Biff8Records"/> window of its own, bounded by the reader's
+	/// <see cref="PartLimits.MaxPartSize"/>, and counts what it makes beyond the records toward the reader's
+	/// <see cref="PartLimits.MaxUncompressedSize"/> (<see cref="XlsBudget"/>); the switches of an <c>.xlsx</c>'s scanner
+	/// (<see cref="SheetScanOptions.RawSkips"/>, <see cref="SheetScanOptions.FastCells"/>) don't apply.
+	/// </remarks>
+	/// <exception cref="NotSupportedException">The reader's formulas read as text, which an <c>.xls</c> can't until step 15.</exception>
+	public override ValueTask<ISheetScanner> OpenScannerAsync(WorkbookSheet sheet, SheetScanOptions options, bool async, CancellationToken cancellationToken)
+	{
+		CheckFormulas(options.Formulas);
+		var limits = options.Limits;
+		var records = OpenRecords(limits);
+		try
+		{
+			records.Seek(sheet.StreamOffset);
+			var budget = new XlsBudget(file.Guard, limits.MaxUncompressedSize, records.Name);
+
+			return new(new XlsSheetScanner(
+				records, sheet.Name, options.Strings, options.Styles, options.SkipEmptyRows, null, budget, options.ErrorCells, options.Layout, options.SkipHiddenRows,
+				options.SkipHiddenColumns, options.MergedCells, options.Formatter));
+		}
+		catch
+		{
+			records.Dispose();
+
+			throw;
+		}
+	}
 
 	/// <inheritdoc/>
 	public override void Dispose() => file.Dispose();
 
 	/// <inheritdoc/>
 	public override ValueTask DisposeAsync() => file.DisposeAsync();
+
+	/// <summary>Disposes records, synchronously or not.</summary>
+	/// <param name="records">The records.</param>
+	/// <param name="async">Whether to dispose asynchronously.</param>
+	/// <returns>A task that completes when they are disposed.</returns>
+	private static ValueTask DisposeRecordsAsync(Biff8Records records, bool async)
+	{
+		if (async)
+		{
+			return records.DisposeAsync();
+		}
+
+		records.Dispose();
+
+		return default;
+	}
 
 	/// <summary>Throws when formulas are to read as text, which an <c>.xls</c> can't until the decompiler (step 15).</summary>
 	/// <param name="formulas">What formulas read as.</param>

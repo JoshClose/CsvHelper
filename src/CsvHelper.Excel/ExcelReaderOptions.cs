@@ -188,18 +188,20 @@ public sealed record ExcelReaderOptions
 
 	/// <summary>
 	/// The most bytes a part held in memory may inflate to (the content types, relationships, workbook, styles and shared
-	/// strings), the largest single token or cell of a sheet, which is streamed (of an <c>.xlsb</c>'s sheet, the largest
-	/// record held), and the most a sheet's shared formulas may take when formulas read as text
+	/// strings; an <c>.xls</c>'s sheets, formats and names, and its shared strings), the largest single token or cell of a
+	/// sheet, which is streamed (of an <c>.xlsb</c>'s or an <c>.xls</c>'s sheet, the largest record held, an <c>.xls</c>
+	/// formula's string with its <c>Continue</c> records), and the most a sheet's shared formulas may take when formulas read as text
 	/// (<see cref="ExcelFormulas.FormulaText"/>). 256 MiB by default.
 	/// </summary>
 	public long MaxPartSize { get; init; } = 256L * 1024 * 1024;
 
 	/// <summary>
 	/// The most bytes the workbook may inflate to in all, across every call that reads it, including the copy of a stream
-	/// that can't seek. It also counts what a sheet's cells give beyond their XML (an <c>.xlsb</c>'s, beyond their records):
-	/// each empty field that a gap adds as one byte, and the bytes a shared string or a moved shared formula has beyond the
-	/// cell that reads it (in an <c>.xlsb</c>, any value's text longer than its record), so that a short cell repeated can't
-	/// make gigabytes of fields. 4 GiB by default.
+	/// that can't seek. It also counts what a sheet's cells give beyond their XML (an <c>.xlsb</c>'s or an <c>.xls</c>'s,
+	/// beyond their records): each empty field that a gap adds as one byte, and the bytes a shared string or a moved shared
+	/// formula has beyond the cell that reads it (in a binary workbook, any value's text longer than its record), so that a short cell repeated can't
+	/// make gigabytes of fields. An <c>.xls</c>'s stream isn't inflated, so its own bytes aren't counted: only what a reader
+	/// makes beyond its records, and the copy of a stream that can't seek. 4 GiB by default.
 	/// </summary>
 	public long MaxUncompressedSize { get; init; } = 4L * 1024 * 1024 * 1024;
 

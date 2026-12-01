@@ -41,15 +41,16 @@ internal static class HeaderSearch
 	/// <summary>The rows a search's scanner reads: the row given, or the area's first rows that a search tries.</summary>
 	/// <param name="headerRow">The header row asked for.</param>
 	/// <param name="area">The area read: a range's, a defined name's, or the whole sheet's.</param>
+	/// <param name="grid">The sheet's grid, which names whole rows and columns in the message; an <c>.xlsx</c>'s by default.</param>
 	/// <returns>The rows, with the area's columns.</returns>
 	/// <exception cref="ArgumentOutOfRangeException">The row given is not in the area.</exception>
-	public static SheetLayout SearchArea(ExcelHeaderRow headerRow, SheetLayout area)
+	public static SheetLayout SearchArea(ExcelHeaderRow headerRow, SheetLayout area, SheetGrid? grid = null)
 	{
 		if (headerRow.Row > 0)
 		{
 			if (headerRow.Row < area.FirstRow || headerRow.Row > area.LastRow)
 			{
-				throw new ArgumentOutOfRangeException("options", headerRow.Row, $"The header row, {headerRow.Row}, is not in the range {Describe(area)}.");
+				throw new ArgumentOutOfRangeException("options", headerRow.Row, $"The header row, {headerRow.Row}, is not in the range {Describe(area, grid)}.");
 			}
 
 			return new SheetLayout(headerRow.Row, headerRow.Row, area.FirstColumn, area.LastColumn);
@@ -73,6 +74,7 @@ internal static class HeaderSearch
 	/// </param>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
+	/// <param name="grid">The sheet's grid, which names whole rows and columns in the messages; an <c>.xlsx</c>'s by default.</param>
 	/// <returns>A task whose result is the reader's area, and the header to hold.</returns>
 	/// <exception cref="KeyNotFoundException">
 	/// No row tried has the columns a search wants; <see cref="NotFoundOf"/> gives the closest row, or none when no row tried
@@ -84,7 +86,7 @@ internal static class HeaderSearch
 	/// <exception cref="InvalidOperationException">The search's record type has no mapper.</exception>
 	public static async ValueTask<(SheetLayout Layout, HeldRecord Header)> RunAsync(
 		ISheetScanner search, ExcelHeaderRow headerRow, SheetLayout area, ExcelReaderOptions options, bool date1904, CellFormatter? formatter, bool async,
-		CancellationToken cancellationToken)
+		CancellationToken cancellationToken, SheetGrid? grid = null)
 	{
 		var cellOptions = options.CellOptions(date1904, formatter);
 		var row = new CapturedRow();
@@ -134,7 +136,7 @@ internal static class HeaderSearch
 			}, new NotFound(where, headerRow.Row, null, options.Csv, cellOptions));
 		}
 
-		var rows = $"{location.QuotedName}!{Describe(SearchArea(headerRow, area))}";
+		var rows = $"{location.QuotedName}!{Describe(SearchArea(headerRow, area, grid), grid)}";
 		if (closestLacks is null)
 		{
 			// No row has a value. A probe of an empty header tells whether any column is wanted, and throws for a record
@@ -166,11 +168,31 @@ internal static class HeaderSearch
 		return exception;
 	}
 
-	/// <summary>A block of a layout's rows and columns in Excel's form, such as <c>B5:F200</c>, <c>1:20</c> or <c>B:F</c>.</summary>
+	/// <summary>
+	/// A block of a layout's rows and columns in Excel's form, such as <c>B5:F200</c>, <c>1:20</c> or <c>B:F</c>: whole rows
+	/// and columns are the grid's, so that an <c>.xls</c>'s rows 1 to 20 are <c>1:20</c>, as an <c>.xlsx</c>'s are.
+	/// </summary>
 	/// <param name="area">The rows and columns, of one row at least.</param>
+	/// <param name="grid">The sheet's grid, or <see langword="null"/> for an <c>.xlsx</c>'s.</param>
 	/// <returns>The text.</returns>
-	private static string Describe(SheetLayout area) =>
-		new ExcelRange((int)area.FirstRow, area.FirstColumn + 1, (int)Math.Max(area.LastRow, area.FirstRow), area.LastColumn + 1).ToString();
+	private static string Describe(SheetLayout area, SheetGrid? grid)
+	{
+		var lastRow = Math.Max(area.LastRow, area.FirstRow);
+		if (grid is not null && grid != SheetGrid.Xlsx)
+		{
+			if (area.FirstColumn == 0 && area.LastColumn == grid.MaxColumns - 1)
+			{
+				return area.FirstRow.ToString(CultureInfo.InvariantCulture) + ":" + lastRow.ToString(CultureInfo.InvariantCulture);
+			}
+
+			if (area.FirstRow == 1 && lastRow == grid.MaxRow)
+			{
+				return CellReference.ColumnName(area.FirstColumn) + ":" + CellReference.ColumnName(area.LastColumn);
+			}
+		}
+
+		return new ExcelRange((int)area.FirstRow, area.FirstColumn + 1, (int)lastRow, area.LastColumn + 1).ToString();
+	}
 
 	/// <summary>Tries a row as the header: the columns that a probe reader whose header is the row lacks.</summary>
 	/// <param name="headerRow">The header row asked for.</param>

@@ -27,7 +27,7 @@ public enum ExcelFormulas
 	/// doesn't show.
 	/// </para>
 	/// <para>
-	/// An <c>.xlsb</c>'s formulas aren't read as text: a workbook or a reader whose options ask for them over one throws
+	/// An <c>.xlsb</c>'s or an <c>.xls</c>'s formulas aren't read as text: a workbook or a reader whose options ask for them over one throws
 	/// <see cref="System.NotSupportedException"/>, and its formulas read as their saved values (<see cref="CachedValue"/>).
 	/// </para>
 	/// </remarks>

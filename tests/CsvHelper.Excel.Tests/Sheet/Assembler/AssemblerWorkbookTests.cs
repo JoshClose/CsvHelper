@@ -15,7 +15,9 @@ namespace CsvHelper.Excel.Tests.Sheet.Assembler;
 /// but for their byte offsets and parts. Under <c>ParallelEnumerate</c>, a fake sheet reads serially (recommendation 37), with
 /// the sequential read's records and error. Since Phase 10's step 11, each case is read a third time, as a real <c>.xlsb</c>
 /// of the same workbook (<see cref="XlsbBook"/>: BIFF12 parts written by <see cref="BiffBuilder"/>) opened through the
-/// public open's dispatch, which must read alike too.
+/// public open's dispatch, which must read alike too; and since step 13, a fourth, as a real <c>.xls</c>
+/// (<see cref="XlsFile"/>), where the sheet fits the <c>.xls</c> grid and the options read no table, which an <c>.xls</c>
+/// doesn't list.
 /// </summary>
 public class AssemblerWorkbookTests
 {
@@ -116,6 +118,14 @@ public class AssemblerWorkbookTests
 			Assert.Contains("ExcelReaderOptions.MaxUncompressedSize", actual.Error!.Message);
 			Assert.NotEmpty(actual.Records);
 		}
+
+		// An .xls's 65,534 missing rows, under a smaller limit, through the workbook's budget (XlsBudget).
+		var smaller = options with { MaxUncompressedSize = 50_000 };
+		using var xls = await OpenXlsAsync(Rows(Row(1, "AB"), Row(65536, "AB")), null, smaller, async);
+		var legacy = await ParallelReads.ReadSequentiallyAsync(xls, null, smaller, async);
+		Assert.IsType<InvalidDataException>(legacy.Error);
+		Assert.Contains("Reading the Workbook stream takes the workbook past ExcelReaderOptions.MaxUncompressedSize (50000 bytes", legacy.Error!.Message);
+		Assert.NotEmpty(legacy.Records);
 	}
 
 	[Theory]
@@ -151,6 +161,13 @@ public class AssemblerWorkbookTests
 			var binary = await ParallelReads.ReadInParallelAsync(xlsb, null, ParallelReads.NoHeader, degree, async);
 			Assert.Equal(0, binary.Counts.Starts);
 			AssertSame(twin, binary, $"ParallelEnumerate over the .xlsb at degree {degree}");
+
+			// And as a real .xls, which reads serially too.
+			using var xls = await OpenXlsAsync(spec, null, ExcelReaderOptions.Default, async);
+			ParallelReads.Force(xls, 1);
+			var legacy = await ParallelReads.ReadInParallelAsync(xls, null, ParallelReads.NoHeader, degree, async);
+			Assert.Equal(0, legacy.Counts.Starts);
+			AssertSame(twin, legacy, $"ParallelEnumerate over the .xls at degree {degree}");
 		}
 	}
 
@@ -198,6 +215,46 @@ public class AssemblerWorkbookTests
 			.WithTable("xl/worksheets/sheet1.bin", table);
 	}
 
+	/// <summary>
+	/// The workbook of <see cref="Book"/> as a real <c>.xls</c> (Phase 10's step 13): a compound file whose <c>Workbook</c>
+	/// stream has the globals (an <c>XF</c> of each format, in order, and their codes; the name <c>Block</c>, a BIFF8
+	/// <c>PtgArea3d</c> through a self <c>SupBook</c>; the same shared strings, as an <c>SST</c>) and the sheet <c>Data</c>'s
+	/// substream (<see cref="XlsSheets.Of"/>). It has no table: an <c>.xls</c> lists none (decision 37).
+	/// </summary>
+	/// <param name="spec">The sheet, which fits the <c>.xls</c> grid.</param>
+	/// <param name="strings">The shared strings' texts, or <see langword="null"/> for <c>plum</c> and <c>xyz</c>.</param>
+	/// <returns>The file's bytes.</returns>
+	internal static byte[] XlsFile(SheetSpec spec, IReadOnlyList<string>? strings = null)
+	{
+		var formats = FormattedTextTests.Formats;
+		var ids = formats.Select((f, i) => int.TryParse(f, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 164 + i).ToArray();
+		var globals = XlsGlobals.Of("Data") with
+		{
+			Formats = [.. formats.Select((f, i) => (Id: ids[i], Code: f)).Where(f => f.Id >= 164)],
+			CellFormats = ids,
+			Externals = BiffBuilder.Concat(XlsBook.Record(Biff8Type.SupportingBook, XlsBook.SelfBook(1)), XlsBook.Record(Biff8Type.ExternSheet, XlsBook.ExternSheets((0, 0, 0)))),
+			Names = [XlsBook.Name(0, 0, "Block", XlsBook.Area3d(0, 1, 7, BiffBuilder.ColumnWord(1), BiffBuilder.ColumnWord(3)))],
+			Strings = XlsBook.SharedStrings(SstString.Of([.. strings ?? DefaultStrings])),
+		};
+
+		return XlsBook.Compound(XlsBook.Stream(globals, XlsSheets.Of(spec)));
+	}
+
+	/// <summary>Opens <see cref="XlsFile"/>'s workbook through the public open, from a stream, as any workbook opens.</summary>
+	/// <param name="spec">The sheet.</param>
+	/// <param name="strings">The shared strings' texts, or <see langword="null"/> for <c>plum</c> and <c>xyz</c>.</param>
+	/// <param name="options">The workbook's options.</param>
+	/// <param name="async">Whether to open asynchronously.</param>
+	/// <returns>A task whose result is the workbook, whose format is <see cref="ExcelFileFormat.Xls"/>.</returns>
+	internal static async Task<ExcelWorkbook> OpenXlsAsync(SheetSpec spec, IReadOnlyList<string>? strings, ExcelReaderOptions options, bool async)
+	{
+		var stream = new MemoryStream(XlsFile(spec, strings));
+		var workbook = async ? await ExcelWorkbook.OpenAsync(stream, options) : ExcelWorkbook.Open(stream, options);
+		Assert.Equal(ExcelFileFormat.Xls, workbook.Format);
+
+		return workbook;
+	}
+
 	/// <summary>Opens <see cref="XlsbBook"/>'s workbook through the public open, from a stream, as any workbook opens.</summary>
 	/// <param name="spec">The sheet.</param>
 	/// <param name="strings">The shared strings' texts, or <see langword="null"/> for <c>plum</c> and <c>xyz</c>.</param>
@@ -214,7 +271,8 @@ public class AssemblerWorkbookTests
 	}
 
 	/// <summary>
-	/// Reads a sheet as <c>.xlsx</c>, in the fake format and as a real <c>.xlsb</c> (<see cref="Book"/>, <see cref="XlsbBook"/>),
+	/// Reads a sheet as <c>.xlsx</c>, in the fake format, as a real <c>.xlsb</c> (<see cref="Book"/>, <see cref="XlsbBook"/>)
+	/// and, where the sheet fits the <c>.xls</c> grid and the options read no table, as a real <c>.xls</c> (<see cref="XlsFile"/>),
 	/// and fails where they differ.
 	/// </summary>
 	/// <param name="spec">The sheet.</param>
@@ -232,6 +290,11 @@ public class AssemblerWorkbookTests
 		var expected = await ParallelReads.ReadSequentiallyAsync(xlsx, null, options, async);
 		AssertSame(expected, await ParallelReads.ReadSequentiallyAsync(fake, null, options, async), $"{what}, {(async ? "async" : "sync")}");
 		AssertSame(expected, await ParallelReads.ReadSequentiallyAsync(xlsb, null, options, async), $"{what}, {(async ? "async" : "sync")}, as .xlsb");
+		if (XlsSheets.Holds(spec) && options.Table is null)
+		{
+			using var xls = await OpenXlsAsync(spec, strings, options, async);
+			AssertSame(expected, await ParallelReads.ReadSequentiallyAsync(xls, null, options, async), $"{what}, {(async ? "async" : "sync")}, as .xls");
+		}
 	}
 
 	/// <summary>Fails where two readings differ: a record, the header, or the error but for its byte offset and part.</summary>

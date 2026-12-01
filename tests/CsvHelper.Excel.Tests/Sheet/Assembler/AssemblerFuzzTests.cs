@@ -127,6 +127,8 @@ public class AssemblerFuzzTests
 		var modes = new HashSet<(int Reading, AssemblyMode Mode)>();
 		var own = 0;
 		var totals = 0;
+		var ownXls = 0;
+		var totalsXls = 0;
 		for (var i = 0; i < BudgetCases; i++)
 		{
 			var seed = 30000 + i;
@@ -149,7 +151,13 @@ public class AssemblerFuzzTests
 				if (!SpecFormat.Xlsb.ChargesAlike(spec, Strings))
 				{
 					own++;
-					totals += await AssertOwnChargesAsync(spec, reading, skipEmptyRows, mode, total, $"seed {seed}, {BudgetReadings[reading].Name}, {EmptyRows(skipEmptyRows)}") ? 1 : 0;
+					totals += await AssertOwnChargesAsync(spec, reading, skipEmptyRows, mode, total, $"seed {seed}, {BudgetReadings[reading].Name}, {EmptyRows(skipEmptyRows)}", SpecFormat.Xlsb, XlsbSheets.ChargeDifference) ? 1 : 0;
+				}
+
+				if (SpecFormat.Xls.Holds(spec, BudgetReadings[reading].Reading) && !SpecFormat.Xls.ChargesAlike(spec, Strings))
+				{
+					ownXls++;
+					totalsXls += await AssertOwnChargesAsync(spec, reading, skipEmptyRows, mode, total, $"seed {seed}, {BudgetReadings[reading].Name}, {EmptyRows(skipEmptyRows)}", SpecFormat.Xls, XlsSheets.ChargeDifference) ? 1 : 0;
 				}
 			}
 		}
@@ -159,6 +167,7 @@ public class AssemblerFuzzTests
 		Assert.Equal(2 * BudgetReadings.Length, met.Count);
 		Assert.All(Enumerable.Range(0, BudgetReadings.Length), r => Assert.True(modes.Count(m => m.Reading == r) >= 4, $"Budget reading {r} meets too few modes."));
 		Assert.True(own >= BudgetCases / 2 && totals >= BudgetCases / 4, $"BIFF12's own charges in {own} reads, its totals in {totals}.");
+		Assert.True(ownXls >= BudgetCases / 4 && totalsXls >= BudgetCases / 8, $"BIFF8's own charges in {ownXls} reads, its totals in {totalsXls}.");
 	}
 
 	[Fact]
@@ -242,10 +251,11 @@ public class AssemblerFuzzTests
 		Assembled.ReadOneAsync(format.Opener(format.Emit(spec), mode, Strings, "Data"), reading, skipEmptyRows, mode, allowance);
 
 	/// <summary>
-	/// Holds BIFF12 to its own charges where a value passes its record, which <see cref="AssertSameAsync"/> leaves out under a
-	/// budget (Phase 10's step 11 review, risk 2): where the reading decodes every value but those merged ranges cover, its
-	/// unbounded total is the <c>.xlsx</c>'s, each value's bytes beyond its record in place of those beyond its cell
-	/// (<see cref="XlsbSheets.ChargeDifference"/>); and under allowances from none to that total, each read gives a prefix of
+	/// Holds a binary format to its own charges where a value passes its record, which <see cref="AssertSameAsync"/> leaves
+	/// out under a budget (Phase 10's step 11 review, risk 2, for BIFF12; step 13's, risk 2, for BIFF8): where the reading
+	/// decodes every value but those merged ranges cover, its unbounded total is the <c>.xlsx</c>'s, each value's bytes beyond
+	/// its record in place of those beyond its cell (<see cref="XlsbSheets.ChargeDifference"/>,
+	/// <see cref="XlsSheets.ChargeDifference"/>); and under allowances from none to that total, each read gives a prefix of
 	/// its unbounded records and trips <see cref="ExcelReaderOptions.MaxUncompressedSize"/>, but for the whole total, which
 	/// reads as unbounded.
 	/// </summary>
@@ -255,11 +265,14 @@ public class AssemblerFuzzTests
 	/// <param name="mode">The mode.</param>
 	/// <param name="xlsxTotal">The <c>.xlsx</c>'s unbounded charges.</param>
 	/// <param name="what">The case, for failures.</param>
+	/// <param name="format">The binary format.</param>
+	/// <param name="difference">What it charges beyond the <c>.xlsx</c> for the values a reading decodes.</param>
 	/// <returns>A task whose result is whether the total was compared: the reading decodes every value.</returns>
-	private static async Task<bool> AssertOwnChargesAsync(SheetSpec spec, int reading, bool skipEmptyRows, AssemblyMode mode, long xlsxTotal, string what)
+	private static async Task<bool> AssertOwnChargesAsync(
+		SheetSpec spec, int reading, bool skipEmptyRows, AssemblyMode mode, long xlsxTotal, string what, SpecFormat format, Func<SheetSpec, SharedStrings, Func<long, SpecCell, bool>, long> difference)
 	{
 		var cellReading = BudgetReadings[reading].Reading;
-		var whole = await ReadOneAsync(spec, cellReading, skipEmptyRows, mode, long.MaxValue / 4, SpecFormat.Xlsb);
+		var whole = await ReadOneAsync(spec, cellReading, skipEmptyRows, mode, long.MaxValue / 4, format);
 		var total = whole.ChargedBytes;
 		var merged = spec.Merged.Select(r => ExcelRange.Parse(r)).ToList();
 		Func<long, SpecCell, bool>? decodes = reading switch
@@ -271,16 +284,16 @@ public class AssemblerFuzzTests
 		};
 		if (decodes is not null)
 		{
-			var expected = xlsxTotal + XlsbSheets.ChargeDifference(spec, Strings, decodes);
-			Assert.True(expected == total, $"{what}, {mode}: BIFF12 charged {total} bytes, where the .xlsx's {xlsxTotal} and the values' bytes beyond their records make {expected}.\n{spec}");
+			var expected = xlsxTotal + difference(spec, Strings, decodes);
+			Assert.True(expected == total, $"{what}, {mode}: {format.Name} charged {total} bytes, where the .xlsx's {xlsxTotal} and the values' bytes beyond their records make {expected}.\n{spec}");
 		}
 
 		var all = whole.Records.Select(r => r.Styled()).ToList();
 		foreach (var allowance in new[] { 0, 1, total / 3, total / 2, total - 1, total }.Where(a => a >= 0).Distinct())
 		{
-			var run = await ReadOneAsync(spec, cellReading, skipEmptyRows, mode, allowance, SpecFormat.Xlsb);
+			var run = await ReadOneAsync(spec, cellReading, skipEmptyRows, mode, allowance, format);
 			var records = run.Records.Select(r => r.Styled()).ToList();
-			var budget = $"{what}, {mode}, BIFF12 under a budget of {allowance} of its {total} bytes";
+			var budget = $"{what}, {mode}, {format.Name} under a budget of {allowance} of its {total} bytes";
 			Assert.True(records.Count <= all.Count && records.SequenceEqual(all.Take(records.Count)), $"{budget}: its records aren't a prefix of its unbounded ones.\n{spec}");
 			if (allowance >= total)
 			{
@@ -306,7 +319,7 @@ public class AssemblerFuzzTests
 	private static async Task AssertSameAsync(SheetSpec spec, CellReading reading, bool skipEmptyRows, AssemblyMode mode, long? allowance, string what)
 	{
 		var xml = await ReadOneAsync(spec, reading, skipEmptyRows, mode, allowance, SpecFormat.Xlsx);
-		foreach (var format in SpecFormat.Others.Where(f => allowance is null || f.ChargesAlike(spec, Strings)))
+		foreach (var format in SpecFormat.Others.Where(f => f.Holds(spec, reading) && (allowance is null || f.ChargesAlike(spec, Strings))))
 		{
 			var other = await ReadOneAsync(spec, reading, skipEmptyRows, mode, allowance, format);
 			try

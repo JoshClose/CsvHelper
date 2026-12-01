@@ -72,6 +72,8 @@ internal sealed class RowAssembler
 	private readonly string partName;
 	private readonly bool skipEmptyRows;
 	private readonly LimitedReadStream? budget;
+	// The workbook's budget of an .xls sheet, which has no part's stream to count by; null for the others.
+	private readonly XlsBudget? streamBudget;
 	// The row being read, and the last row read: 0 before the first.
 	private long row;
 	private long lastRow;
@@ -140,10 +142,14 @@ internal sealed class RowAssembler
 	/// Whether a row that is no record (above the area, or hidden) is read for the formulas its cells define, which cells
 	/// written later use: when formulas read as text. Its cells are then no fields (<see cref="RowFate.ReadUnwritten"/>).
 	/// </param>
+	/// <param name="streamBudget">
+	/// The workbook's budget of an <c>.xls</c> sheet (<see cref="XlsBudget"/>), which counts what <paramref name="budget"/>
+	/// would when that is <see langword="null"/>: a compound file's stream has no part's stream to count by.
+	/// </param>
 	/// <exception cref="ArgumentNullException"><paramref name="grid"/>, <paramref name="sheetName"/> or <paramref name="partName"/> is <see langword="null"/>.</exception>
 	public RowAssembler(
 		SheetGrid grid, string sheetName, string partName, bool skipEmptyRows, LimitedReadStream? budget, SheetLayout? layout = null, bool skipHiddenRows = false,
-		bool skipHiddenColumns = false, MergedCells? mergedCells = null, CellFormatter? formatter = null, bool readsDefinitions = false)
+		bool skipHiddenColumns = false, MergedCells? mergedCells = null, CellFormatter? formatter = null, bool readsDefinitions = false, XlsBudget? streamBudget = null)
 	{
 		ArgumentNullException.ThrowIfNull(grid);
 		ArgumentNullException.ThrowIfNull(partName);
@@ -152,6 +158,7 @@ internal sealed class RowAssembler
 		this.partName = partName;
 		this.skipEmptyRows = skipEmptyRows;
 		this.budget = budget;
+		this.streamBudget = streamBudget;
 		this.skipHiddenRows = skipHiddenRows;
 		this.readsDefinitions = readsDefinitions;
 		this.formatter = formatter;
@@ -995,14 +1002,24 @@ internal sealed class RowAssembler
 		}
 	}
 
-	/// <summary>Counts bytes that the records don't hold toward the workbook's uncompressed size, when there is a budget.</summary>
+	/// <summary>
+	/// Counts bytes that the records don't hold toward the workbook's uncompressed size, when there is a budget: the part's
+	/// stream, or an <c>.xls</c>'s workbook budget.
+	/// </summary>
 	/// <param name="count">The number of bytes; nothing is counted for 0 or less.</param>
 	/// <exception cref="InvalidDataException">The workbook passes its uncompressed size.</exception>
 	private void Charge(long count)
 	{
-		if (count > 0 && budget is not null)
+		if (count > 0)
 		{
-			budget.Charge(count);
+			if (budget is not null)
+			{
+				budget.Charge(count);
+			}
+			else
+			{
+				streamBudget?.Charge(count);
+			}
 		}
 	}
 

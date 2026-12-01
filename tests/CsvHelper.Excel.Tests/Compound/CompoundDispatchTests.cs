@@ -7,9 +7,9 @@ namespace CsvHelper.Excel.Tests.Compound;
 /// <summary>
 /// The open's dispatch of a compound file by its root's streams (<see cref="WorkbookSource.OpenAsync"/>), through the
 /// public API: rights management first, an encrypted package (read from step 6: a damaged one, and one that needs its
-/// password), an <c>.xls</c> (encrypted or not) by its <c>Workbook</c> stream's first records, Excel 5.0/95, and a compound
-/// file that is no workbook, each with its message; and what a failed open leaves of a path, a seekable stream and a
-/// non-seekable one, whose copy is made first since the reader seeks.
+/// password), an <c>.xls</c> by its <c>Workbook</c> stream's first records (read from step 13; an encrypted one refused
+/// until step 14), Excel 5.0/95, and a compound file that is no workbook, each with its message, or its open; and what a
+/// failed open leaves of a path, a seekable stream and a non-seekable one, whose copy is made first since the reader seeks.
 /// </summary>
 public class CompoundDispatchTests
 {
@@ -28,18 +28,18 @@ public class CompoundDispatchTests
 		return data;
 	}
 
-	/// <summary>Each kind of compound file: its file, its exception's type and its message.</summary>
-	private static Dictionary<string, (Func<byte[]> File, Type Exception, string Message)> Cases { get; } = new()
+	/// <summary>Each kind of compound file: its file, its exception's type and its message; an <c>.xls</c>'s none, since it opens (step 13).</summary>
+	private static Dictionary<string, (Func<byte[]> File, Type? Exception, string? Message)> Cases { get; } = new()
 	{
-		["xls"] = (() => new TestCompoundFile().Add("Workbook", Biff8()).Add(Compounds.SummaryInformation, new byte[4096]).ToArray(), typeof(NotSupportedException), WorkbookSource.XlsNotRead),
-		["xls version 4"] = (() => new TestCompoundFile { Version = 4 }.Add("Workbook", Biff8()).ToArray(), typeof(NotSupportedException), WorkbookSource.XlsNotRead),
-		["xls in the mini stream"] = (() => new TestCompoundFile { MiniStreamFirst = true, MinorVersion = 0x21 }.Add("Workbook", Biff8(1620)).ToArray(), typeof(NotSupportedException), WorkbookSource.XlsNotRead),
-		["xls and Book"] = (() => new TestCompoundFile().Add("Book", Biff5()).Add("WORKBOOK", Biff8()).ToArray(), typeof(NotSupportedException), WorkbookSource.XlsNotRead),
+		["xls"] = (() => new TestCompoundFile().Add("Workbook", Biff8()).Add(Compounds.SummaryInformation, new byte[4096]).ToArray(), null, null),
+		["xls version 4"] = (() => new TestCompoundFile { Version = 4 }.Add("Workbook", Biff8()).ToArray(), null, null),
+		["xls in the mini stream"] = (() => new TestCompoundFile { MiniStreamFirst = true, MinorVersion = 0x21 }.Add("Workbook", Biff8(1620)).ToArray(), null, null),
+		["xls and Book"] = (() => new TestCompoundFile().Add("Book", Biff5()).Add("WORKBOOK", Biff8()).ToArray(), null, null),
 		["encrypted xls"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
 		// A password to modify too: a WriteProtect right after the BOF, as [MS-XLS]'s grammar puts it, or after the FilePass.
 		["encrypted xls with a password to modify"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true, writeProtectFirst: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
 		["encrypted xls, its WriteProtect after the FilePass"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true, writeProtectFirst: false)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
-		["xls with a password to modify"] = (() => new TestCompoundFile().Add("Workbook", Biff8(writeProtectFirst: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.XlsNotRead),
+		["xls with a password to modify"] = (() => new TestCompoundFile().Add("Workbook", Biff8(writeProtectFirst: true)).ToArray(), null, null),
 		["BIFF5 Workbook"] = (() => new TestCompoundFile().Add("Workbook", Biff5()).ToArray(), typeof(NotSupportedException), WorkbookSource.Biff5NotRead),
 		["Book"] = (() => new TestCompoundFile().Add("Book", Biff5()).ToArray(), typeof(NotSupportedException), WorkbookSource.Biff5NotRead),
 		// Its streams of zeros: an EncryptionInfo of version 0.0, which step 6's reader refuses as damage.
@@ -77,10 +77,13 @@ public class CompoundDispatchTests
 		var path = Path.Combine(temp.Path, "book.xls");
 		File.WriteAllBytes(path, file());
 
-		var e = await Record.ExceptionAsync(async () => _ = async ? await ExcelWorkbook.OpenAsync(path) : ExcelWorkbook.Open(path));
+		var e = await Record.ExceptionAsync(async () =>
+		{
+			using var workbook = async ? await ExcelWorkbook.OpenAsync(path) : ExcelWorkbook.Open(path);
+			Assert.Equal(ExcelFileFormat.Xls, workbook.Format);
+		});
 
-		Assert.IsType(type, e);
-		Assert.Equal(message, e!.Message);
+		AssertOutcome(type, message, e);
 		Assert.True(Workbooks.IsClosed(path));
 	}
 
@@ -91,11 +94,15 @@ public class CompoundDispatchTests
 		var (file, type, message) = Cases[kind];
 		var stream = new MemoryStream(file()) { Position = 100 };
 
-		var e = await Record.ExceptionAsync(async () => _ = async ? await ExcelWorkbook.OpenAsync(stream) : ExcelWorkbook.Open(stream));
+		var e = await Record.ExceptionAsync(async () =>
+		{
+			using var workbook = async ? await ExcelWorkbook.OpenAsync(stream) : ExcelWorkbook.Open(stream);
+			Assert.Empty(workbook.Sheets);
+		});
 
-		Assert.IsType(type, e);
-		Assert.Equal(message, e!.Message);
-		Assert.True(stream.CanRead);
+		// A failed open leaves the caller's stream open; a workbook that opened closes it once disposed.
+		AssertOutcome(type, message, e);
+		Assert.Equal(type is not null, stream.CanRead);
 	}
 
 	[Theory]
@@ -107,7 +114,7 @@ public class CompoundDispatchTests
 	{
 		// The reader seeks, so a non-seekable compound file is copied whole, as a zip is, and the copy is deleted when the
 		// open fails; the caller's stream is disposed once it is copied, unless it is to be left open.
-		foreach (var kind in new[] { "xls", "encrypted package", "Word document", "damaged header" })
+		foreach (var kind in new[] { "encrypted xls", "encrypted package", "Word document", "damaged header" })
 		{
 			var (file, type, message) = Cases[kind];
 			var bytes = file();
@@ -123,8 +130,7 @@ public class CompoundDispatchTests
 				return await WorkbookSource.OpenAsync(input, ExcelReaderOptions.Default, a, CancellationToken.None);
 			}));
 
-			Assert.IsType(type, e);
-			Assert.Equal(message, e!.Message);
+			AssertOutcome(type, message, e);
 			Assert.Equal(bytes.Length, stream.Delivered);
 			Assert.Equal(!leaveOpen, stream.Disposed);
 			Assert.Empty(temp.Files);
@@ -151,7 +157,7 @@ public class CompoundDispatchTests
 	[InlineData(true)]
 	public async Task NamesWhatACompoundFileIsThroughEveryEntryPoint(bool async)
 	{
-		var bytes = Cases["xls"].File();
+		var bytes = Cases["encrypted xls"].File();
 		using var temp = new TempDirectory();
 		var path = Path.Combine(temp.Path, "book.xls");
 		File.WriteAllBytes(path, bytes);
@@ -176,8 +182,25 @@ public class CompoundDispatchTests
 		foreach (var open in opens)
 		{
 			var e = await Assert.ThrowsAsync<NotSupportedException>(open);
-			Assert.Equal(WorkbookSource.XlsNotRead, e.Message);
+			Assert.Equal(WorkbookSource.EncryptedXlsNotRead, e.Message);
 		}
+	}
+
+	/// <summary>Checks an open's outcome: the exception of its type and message, or none.</summary>
+	/// <param name="type">The exception's type, or <see langword="null"/> for an open that succeeds.</param>
+	/// <param name="message">The exception's message.</param>
+	/// <param name="e">What the open threw.</param>
+	private static void AssertOutcome(Type? type, string? message, Exception? e)
+	{
+		if (type is null)
+		{
+			Assert.Null(e);
+
+			return;
+		}
+
+		Assert.IsType(type, e);
+		Assert.Equal(message, e!.Message);
 	}
 
 	/// <summary>An encrypted package's streams, as Excel's <c>encrypted.xlsx</c> has them.</summary>
@@ -213,8 +236,9 @@ public class CompoundDispatchTests
 			.Add("EncryptedPackage", new byte[17448]);
 
 	/// <summary>
-	/// The start of a BIFF8 workbook stream: its globals' BOF, then a FilePass or a CodePage, and a WriteProtect (a password to
-	/// modify) before or after it when asked, padded to a length.
+	/// A BIFF8 workbook stream of globals without sheets: its globals' BOF, then a FilePass or a CodePage, and a WriteProtect
+	/// (a password to modify) before or after it when asked, then, without a FilePass, the globals' EOF, padded with zeros to
+	/// a length.
 	/// </summary>
 	/// <param name="length">The stream's bytes.</param>
 	/// <param name="filePass">Whether a FilePass follows the BOF, as in an encrypted <c>.xls</c>.</param>
@@ -239,9 +263,17 @@ public class CompoundDispatchTests
 
 		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), filePass ? (ushort)0x002F : (ushort)0x0042);
 		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 2), filePass ? (ushort)200 : (ushort)2);
+		at += 4 + (filePass ? 200 : 2);
 		if (writeProtectFirst == false)
 		{
-			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 4 + (filePass ? 200 : 2)), 0x0086);
+			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), 0x0086);
+			at += 4;
+		}
+
+		if (!filePass)
+		{
+			// The globals' EOF (0x000A).
+			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), 0x000A);
 		}
 
 		return bytes;

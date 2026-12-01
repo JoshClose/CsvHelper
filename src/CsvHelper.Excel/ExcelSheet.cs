@@ -41,9 +41,12 @@ public sealed class ExcelSheet
 	public IReadOnlyList<ExcelTable> Tables { get; }
 
 	/// <summary>
-	/// The used range the sheet states (an <c>.xlsx</c>'s <c>&lt;dimension ref&gt;</c>, an <c>.xlsb</c>'s <c>BrtWsDim</c>),
+	/// The used range the sheet states (an <c>.xlsx</c>'s <c>&lt;dimension ref&gt;</c>, an <c>.xlsb</c>'s <c>BrtWsDim</c>, an
+	/// <c>.xls</c>'s <c>Dimensions</c>),
 	/// as its producer wrote it. Excel keeps it as the block from the first used cell to the last, cells with only
-	/// formatting included, and states <c>A1</c> for an empty sheet. It is <see langword="null"/> when the sheet states none
+	/// formatting included, and states <c>A1</c> for an empty sheet in an <c>.xlsx</c> or <c>.xlsb</c>; in an <c>.xls</c> it
+	/// states none for an empty sheet (<c>Dimensions</c> of no rows), so that is <see langword="null"/> there, as is a
+	/// <c>Dimensions</c> of no columns (LibreOffice's chart saved as a worksheet). It is <see langword="null"/> when the sheet states none
 	/// (the Open XML SDK, SpreadCheetah, LargeXlsx and Google Sheets write none), when the sheet is not a worksheet, or when
 	/// the start of its part can't be read (reading the sheet then says why).
 	/// </summary>

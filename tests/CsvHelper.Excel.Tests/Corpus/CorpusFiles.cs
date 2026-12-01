@@ -124,7 +124,7 @@ internal static class CorpusFiles
 		var strings = SyncOrAsync.Result(source.LoadSharedStringsAsync(Packages.Limits, false, CancellationToken.None));
 		date1904 = source.Date1904;
 		var result = new SheetCells();
-		foreach (var sheet in source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.PartName is not null))
+		foreach (var sheet in source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.HasLocator))
 		{
 			var options = new SheetScanOptions { Limits = Packages.Limits, Formulas = formulas, SkipEmptyRows = true, Strings = strings, Styles = styles, FastCells = fastCells };
 			using var scanner = SyncOrAsync.Result(source.OpenScannerAsync(sheet, options, false, CancellationToken.None));
@@ -174,7 +174,7 @@ internal static class CorpusFiles
 		var styles = SyncOrAsync.Result(source.LoadStylesAsync(Packages.Limits, false, CancellationToken.None));
 		var strings = SyncOrAsync.Result(source.LoadSharedStringsAsync(Packages.Limits, false, CancellationToken.None));
 		var result = new Dictionary<string, SheetStructure>();
-		foreach (var sheet in source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.PartName is not null))
+		foreach (var sheet in source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.HasLocator))
 		{
 			List<CapturedRecord> Records(bool skipHidden, out SheetLayout? layout)
 			{

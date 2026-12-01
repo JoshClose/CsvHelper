@@ -39,7 +39,7 @@ public class ShownCorpusTests(ITestOutputHelper output)
 		.. new[]
 		{
 			"closedxml/typed.xlsx", "excel/typed.xlsx", "excel/typed-1904.xlsx", "excel/typed-strict.xlsx", "openpyxl/typed.xlsx", "openpyxl/typed-isodates.xlsx",
-			"poi/typed.xlsx", "xlsxwriter/typed.xlsx", "excel/typed.xlsb", "excel/typed-1904.xlsb",
+			"poi/typed.xlsx", "xlsxwriter/typed.xlsx", "excel/typed.xlsb", "excel/typed-1904.xlsb", "excel/typed.xls", "excel/typed-1904.xls", "poi/typed.xls",
 		}.Select(f => (f, "Dates!B68", ElapsedAfterDate)),
 		.. new[] { "excel/typed.xlsx", "excel/typed-1904.xlsx", "excel/typed-strict.xlsx", "excel/typed.xlsb", "excel/typed-1904.xlsb" }.Select(f => (f, "Numbers!B45", ExcelAnswersTests.NewerErrors)),
 		.. Xlsb.XlsbCorpusTests.RichValueErrors.Select(c => ("excel/errors.xlsb", c, ExcelAnswersTests.NewerErrors)),

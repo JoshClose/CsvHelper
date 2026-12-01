@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using CsvHelper.Excel.Tests.Biff;
 using CsvHelper.Excel.Tests.Package;
+using CsvHelper.Excel.Tests.Xls;
 using CsvHelper.Excel.Tests.Xml;
 
 namespace CsvHelper.Excel.Tests.Sheet.Assembler;
@@ -52,10 +53,22 @@ internal sealed record SpecFormat(string Name, Func<SheetSpec, byte[]> Emit, Fun
 	public static SpecFormat Xlsb { get; } = new(".xlsb", XlsbSheets.Of, Assembled.XlsbOpener) { ChargesAlike = (s, strings) => !XlsbSheets.ChargesBeyondRecords(s, strings) };
 
 	/// <summary>
-	/// The formats read through <see cref="RowAssembler"/>, each held to <see cref="Xlsx"/>'s outcome: the fake format and
-	/// BIFF12; Phase 10's step 12 adds BIFF8, written by its <c>BiffBuilder</c>.
+	/// <c>.xls</c>'s BIFF8, written by <see cref="XlsSheets.Of"/>, through <see cref="XlsSheetScanner"/> and
+	/// <see cref="RowAssembler"/> on the <c>.xls</c> grid (Phase 10's step 13). It holds only the sheets and readings within
+	/// that grid (<see cref="XlsSheets.Holds"/>), and charges alike only where no value has bytes beyond its record, as BIFF12;
+	/// <see cref="AssemblerFuzzTests"/> holds it to its own charges where one has.
 	/// </summary>
-	public static IReadOnlyList<SpecFormat> Others { get; } = [Fake, Xlsb];
+	public static SpecFormat Xls { get; } = new(".xls", XlsSheets.Of, Assembled.XlsOpener)
+	{
+		ChargesAlike = (s, strings) => !XlsSheets.ChargesBeyondRecords(s, strings),
+		Holds = (s, reading) => XlsSheets.Holds(s) && (reading?.Layout is null || (reading.Layout.FirstRow <= XlsSheets.GridRows && reading.Layout.FirstColumn < XlsSheets.GridColumns)),
+	};
+
+	/// <summary>
+	/// The formats read through <see cref="RowAssembler"/>, each held to <see cref="Xlsx"/>'s outcome: the fake format, BIFF8
+	/// and BIFF12, last, so that the error and the charges a test is given are BIFF12's where it reads, as before step 13.
+	/// </summary>
+	public static IReadOnlyList<SpecFormat> Others { get; } = [Fake, Xls, Xlsb];
 
 	/// <summary>
 	/// Whether a sheet's charges in the format are the <c>.xlsx</c>'s, with these shared strings: the bytes a value has
@@ -64,6 +77,9 @@ internal sealed record SpecFormat(string Name, Func<SheetSpec, byte[]> Emit, Fun
 	/// a budget only where no value has bytes beyond its record. Always, by default.
 	/// </summary>
 	public Func<SheetSpec, SharedStrings, bool> ChargesAlike { get; init; } = (_, _) => true;
+
+	/// <summary>Whether the format can hold a sheet and its reading so that it reads as the <c>.xlsx</c> does. Always, by default.</summary>
+	public Func<SheetSpec, CellReading?, bool> Holds { get; init; } = (_, _) => true;
 }
 
 /// <summary>Opens a sheet's scanner in one format, with a reading and a budget.</summary>
@@ -95,13 +111,16 @@ internal static class Assembled
 	private static readonly Regex Place = new(@"at byte \d+ of (.*?): ", RegexOptions.CultureInvariant);
 
 	/// <summary>The part's name in a limit's message.</summary>
-	private static readonly Regex LimitPart = new(@"^Reading \S+ takes", RegexOptions.CultureInvariant);
+	private static readonly Regex LimitPart = new(@"^Reading (?:the Workbook stream|\S+) takes", RegexOptions.CultureInvariant);
 
 	/// <summary>A BIFF12 column record's first column outside the grid, in its own words (from 0), which the <c>.xlsx</c> says of a <c>col</c>'s <c>min</c>.</summary>
 	private static readonly Regex ColumnFirst = new(@"a BrtColInfo's first column \(colFirst\), (-?\d+), is not one of the grid's \(0 to (\d+)\)", RegexOptions.CultureInvariant);
 
-	/// <summary>A BIFF12 column record's last column before its first, in its own words (from 0), which the <c>.xlsx</c> says of a <c>col</c>'s <c>max</c>.</summary>
-	private static readonly Regex ColumnLast = new(@"a BrtColInfo's last column \(colLast\), (-?\d+), is before its first, (-?\d+)", RegexOptions.CultureInvariant);
+	/// <summary>A shared string's index past BIFF8's signed range, which an <c>.xlsx</c> says as a negative number (<c>-1</c>).</summary>
+	private static readonly Regex SharedIndex = new(@"its value, ""(\d+)"", is not a shared string index", RegexOptions.CultureInvariant);
+
+	/// <summary>A binary column record's last column before its first, in its own words (from 0), which the <c>.xlsx</c> says of a <c>col</c>'s <c>max</c>.</summary>
+	private static readonly Regex ColumnLast = new(@"a (?:BrtColInfo|ColInfo)'s last column \(colLast\), (-?\d+), is before its first, (-?\d+)", RegexOptions.CultureInvariant);
 
 	/// <summary>
 	/// Reads a sheet in both formats in every mode, checks that they agree, and gives the records of the first mode (all the
@@ -145,7 +164,7 @@ internal static class Assembled
 		// Under a budget, a format is held to the .xlsx's charges where they are alike.
 		return await CompareAsync(
 			spec, styled, (format, bytes, mode) => ReadOneAsync(format.Opener(bytes, mode, strings, sheetName), reading, skipEmptyRows, mode, allowance),
-			format => allowance is null || format.ChargesAlike(spec, strings));
+			format => format.Holds(spec, reading) && (allowance is null || format.ChargesAlike(spec, strings)));
 	}
 
 	/// <summary>
@@ -170,7 +189,8 @@ internal static class Assembled
 		reading ??= CellReading.Default;
 		strings ??= SharedStrings.Empty;
 		var (records, _) = await CompareAsync(
-			spec, styled, (format, bytes, mode) => ReadAfterHeaderOneAsync(format.Opener(bytes, mode, strings, sheetName), headerRow, reading, skipEmptyRows, csv, mode), _ => true);
+			spec, styled, (format, bytes, mode) => ReadAfterHeaderOneAsync(format.Opener(bytes, mode, strings, sheetName), headerRow, reading, skipEmptyRows, csv, mode),
+			format => format.Holds(spec, reading));
 
 		return records;
 	}
@@ -230,6 +250,38 @@ internal static class Assembled
 		return sheet;
 	};
 
+	/// <summary>
+	/// The opener of a BIFF8 sheet's scanner (<see cref="XlsSheetScanner"/>) over its substream, its merged ranges found first
+	/// by the walk when they fill (<see cref="XlsMergedCells"/>); in the one-byte modes, its window starts at
+	/// <see cref="Biff8Records.MinimumSize"/> bytes, over a stream that gives a byte a read.
+	/// </summary>
+	/// <param name="substream">The sheet's substream, from its <c>BOF</c>.</param>
+	/// <param name="mode">How to read it.</param>
+	/// <param name="strings">The shared strings.</param>
+	/// <param name="sheetName">The sheet's name.</param>
+	/// <returns>The opener.</returns>
+	public static ScannerOpener XlsOpener(byte[] substream, AssemblyMode mode, SharedStrings strings, string sheetName) => (reading, skipEmptyRows, budget) =>
+	{
+		var window = mode.Trickle ? Biff8Records.MinimumSize : Biff8Records.DefaultSize;
+		MergedCells? merged = null;
+		if (reading.FillMergedCells)
+		{
+			using var records = new Biff8Records(new MemoryStream(substream), MaxSize, window);
+			merged = SyncOrAsync.Result(XlsMergedCells.ReadAsync(records, sheetName, MaxSize, false, CancellationToken.None));
+		}
+
+		Stream stream = mode.Trickle ? new SeekableTrickle(substream, 1) : new MemoryStream(substream);
+		var sheet = new XlsSheetScanner(
+			new Biff8Records(stream, MaxSize, window), sheetName, strings, reading.Styles, skipEmptyRows, budget, null, reading.ErrorCells, reading.Layout, reading.SkipHiddenRows,
+			reading.SkipHiddenColumns, merged, reading.Formatter);
+		if (reading.Held is not null)
+		{
+			sheet.HoldFirstRecord(reading.Held);
+		}
+
+		return sheet;
+	};
+
 	/// <summary>The opener of a fake sheet's scanner (<see cref="FakeSheetScanner"/>), its merged ranges found first when they fill.</summary>
 	/// <param name="fake">The sheet's bytes.</param>
 	/// <param name="mode">How to read it.</param>
@@ -262,7 +314,9 @@ internal static class Assembled
 	/// <returns>The message, its place replaced.</returns>
 	public static string Normalize(string message)
 	{
-		var placeless = LimitPart.Replace(Place.Replace(message, "at byte # of #: "), "Reading # takes").Replace("xl/sharedStrings.bin", "xl/sharedStrings.xml");
+		var placeless = LimitPart.Replace(Place.Replace(message, "at byte # of #: "), "Reading # takes").Replace("xl/sharedStrings.bin", "xl/sharedStrings.xml")
+			.Replace("the workbook's shared strings (SST)", "xl/sharedStrings.xml");
+		placeless = SharedIndex.Replace(placeless, m => $"its value, \"{unchecked((int)uint.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))}\", is not a shared string index");
 		placeless = ColumnFirst.Replace(placeless, m => $"the attribute min=\"{Number(m.Groups[1].Value) + 1}\" is not a column's number (1 to {Number(m.Groups[2].Value) + 1})");
 
 		return ColumnLast.Replace(placeless, m => $"a col's max, {Number(m.Groups[1].Value) + 1}, is before its min, {Number(m.Groups[2].Value) + 1}");

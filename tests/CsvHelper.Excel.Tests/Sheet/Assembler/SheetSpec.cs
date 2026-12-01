@@ -66,7 +66,7 @@ internal sealed record SpecColumn(int First, int Last, bool Hidden, double Width
 /// height) and their cells (column, kind, value, style), its column records (columns, hidden flag, width), its defaults
 /// (whether the rows it lacks are hidden, whether the columns no record covers are, and a default width in characters of
 /// 0, which hides nothing), its merged ranges, and whether the fake format marks the rows' start. Emitters write it as an <c>.xlsx</c> worksheet part (<see cref="Xml"/>)
-/// and as the test-only fake format (<see cref="Fake"/>); Phase 10's steps 10 and 12 add BIFF12 and BIFF8 beside them.
+/// and as the test-only fake format (<see cref="Fake"/>); Phase 10's steps 11 and 13 add BIFF12 and BIFF8 beside them.
 /// </summary>
 /// <param name="Rows">The rows, in the order the file holds them.</param>
 internal sealed record SheetSpec(IReadOnlyList<SpecRow> Rows)
@@ -87,8 +87,9 @@ internal sealed record SheetSpec(IReadOnlyList<SpecRow> Rows)
 	public bool CharWidthZero { get; init; }
 
 	/// <summary>
-	/// Whether the fake format writes its rows' start record, as BIFF12 writes <c>BrtBeginSheetData</c>; BIFF8 has none, so
-	/// its scanner's first row or the rows' end begins the rows (<see cref="RowAssembler.StartRow"/>, <see cref="RowAssembler.End"/>).
+	/// Whether the fake format writes its rows' start record, as BIFF12 writes <c>BrtBeginSheetData</c> and BIFF8, which has
+	/// none, <c>Dimensions</c>, which Excel writes before a sheet's rows; without it, the first row or the rows' end begins the
+	/// rows (<see cref="RowAssembler.StartRow"/>, <see cref="RowAssembler.End"/>).
 	/// Without it and without rows, the <c>.xlsx</c> part has no <c>sheetData</c>, as the two then begin the rows alike.
 	/// </summary>
 	public bool RowsStart { get; init; } = true;
