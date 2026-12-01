@@ -24,7 +24,12 @@ public class XlsbWorkbookTests
 		{ "excel/fill.xlsb", "excel/fill.xlsx" },
 		{ "excel/errors.xlsb", "excel/errors.xlsx" },
 		{ "excel/hidden.xlsb", "excel/hidden.xlsx" },
+		{ "excel/builtin-names.xlsb", "excel/builtin-names.xlsx" },
+		{ "excel/builtin-texts.xlsb", "excel/builtin-texts.xlsx" },
 	};
+
+	/// <summary>Probe A's patched <c>.xlsb</c>: Excel's <c>builtin-names.xlsb</c> with the 14 texts added, flagged, after Excel's names.</summary>
+	private const string PatchedCopy = "excel/builtin-texts.xlsb";
 
 	/// <summary>The names of <c>messy</c>'s that aren't one 3-D reference or constant: their text waits for the decompiler.</summary>
 	private static readonly HashSet<string> NotRendered = ["Dynamic", "Formula", "TableRef", "Union"];
@@ -56,10 +61,13 @@ public class XlsbWorkbookTests
 				Assert.All(sheet.Tables, t => Assert.EndsWith(".bin", t.PartName));
 			}
 
-			// Names as the twin lists them, each with its text, or none until the decompiler.
+			// Names as the twin lists them, each with its text, or none until the decompiler, as probe A's Data's print titles,
+			// a union; the patched copy's by name and scope, since the tool added its names after Excel's.
+			var names = expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, NotRendered.Contains(n.Name) || IsProbeUnion(file, n) ? "" : n.Text));
+			var ours = source.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text));
 			Assert.Equal(
-				expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, NotRendered.Contains(n.Name) ? "" : n.Text)),
-				source.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text)));
+				file == PatchedCopy ? names.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.LocalSheetId ?? -1) : names,
+				file == PatchedCopy ? ours.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.LocalSheetId ?? -1) : ours);
 		}
 	}
 
@@ -68,6 +76,13 @@ public class XlsbWorkbookTests
 	/// <returns>Its name, cells, header and totals rows, and columns.</returns>
 	internal static string Describe(TablePart table) =>
 		$"{table.Name} {table.Range} {table.HeaderRowCount} {table.TotalsRowCount} {CellValue.Show(string.Join("|", table.Columns))}";
+
+	/// <summary>Whether a twin's name is probe A's <c>Data</c>'s print titles, a union, which has no text until the decompiler.</summary>
+	/// <param name="file">The <c>.xlsb</c>.</param>
+	/// <param name="name">The twin's name.</param>
+	/// <returns>Whether it is.</returns>
+	private static bool IsProbeUnion(string file, WorkbookName name) =>
+		file.StartsWith("excel/builtin-", StringComparison.Ordinal) && name.Name == "_xlnm.Print_Titles" && name.LocalSheetId == 0;
 
 	[Fact]
 	public async Task ReadsBinaryXlsb()
@@ -195,21 +210,34 @@ public class XlsbWorkbookTests
 	[InlineData(true)]
 	public async Task NamesBuiltInsAsAnXlsxDoes(bool async)
 	{
-		var names = new[]
+		var names = new List<byte[]>
 		{
 			BiffBuilder.Name(Biff12Name.BuiltInFlag, 0, "Print_Area", BiffBuilder.Area3d(0, 0, 9, 0, 3)),
 			BiffBuilder.Name(Biff12Name.BuiltInFlag | Biff12Name.HiddenFlag, 0, "_FilterDatabase", BiffBuilder.Area3d(0, 0, 9, 0, 2)),
 			BiffBuilder.Name(0, 0, "Print_Titles", BiffBuilder.Area3d(0, 0, 0, 0, 16383)),
 		};
-		using var source = await OpenAsync(Workbook([Sheet("Data")], [(0, 0, 0)], names), async);
+
+		// Each of the 14 texts Excel's own save flags (session K1's probe A), as the workbook's: _xlnm. and the text. As before
+		// and unprobed (K1's review, R2), a flagged text that isn't one of them gets _xlnm. too, and a built-in's text without
+		// the flag is no built-in, a name apart from the built-in of that text.
+		using var probe = await XlsbPackage.OpenFileAsync("excel/builtin-names.xlsb", false);
+		var texts = probe.Workbook.Names.Where(n => (n.Flags & Biff12Name.BuiltInFlag) != 0).Select(n => n.Name).Distinct(StringComparer.Ordinal).ToList();
+		Assert.Equal(14, texts.Count);
+		names.AddRange(texts.Select(t => BiffBuilder.Name(Biff12Name.BuiltInFlag, uint.MaxValue, t, BiffBuilder.Integer(1))));
+		names.Add(BiffBuilder.Name(Biff12Name.BuiltInFlag, uint.MaxValue, "Not_Built_In", BiffBuilder.Integer(2)));
+		names.Add(BiffBuilder.Name(0, uint.MaxValue, "Auto_Open", BiffBuilder.Integer(3)));
+		using var source = await OpenAsync(Workbook([Sheet("Data")], [(0, 0, 0)], [.. names]), async);
 
 		Assert.Equal(
-			["_xlnm.Print_Area 0 shown =Data!$A$1:$D$10", "_xlnm._FilterDatabase 0 hidden =Data!$A$1:$C$10", "Print_Titles 0 shown =Data!$1:$1"],
+			[
+				"_xlnm.Print_Area 0 shown =Data!$A$1:$D$10", "_xlnm._FilterDatabase 0 hidden =Data!$A$1:$C$10", "Print_Titles 0 shown =Data!$1:$1",
+				.. texts.Select(t => $"_xlnm.{t} workbook shown =1"), "_xlnm.Not_Built_In workbook shown =2", "Auto_Open workbook shown =3",
+			],
 			source.DefinedNames.Select(Describe));
 
 		// As the workbook lists them: the prefix gone.
 		using var workbook = new ExcelWorkbook(source, ExcelReaderOptions.Default, false);
-		Assert.Equal(["Print_Area", "_FilterDatabase", "Print_Titles"], workbook.DefinedNames.Select(n => n.Name));
+		Assert.Equal(["Print_Area", "_FilterDatabase", "Print_Titles", .. texts, "Not_Built_In", "Auto_Open"], workbook.DefinedNames.Select(n => n.Name));
 		Assert.Equal("A1:D10", workbook.DefinedNames[0].Range.ToString());
 	}
 

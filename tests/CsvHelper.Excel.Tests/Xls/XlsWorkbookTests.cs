@@ -1,3 +1,4 @@
+using CsvHelper.Excel.Tests.Api;
 using CsvHelper.Excel.Tests.Biff;
 using CsvHelper.Excel.Tests.Corpus;
 using CsvHelper.Excel.Tests.Package;
@@ -28,6 +29,8 @@ public class XlsWorkbookTests
 		{ "excel/errors.xls", "excel/errors.xlsx" },
 		{ "excel/hidden.xls", "excel/hidden.xlsx" },
 		{ "excel/hidden-norow.xls", "excel/hidden.xlsx" },
+		{ "excel/builtin-names.xls", "excel/builtin-names.xlsx" },
+		{ "excel/builtin-codes.xls", "excel/builtin-codes.xlsx" },
 	};
 
 	/// <summary>Every <c>.xls</c> of the corpus that isn't encrypted: Excel's, LibreOffice's and POI's.</summary>
@@ -45,8 +48,26 @@ public class XlsWorkbookTests
 	/// <summary>Every <c>.xls</c> of the corpus with Excel's answers, encrypted ones too.</summary>
 	public static TheoryData<string> FilesWithEncrypted { get; } = new(((IEnumerable<object?[]>)Files).Concat(EncryptedXls).Select(f => (string)f[0]!));
 
+	/// <summary>Probe A's patched <c>.xls</c>: Excel's <c>builtin-names.xls</c> with 17 built-in <c>Lbl</c>s added after Excel's.</summary>
+	private const string PatchedCopy = "excel/builtin-codes.xls";
+
 	/// <summary>The names of <c>messy</c>'s that aren't one 3-D reference or constant: their text waits for the decompiler.</summary>
 	private static readonly HashSet<string> NotRendered = ["Dynamic", "Formula", "Union"];
+
+	/// <summary>
+	/// The names of probe A's <c>.xls</c> (session K1's <c>builtin-names.xls</c> and its patched copy) whose text isn't their
+	/// twin's, by name and scope: <c>Data</c>'s print titles, a union, wait for the decompiler; and the five names relative to
+	/// <c>A1</c> that wrap do so at the <c>.xls</c>'s grid's end, as Excel's answers about the <c>.xls</c> show.
+	/// </summary>
+	private static readonly Dictionary<(string Name, int Scope), string> ProbeTexts = new()
+	{
+		[("_xlnm.Print_Titles", 0)] = "",
+		[("Rel_Column", -1)] = "Data!IV:IV",
+		[("Rel_Left", -1)] = "Data!IV1",
+		[("Rel_Row", -1)] = "Data!65536:65536",
+		[("Rel_Up", -1)] = "Data!A65536",
+		[("Rel_UpLeft", -1)] = "Data!IV65536",
+	};
 
 	[Theory]
 	[MemberData(nameof(Twins))]
@@ -64,10 +85,11 @@ public class XlsWorkbookTests
 			Assert.All(source.Sheets, s => Assert.True(s.PartName is null && s.Problem is null && s.StreamOffset > 0 && s.HasLocator && s.Tables.Count == 0));
 
 			// Names as the twin lists them, each with its text, or none until the decompiler; a structured reference is its
-			// range in an .xls.
+			// range in an .xls, and probe A's names their own (ProbeTexts). The patched copy's are compared by name and scope,
+			// since the tool added its names after Excel's.
 			Assert.Equal(
-				expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, NotRendered.Contains(n.Name) ? "" : n.Name == "TableRef" ? "Tables!$B$2:$B$4" : n.Text)),
-				source.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text)));
+				InOrder(file, expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, NotRendered.Contains(n.Name) ? "" : n.Name == "TableRef" ? "Tables!$B$2:$B$4" : ProbeText(file, n)))),
+				InOrder(file, source.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text))));
 
 			// The shared strings, as the twin's, in the twin's order.
 			var strings = await Packages.Run(async, a => source.LoadSharedStringsAsync(Packages.Limits, a, CancellationToken.None));
@@ -89,12 +111,13 @@ public class XlsWorkbookTests
 		Assert.All(helpers, n => Assert.False(n.Visible));
 		var excel = answers.Names.Except(helpers).ToDictionary(n => n.Name, n => $"{(n.Visible ? "shown" : "hidden")} {n.RefersTo}");
 		var ours = source.DefinedNames.ToDictionary(
-			n => (n.LocalSheetId is { } sheet ? source.Sheets[sheet].Name + "!" : "") + (n.Name.StartsWith("_xlnm.", StringComparison.Ordinal) ? n.Name.Substring(6) : n.Name),
+			n => (n.LocalSheetId is { } sheet ? SheetLocation.Quote(source.Sheets[sheet].Name) + "!" : "") + (n.Name.StartsWith("_xlnm.", StringComparison.Ordinal) ? n.Name.Substring(6) : n.Name),
 			n => $"{(n.Hidden ? "hidden" : "shown")} ={n.Text}");
 
 		Assert.Equal(excel.Keys.OrderBy(k => k, StringComparer.Ordinal), ours.Keys.OrderBy(k => k, StringComparer.Ordinal));
 		var differences = excel.Keys.Where(k => excel[k] != ours[k]).OrderBy(k => k, StringComparer.Ordinal).ToList();
-		var listed = file.EndsWith("messy.xls", StringComparison.Ordinal) ? NotRendered.Concat(file == "excel/messy.xls" ? ["Deleted"] : []).OrderBy(n => n, StringComparer.Ordinal).ToList() : [];
+		var listed = file.EndsWith("messy.xls", StringComparison.Ordinal) ? NotRendered.Concat(file == "excel/messy.xls" ? ["Deleted"] : []).OrderBy(n => n, StringComparer.Ordinal).ToList()
+			: file.StartsWith("excel/builtin-", StringComparison.Ordinal) ? ["Data!Print_Titles"] : [];
 		Assert.True(listed.SequenceEqual(differences), $"{file}: expected differences in [{string.Join(", ", listed)}], found:\n{string.Join("\n", differences.Select(k => $"{k}: ours {ours[k]}, Excel {excel[k]}"))}");
 	}
 
@@ -246,33 +269,156 @@ public class XlsWorkbookTests
 	[InlineData(true)]
 	public async Task NamesEveryBuiltInCodeAsAnXlsxDoes(bool async)
 	{
-		// [MS-XLS] 2.5.124's 14 codes; the _xlnm. prefix only for ECMA-376's seven reserves (Part 1, 18.2.5), as an .xlsx stores
-		// them: Excel's own choice for the other seven isn't probed, and the corpus has only 6, 7 and 13.
-		var codes = new[]
-		{
-			"Consolidate_Area", "Auto_Open", "Auto_Close", "Extract", "Database", "Criteria", "Print_Area", "Print_Titles", "Recorder", "Data_Form",
-			"Auto_Activate", "Auto_Deactivate", "Sheet_Title", "_FilterDatabase",
-		};
-		var names = codes.Select((_, i) => XlsBook.Name(Biff8Name.BuiltInFlag, 1, XlsBook.BuiltIn(i), XlsBook.Ref3d(0, i, 0))).ToList();
+		// Each code 0 to 13 alone, as Excel's .xlsx names it: _xlnm. and the text Excel's own saves pair it with
+		// (ExcelsCodesAsync), all 14 alike (session K1's probe A).
+		var codes = await ExcelsCodesAsync();
+		var names = Enumerable.Range(0, 14).Select(c => XlsBook.Name(Biff8Name.BuiltInFlag, 1, XlsBook.BuiltIn(c), XlsBook.Ref3d(0, c, 0))).ToList();
 
-		// A code past the table, and a built-in flag on a longer name, keep their text.
-		names.Add(XlsBook.Name(Biff8Name.BuiltInFlag, 1, XlsBook.BuiltIn(14), XlsBook.Ref3d(0, 0, 0)));
-		names.Add(XlsBook.Name(Biff8Name.BuiltInFlag, 1, "Long", XlsBook.Ref3d(0, 0, 0)));
+		// Past the table: first what probe A's patched copy shows (Excel takes a flagged name's first character for its code,
+		// and names a code past 13 _Builtin0, followed by the rest); then the rule's own readings, which no probe shows, chosen
+		// by the user (2026-12-01) for session K2 to check: a longer name whose first character is 15 to 69 (Criteria's C, 67),
+		// a lone code of 70 and up, a code 14 followed by more, and a first character that is a surrogate pair, taken whole (a
+		// high surrogate without its low one, which the reader decodes as U+FFFD, is one character); then R2's two .xls cases,
+		// kept as stored (K1's record): a longer name whose first character is a code 0 to 13, and a code 15 to 69 alone.
+		var pair = new string([(char)0xD83D, (char)0xDE00]);
+		var others = new (string Stored, string Read)[]
+		{
+			(XlsBook.BuiltIn(14), "_Builtin0"),
+			("Flagged_Name", "_Builtin0lagged_Name"),
+			("Print_Area", "_Builtin0rint_Area"),
+			("Criteria", "_Builtin0riteria"),
+			("F", "_Builtin0"),
+			(XlsBook.BuiltIn(0xFF), "_Builtin0"),
+			(XlsBook.BuiltIn(14) + "Tail", "_Builtin0Tail"),
+			(pair + "Tail", "_Builtin0Tail"),
+			(pair, "_Builtin0"),
+			(pair.Substring(0, 1) + "Tail", "_Builtin0Tail"),
+			(XlsBook.BuiltIn(0) + "Tail", XlsBook.BuiltIn(0) + "Tail"),
+			(XlsBook.BuiltIn(13) + "Tail", XlsBook.BuiltIn(13) + "Tail"),
+			(XlsBook.BuiltIn(15), XlsBook.BuiltIn(15)),
+			("E", "E"),
+		};
+		names.AddRange(others.Select(o => XlsBook.Name(Biff8Name.BuiltInFlag, 1, o.Stored, XlsBook.Ref3d(0, 0, 0))));
+
+		// A built-in's text without the flag is no built-in (R2), and a name apart from the built-in of that text.
+		names.Add(XlsBook.Name(0, 1, "Auto_Open", XlsBook.Ref3d(0, 1, 0)));
 		var globals = XlsGlobals.Of("Data") with
 		{
 			Externals = Concat(XlsBook.Record(Biff8Type.SupportingBook, XlsBook.SelfBook(1)), XlsBook.Record(Biff8Type.ExternSheet, XlsBook.ExternSheets((0, 0, 0)))),
 			Names = names,
 		};
 		using var source = await XlsBook.OpenAsync(XlsBook.Compound(XlsBook.Stream(globals, XlsBook.EmptySheet())), async);
+		string[] read = [.. Enumerable.Range(0, 14).Select(c => "_xlnm." + codes[c]), .. others.Select(o => o.Read), "Auto_Open"];
+
+		Assert.Equal(read, source.Workbook.Names.Select(n => n.Name));
+
+		// The rule itself, past the reader, takes a high surrogate without its low one as one character.
+		Assert.Equal("_Builtin0Tail", BuiltInNames.FromBiff8(pair.Substring(0, 1) + "Tail"));
+
+		// Listed as an .xlsx lists them, the first of each name and scope (one _Builtin0 of four); and as a user sees them,
+		// _xlnm. gone, so that Data!Auto_Open is there twice, the built-in and the plain name, as in an .xlsx or .xlsb.
+		var listed = read.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		Assert.Equal(listed, source.DefinedNames.Select(n => n.Name));
+		using var workbook = new ExcelWorkbook(source, ExcelReaderOptions.Default, false);
+		Assert.Equal(listed.Select(n => "Data!" + (n.StartsWith("_xlnm.", StringComparison.Ordinal) ? n.Substring(6) : n)), workbook.DefinedNames.Select(n => n.ToString()));
+		Assert.Equal(2, workbook.DefinedNames.Count(n => n.Name == "Auto_Open"));
+	}
+
+	[Theory]
+	[InlineData("excel/builtin-names.xls")]
+	[InlineData("excel/builtin-codes.xls")]
+	public void ListsTheBuiltInNamesAsExcelShowsThem(string file)
+	{
+		// What a user sees of probe A's .xls and its patched copy: each defined name as Excel shows it (its answers' Name, the
+		// sheet quoted and _xlnm. gone), hidden or not, and what it refers to, Data's print titles, a union, waiting for the
+		// decompiler.
+		var answers = ExcelAnswers.Load(file)!;
+		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
 
 		Assert.Equal(
-			[
-				"_xlnm.Consolidate_Area", "Auto_Open", "Auto_Close", "_xlnm.Extract", "Database", "_xlnm.Criteria", "_xlnm.Print_Area", "_xlnm.Print_Titles", "Recorder",
-				"Data_Form", "Auto_Activate", "Auto_Deactivate", "_xlnm.Sheet_Title", "_xlnm._FilterDatabase", ((char)14).ToString(), "Long",
-			],
-			source.DefinedNames.Select(n => n.Name));
-		Assert.Equal([.. codes, ((char)14).ToString(), "Long"], source.Workbook.Names.Select(n => n.Name));
+			answers.Names.Select(n => $"{n.Name} {(n.Visible ? "shown" : "hidden")} {(n.Name == "Data!Print_Titles" ? "=" : n.RefersTo)}").OrderBy(n => n, StringComparer.Ordinal),
+			workbook.DefinedNames.Select(n => $"{n} {(n.Hidden ? "hidden" : "shown")} ={n.RefersTo}").OrderBy(n => n, StringComparer.Ordinal));
 	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ReadsABuiltInNameAsItsTwinDoes(bool async)
+	{
+		// A user's DefinedName: the patched copy's codes past 13 by the names Excel gives them, and built-ins with or without
+		// _xlnm., in any case, each reads the block its .xlsx twin's name of that name reads.
+		using var xls = async ? await ExcelWorkbook.OpenAsync(CorpusFiles.PathOf(PatchedCopy)) : ExcelWorkbook.Open(CorpusFiles.PathOf(PatchedCopy));
+		using var xlsx = async ? await ExcelWorkbook.OpenAsync(CorpusFiles.PathOf("excel/builtin-codes.xlsx")) : ExcelWorkbook.Open(CorpusFiles.PathOf("excel/builtin-codes.xlsx"));
+		foreach (var name in new[] { "'C D'!_Builtin0", "'C D'!_Builtin0lagged_Name", "'A B'!_Builtin0rint_Area", "'C D'!Auto_Open", "'c d'!_XLNM.auto_open", "Plain!_xlnm.Consolidate_Area", "Data!Print_Area", "Recorder" })
+		{
+			var options = new ExcelReaderOptions { DefinedName = name, Csv = new() { HasHeader = false } };
+			using var ours = await xls.OpenReaderAsync(async, options);
+			using var theirs = await xlsx.OpenReaderAsync(async, options);
+			var rows = await ours.ReadAllAsync(async);
+
+			Assert.NotEmpty(rows);
+			Assert.Equal(await theirs.ReadAllAsync(async), rows);
+		}
+	}
+
+	/// <summary>
+	/// The text of each built-in code as Excel pairs them, from its own saves of probe A (session K1's), not a table typed from
+	/// memory: <c>builtin-names.xls</c>'s 46 <c>Lbl</c>s and <c>builtin-names.xlsb</c>'s 46 <c>BrtName</c>s come in one
+	/// order, each pair with one scope and the same hidden and built-in flags (K1's review, R1), so that each code's text is
+	/// its pair's.
+	/// </summary>
+	/// <returns>The texts of codes 0 to 13, by code.</returns>
+	private static async Task<Dictionary<int, string>> ExcelsCodesAsync()
+	{
+		var lbls = XlsBook.Records(await XlsBook.WorkbookStreamAsync("excel/builtin-names.xls")).Where(r => r.Type == Biff8Type.Name).Select(r => r.Body).ToList();
+		using var xlsb = await XlsbPackage.OpenFileAsync("excel/builtin-names.xlsb", false);
+		var pairs = xlsb.Workbook.Names;
+		Assert.Equal(46, lbls.Count);
+		Assert.Equal(lbls.Count, pairs.Count);
+
+		var codes = new Dictionary<int, string>();
+		for (var i = 0; i < lbls.Count; i++)
+		{
+			// A Lbl: its flags (2 bytes), chKey, cch, cce (2), 2 reserved, itab (2), 4 reserved, the name's flags, its characters.
+			var lbl = lbls[i];
+			var flags = lbl[0] | (lbl[1] << 8);
+			var scope = lbl[8] | (lbl[9] << 8);
+			Assert.Equal(0, lbl[14] & 1);
+			var name = new string([.. lbl.Skip(15).Take(lbl[3]).Select(b => (char)b)]);
+			var pair = pairs[i];
+			Assert.Equal(scope == 0 ? Biff12Name.WorkbookScope : (uint)(scope - 1), pair.Scope);
+			Assert.Equal((uint)(flags & (Biff8Name.HiddenFlag | Biff8Name.BuiltInFlag)), pair.Flags & (Biff12Name.HiddenFlag | Biff12Name.BuiltInFlag));
+			if ((flags & Biff8Name.BuiltInFlag) == 0)
+			{
+				Assert.Equal(pair.Name, name);
+
+				continue;
+			}
+
+			Assert.Equal(1, name.Length);
+			Assert.True(!codes.TryGetValue(name[0], out var text) || text == pair.Name, $"code {(int)name[0]} pairs with {text} and {pair.Name}");
+			codes[name[0]] = pair.Name;
+		}
+
+		Assert.Equal(Enumerable.Range(0, 14), codes.Keys.OrderBy(c => c));
+		Assert.Equal(14, codes.Values.Distinct(StringComparer.Ordinal).Count());
+
+		return codes;
+	}
+
+	/// <summary>A twin's name's text, or probe A's <c>.xls</c>'s own where it differs (<see cref="ProbeTexts"/>).</summary>
+	/// <param name="file">The <c>.xls</c>.</param>
+	/// <param name="name">The twin's name.</param>
+	/// <returns>The text the <c>.xls</c>'s name has.</returns>
+	private static string ProbeText(string file, WorkbookName name) =>
+		file.StartsWith("excel/builtin-", StringComparison.Ordinal) && ProbeTexts.TryGetValue((name.Name, name.LocalSheetId ?? -1), out var text) ? text : name.Text;
+
+	/// <summary>Names in the order the twins compare them: the patched copy's by name and scope, any other's as they come.</summary>
+	/// <param name="file">The <c>.xls</c>.</param>
+	/// <param name="names">Each name, its scope, whether it is hidden, and its text.</param>
+	/// <returns>The names in order.</returns>
+	private static IEnumerable<(string Name, int? Scope, bool Hidden, string Text)> InOrder(string file, IEnumerable<(string Name, int? Scope, bool Hidden, string Text)> names) =>
+		file == PatchedCopy ? names.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.Scope ?? -1) : names;
 
 	[Theory]
 	[MemberData(nameof(WindowSizes))]
@@ -474,7 +620,8 @@ public class XlsWorkbookTests
 	{
 		// Recommendation 30's builder against Excel's own bytes (risk 2): legacy.xls's SST, 58 strings (three UTF-16, one rich,
 		// a 32,767-character one) over an SST and four Continues of 8,224 bytes, rebuilt from what each string holds; and
-		// messy.xls's BoundSheet8s, SupBook, ExternSheet and Lbls, rebuilt from what the reader read of them.
+		// messy.xls's BoundSheet8s, SupBook, ExternSheet and Lbls, rebuilt from what the reader read of them, a built-in's code
+		// by Excel's own pairing of codes and texts (ExcelsCodesAsync).
 		var legacy = await XlsBook.WorkbookStreamAsync("excel/legacy.xls");
 		var records = XlsBook.Records(legacy).ToList();
 		var sst = records.FindIndex(r => r.Type == Biff8Type.SharedStrings);
@@ -495,10 +642,10 @@ public class XlsWorkbookTests
 		var externs = source.Workbook.Externs;
 		Assert.Equal(globals.Single(r => r.Type == Biff8Type.SupportingBook).Body, XlsBook.SelfBook(source.Workbook.SheetNames.Count));
 		Assert.Equal(globals.Single(r => r.Type == Biff8Type.ExternSheet).Body, XlsBook.ExternSheets([.. externs.Sheets.Select(s => (s.Book, s.First, s.Last))]));
-		var codes = new[] { "Consolidate_Area", "Auto_Open", "Auto_Close", "Extract", "Database", "Criteria", "Print_Area", "Print_Titles", "Recorder", "Data_Form", "Auto_Activate", "Auto_Deactivate", "Sheet_Title", "_FilterDatabase" };
+		var codes = (await ExcelsCodesAsync()).ToDictionary(c => BuiltInNames.Prefix + c.Value, c => c.Key);
 		Assert.Equal(
 			globals.Where(r => r.Type == Biff8Type.Name).Select(r => Hex(r.Body)),
-			source.Workbook.Names.Select(n => Hex(XlsBook.Name(n.Flags, n.Scope, (n.Flags & Biff8Name.BuiltInFlag) != 0 ? XlsBook.BuiltIn(Array.IndexOf(codes, n.Name)) : n.Name, n.Formula, n.Extra))));
+			source.Workbook.Names.Select(n => Hex(XlsBook.Name(n.Flags, n.Scope, (n.Flags & Biff8Name.BuiltInFlag) != 0 ? XlsBook.BuiltIn(codes[n.Name]) : n.Name, n.Formula, n.Extra))));
 	}
 
 	[Theory]

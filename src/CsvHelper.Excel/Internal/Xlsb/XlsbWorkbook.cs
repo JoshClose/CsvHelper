@@ -79,7 +79,9 @@ internal sealed class Biff12Name
 /// <b>Names</b> (<c>BrtName</c>): those an <c>.xlsx</c> of the same workbook lists (decision 24). Left out: a newer
 /// function's (<c>fFutureFunction</c>, or a name starting <c>_xlfn.</c>), a <c>LET</c> or <c>LAMBDA</c> parameter's
 /// (<c>_xlpm.</c>), an <c>_xleta.</c> name, and a name with an empty formula, which a formula's undefined name makes. A
-/// built-in name gets the <c>_xlnm.</c> prefix an <c>.xlsx</c> stores (<c>Print_Area</c> is <c>_xlnm.Print_Area</c>). Its
+/// built-in name (<c>fBuiltin</c>), stored as its text, gets the <c>_xlnm.</c> prefix an <c>.xlsx</c> stores
+/// (<see cref="BuiltInNames.FromBiff12"/>: <c>Print_Area</c> is <c>_xlnm.Print_Area</c>, <c>Auto_Open</c>
+/// <c>_xlnm.Auto_Open</c>), and a name without the flag keeps its name, whatever its text. Its
 /// text is decision 23's (<see cref="NameFormula"/>), else empty until step 15. A scope (<c>itab</c>) past the sheets
 /// throws, and of two names with one name and scope the first counts, as in an <c>.xlsx</c>.
 /// </para>
@@ -392,7 +394,7 @@ internal sealed class XlsbWorkbook
 			}
 
 			var text = NameFormula.TryRender(name.Formula, Externs, sheetNames) ?? "";
-			var stored = (name.Flags & Biff12Name.BuiltInFlag) != 0 ? "_xlnm." + name.Name : name.Name;
+			var stored = (name.Flags & Biff12Name.BuiltInFlag) != 0 ? BuiltInNames.FromBiff12(name.Name) : name.Name;
 			defined.Add(new WorkbookName(stored, scope, (name.Flags & Biff12Name.HiddenFlag) != 0, text));
 		}
 

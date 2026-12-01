@@ -47,6 +47,8 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 	[
 		.. new[] { "Union", "Dynamic", "TableRef", "Formula" }.Select(n => ("excel/messy.xlsb", n, Decompiler)),
 		("excel/messy.xlsb", "Deleted", "Excel shows a name to a deleted sheet, which it stores as #REF!, as #REF!#REF!"),
+		("excel/builtin-names.xlsb", "Data!Print_Titles", Decompiler),
+		("excel/builtin-texts.xlsb", "Data!Print_Titles", Decompiler),
 	];
 
 	/// <summary>Each of Excel's <c>.xlsb</c> files in the corpus, and the <c>.xlsx</c> it was saved from.</summary>
