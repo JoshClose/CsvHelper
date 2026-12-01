@@ -9,7 +9,8 @@ namespace CsvHelper.Excel;
 /// The text of a defined name's formula before the formula decompiler (Phase 10's decision 23): a minimal renderer of the
 /// one-token formulas a name most often is, giving the text an <c>.xlsx</c> of the same workbook holds, so that a name of a
 /// block of cells reads (<see cref="ExcelDefinedName"/> parses the text) from the first step that lists names. Its tokens
-/// are BIFF12's ([MS-XLSB] 2.5.98); step 12 adds BIFF8's layout, and step 15's decompiler takes over the rest.
+/// are BIFF12's ([MS-XLSB] 2.5.98, <see cref="TryRender"/>) or BIFF8's ([MS-XLS] 2.5.198, <see cref="TryRenderBiff8"/>,
+/// step 12's), and step 15's decompiler takes over the rest.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,9 +20,11 @@ namespace CsvHelper.Excel;
 /// <c>$</c>s, its sheet or range of sheets quoted as Excel quotes them (<c>Report!$B$4:$G$15</c>,
 /// <c>Tables:Filtered!$A$1</c>, <c>'Q1 Orders'!B5</c>), and a block that spans the grid's rows or columns as whole columns
 /// or rows (<c>Report!$B:$G</c>, <c>Report!$4:$4</c>). In a name a relative row is an offset from <c>A1</c>
-/// (<c>RgceLocRel</c>, <c>RgceAreaRel</c>) that wraps at the grid's 2^20 rows, as a relative column wraps at its 2^14:
-/// <c>-1</c> is the last row (<c>Data!XFD1048576</c>, as an <c>.xlsx</c> writes a name relative to <c>A1</c>). Whether
-/// Excel stores such a row as -1 or as 0x000FFFFF isn't known; both read alike;</item>
+/// (<c>RgceLocRel</c>, <c>RgceAreaRel</c>) that wraps at the grid's rows, as a relative column wraps at its columns: in
+/// BIFF12 (<see cref="TryRender"/>) at 2^20 rows and 2^14 columns, <c>-1</c> the last row (<c>Data!XFD1048576</c>, as an
+/// <c>.xlsx</c> writes a name relative to <c>A1</c>), whether Excel stores such a row as -1 or as 0x000FFFFF (both read
+/// alike); in BIFF8 (<see cref="TryRenderBiff8"/>), whose rows are 16 bits and columns 8, at 65,536 rows and 256 columns,
+/// whole rows and columns judged on that grid;</item>
 /// <item>their <c>#REF!</c> forms (<c>PtgRefErr3d</c>, <c>PtgAreaErr3d</c>): <c>Report!#REF!</c>, or <c>#REF!</c> when the
 /// extern sheet is a deleted sheet's;</item>
 /// <item>a constant: a number (<c>PtgInt</c>, and <c>PtgNum</c> as Excel writes a formula's number, <see cref="FormulaConstants.Number"/>), a
@@ -30,8 +33,8 @@ namespace CsvHelper.Excel;
 /// </para>
 /// <para>
 /// <b>What it leaves.</b> Anything else (functions, operators, unions, names, table references, another workbook's sheets,
-/// a token that doesn't fit its formula or the grid) has no text yet: <see cref="TryRender"/> gives <see langword="null"/>,
-/// and the name's tokens are kept for step 15.
+/// a token that doesn't fit its formula or the grid) has no text yet: <see cref="TryRender"/> and
+/// <see cref="TryRenderBiff8"/> give <see langword="null"/>, and the name's tokens are kept for step 15.
 /// </para>
 /// </remarks>
 internal static class NameFormula
@@ -41,6 +44,12 @@ internal static class NameFormula
 
 	/// <summary>The last column's index in BIFF12's grid: 16,383 (<c>XFD</c>).</summary>
 	private const int LastColumn = CellReference.MaxColumns - 1;
+
+	/// <summary>The last row's index in BIFF8's grid: 65,535.</summary>
+	private const int LastRow8 = 65535;
+
+	/// <summary>The last column's index in BIFF8's grid: 255 (<c>IV</c>).</summary>
+	private const int LastColumn8 = 255;
 
 	/// <summary>
 	/// Renders a name's formula when it is one token this renderer knows: a 3-D reference to the workbook's own sheets, its
@@ -59,28 +68,20 @@ internal static class NameFormula
 
 		var ptg = tokens[0];
 		var operands = tokens.Slice(1);
-		switch (ptg)
+		if (ptg == 0x17)
 		{
-			case 0x17:
-				// PtgStr: a 2-byte count of characters, then UTF-16.
-				if (operands.Length < 2 || operands.Length != 2 + 2 * BinaryPrimitives.ReadUInt16LittleEndian(operands))
-				{
-					return null;
-				}
+			// PtgStr: a 2-byte count of characters, then UTF-16.
+			if (operands.Length < 2 || operands.Length != 2 + 2 * BinaryPrimitives.ReadUInt16LittleEndian(operands))
+			{
+				return null;
+			}
 
-				return "\"" + Biff12Text.Decode(operands.Slice(2)).Replace("\"", "\"\"") + "\"";
-			case 0x1C:
-				// PtgErr.
-				return operands.Length == 1 ? FormulaConstants.Error(operands[0]) : null;
-			case 0x1D:
-				// PtgBool.
-				return operands.Length == 1 && operands[0] <= 1 ? (operands[0] == 1 ? "TRUE" : "FALSE") : null;
-			case 0x1E:
-				// PtgInt: an unsigned 2-byte integer.
-				return operands.Length == 2 ? BinaryPrimitives.ReadUInt16LittleEndian(operands).ToString(CultureInfo.InvariantCulture) : null;
-			case 0x1F:
-				// PtgNum.
-				return operands.Length == 8 ? FormulaConstants.Number(BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(operands))) : null;
+			return Quote(Biff12Text.Decode(operands.Slice(2)));
+		}
+
+		if (ptg is >= 0x1C and <= 0x1F)
+		{
+			return Constant(ptg, operands);
 		}
 
 		// The reference tokens' three classes (reference, value, array) render alike.
@@ -97,6 +98,144 @@ internal static class NameFormula
 			_ => null,
 		};
 	}
+
+	/// <summary>
+	/// Renders a name's formula in BIFF8's layout ([MS-XLS] 2.5.198), as <see cref="TryRender"/> renders BIFF12's: a 3-D
+	/// reference's row is 2 bytes and its column 8 bits of its column word, on the <c>.xls</c> grid (65,536 rows by 256
+	/// columns, so whole columns are rows 1 to 65,536 and whole rows <c>A</c> to <c>IV</c>), a relative row wrapping at its
+	/// 2^16 and a relative column at its 2^8; a <c>PtgStr</c> is a 1-byte count, a flags byte, and Latin-1 or UTF-16
+	/// characters. The constants are BIFF12's.
+	/// </summary>
+	/// <param name="tokens">The formula's tokens (<c>rgce</c>), BIFF8's.</param>
+	/// <param name="externs">The workbook's extern sheets.</param>
+	/// <param name="sheets">The names of the workbook's sheets, by their index among its <c>BoundSheet8</c>s, every one of them.</param>
+	/// <returns>The formula's text as an <c>.xlsx</c> holds it, without <c>=</c>; <see langword="null"/> when it isn't one such token.</returns>
+	public static string? TryRenderBiff8(ReadOnlySpan<byte> tokens, ExternSheets externs, IReadOnlyList<string> sheets)
+	{
+		if (tokens.IsEmpty)
+		{
+			return null;
+		}
+
+		var ptg = tokens[0];
+		var operands = tokens.Slice(1);
+		if (ptg == 0x17)
+		{
+			// PtgStr: a 1-byte count of characters, the flags, then Latin-1 or UTF-16.
+			if (operands.Length < 2)
+			{
+				return null;
+			}
+
+			var high = (operands[1] & 1) != 0;
+			if (operands.Length != 2 + (high ? 2 * operands[0] : operands[0]))
+			{
+				return null;
+			}
+
+			return Quote(Biff8Text.Decode(operands.Slice(2), high));
+		}
+
+		if (ptg is >= 0x1C and <= 0x1F)
+		{
+			return Constant(ptg, operands);
+		}
+
+		if (ptg < 0x20)
+		{
+			return null;
+		}
+
+		return (ptg & 0x1F) switch
+		{
+			0x1A => operands.Length == 6 ? Reference8(operands, false, externs, sheets) : null,
+			0x1B => operands.Length == 10 ? Reference8(operands, true, externs, sheets) : null,
+			0x1C or 0x1D => operands.Length == ((ptg & 0x1F) == 0x1C ? 6 : 10) ? ErrorReference(operands, externs, sheets) : null,
+			_ => null,
+		};
+	}
+
+	/// <summary>A string constant as a formula writes it: in quotes, its quotes doubled.</summary>
+	/// <param name="text">The string.</param>
+	/// <returns>The text.</returns>
+	private static string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
+
+	/// <summary>Renders a constant token of either layout: <c>PtgErr</c>, <c>PtgBool</c>, <c>PtgInt</c> or <c>PtgNum</c>.</summary>
+	/// <param name="ptg">The token's byte: 0x1C to 0x1F.</param>
+	/// <param name="operands">The token's operands.</param>
+	/// <returns>The text, or <see langword="null"/> when the token doesn't fit its formula.</returns>
+	private static string? Constant(byte ptg, ReadOnlySpan<byte> operands) => ptg switch
+	{
+		// PtgErr.
+		0x1C => operands.Length == 1 ? FormulaConstants.Error(operands[0]) : null,
+
+		// PtgBool.
+		0x1D => operands.Length == 1 && operands[0] <= 1 ? (operands[0] == 1 ? "TRUE" : "FALSE") : null,
+
+		// PtgInt: an unsigned 2-byte integer.
+		0x1E => operands.Length == 2 ? BinaryPrimitives.ReadUInt16LittleEndian(operands).ToString(CultureInfo.InvariantCulture) : null,
+
+		// PtgNum.
+		_ => operands.Length == 8 ? FormulaConstants.Number(BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(operands))) : null,
+	};
+
+	/// <summary>
+	/// Renders a BIFF8 <c>PtgRef3d</c> or <c>PtgArea3d</c>: <c>ixti</c>, then a cell (a 2-byte row, a column word) or a block
+	/// (two rows, two column words), on the <c>.xls</c> grid.
+	/// </summary>
+	/// <param name="operands">The token's operands.</param>
+	/// <param name="area">Whether it is a block.</param>
+	/// <param name="externs">The workbook's extern sheets.</param>
+	/// <param name="sheets">The names of the workbook's sheets.</param>
+	/// <returns>The text, or <see langword="null"/> when it isn't the workbook's own sheets, or a column is past the grid.</returns>
+	private static string? Reference8(ReadOnlySpan<byte> operands, bool area, ExternSheets externs, IReadOnlyList<string> sheets)
+	{
+		var sheet = SheetText(BinaryPrimitives.ReadUInt16LittleEndian(operands), externs, sheets, out var deleted);
+		if (sheet is null || deleted)
+		{
+			return null;
+		}
+
+		if (!area)
+		{
+			var word = BinaryPrimitives.ReadUInt16LittleEndian(operands.Slice(4));
+			var column = Column8(word);
+
+			return column < 0 ? null : sheet + "!" + Column(column, word) + Row(BinaryPrimitives.ReadUInt16LittleEndian(operands.Slice(2)), word);
+		}
+
+		var firstRow = (uint)BinaryPrimitives.ReadUInt16LittleEndian(operands.Slice(2));
+		var lastRow = (uint)BinaryPrimitives.ReadUInt16LittleEndian(operands.Slice(4));
+		var firstWord = BinaryPrimitives.ReadUInt16LittleEndian(operands.Slice(6));
+		var lastWord = BinaryPrimitives.ReadUInt16LittleEndian(operands.Slice(8));
+		var firstColumn = Column8(firstWord);
+		var lastColumn = Column8(lastWord);
+		if (firstColumn < 0 || lastColumn < 0)
+		{
+			return null;
+		}
+
+		// As BIFF12's: every column is whole rows, every row whole columns, when both ends are alike in being relative.
+		if (firstColumn == 0 && lastColumn == LastColumn8 && (firstWord & 0x4000) == (lastWord & 0x4000))
+		{
+			return sheet + "!" + Row(firstRow, firstWord) + ":" + Row(lastRow, lastWord);
+		}
+
+		if (firstRow == 0 && lastRow == LastRow8 && (firstWord & 0x8000) == (lastWord & 0x8000))
+		{
+			return sheet + "!" + Column(firstColumn, firstWord) + ":" + Column(lastColumn, lastWord);
+		}
+
+		return sheet + "!" + Column(firstColumn, firstWord) + Row(firstRow, firstWord) + ":" + Column(lastColumn, lastWord) + Row(lastRow, lastWord);
+	}
+
+	/// <summary>
+	/// A BIFF8 column word's column: an absolute one's 14 bits, which must be in the grid; a relative one's offset from
+	/// <c>A</c>, wrapped into the grid's 256 columns (its low 8 bits).
+	/// </summary>
+	/// <param name="word">The column word: the column, then whether it and the row are relative (bits 14 and 15).</param>
+	/// <returns>The column's index, or -1 when it is past the grid.</returns>
+	private static int Column8(ushort word) => (word & 0x4000) != 0 ? word & LastColumn8 : (word & 0x3FFF) <= LastColumn8 ? word & 0x3FFF : -1;
 
 	/// <summary>Renders a <c>PtgRef3d</c> or <c>PtgArea3d</c>: <c>ixti</c>, then a cell (<c>RgceLoc</c>) or a block (<c>RgceArea</c>).</summary>
 	/// <param name="operands">The token's operands.</param>
@@ -227,10 +366,16 @@ internal static class NameFormula
 	/// <returns>The reference, or <see langword="null"/> when the row is past the grid.</returns>
 	private static string? Cell(uint row, ushort column) => row > LastRow ? null : Column(column) + Row(row, column);
 
-	/// <summary>A column's letters, with <c>$</c> unless it is relative.</summary>
-	/// <param name="column">The column word.</param>
+	/// <summary>A BIFF12 column's letters, with <c>$</c> unless it is relative.</summary>
+	/// <param name="column">The column word: the column's index in its low 14 bits, then whether it is relative.</param>
 	/// <returns>The letters.</returns>
-	private static string Column(ushort column) => ((column & 0x4000) != 0 ? "" : "$") + CellReference.ColumnName(column & 0x3FFF);
+	private static string Column(ushort column) => Column(column & 0x3FFF, column);
+
+	/// <summary>A column's letters, with <c>$</c> unless its word says it is relative.</summary>
+	/// <param name="index">The column's index.</param>
+	/// <param name="word">The column word, whose bit 14 says whether the column is relative.</param>
+	/// <returns>The letters.</returns>
+	private static string Column(int index, ushort word) => ((word & 0x4000) != 0 ? "" : "$") + CellReference.ColumnName(index);
 
 	/// <summary>A row's number, with <c>$</c> unless the column word says it is relative.</summary>
 	/// <param name="row">The row's index.</param>

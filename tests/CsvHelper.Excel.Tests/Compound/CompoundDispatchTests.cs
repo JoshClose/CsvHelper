@@ -36,6 +36,10 @@ public class CompoundDispatchTests
 		["xls in the mini stream"] = (() => new TestCompoundFile { MiniStreamFirst = true, MinorVersion = 0x21 }.Add("Workbook", Biff8(1620)).ToArray(), typeof(NotSupportedException), WorkbookSource.XlsNotRead),
 		["xls and Book"] = (() => new TestCompoundFile().Add("Book", Biff5()).Add("WORKBOOK", Biff8()).ToArray(), typeof(NotSupportedException), WorkbookSource.XlsNotRead),
 		["encrypted xls"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
+		// A password to modify too: a WriteProtect right after the BOF, as [MS-XLS]'s grammar puts it, or after the FilePass.
+		["encrypted xls with a password to modify"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true, writeProtectFirst: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
+		["encrypted xls, its WriteProtect after the FilePass"] = (() => new TestCompoundFile().Add("Workbook", Biff8(filePass: true, writeProtectFirst: false)).ToArray(), typeof(NotSupportedException), WorkbookSource.EncryptedXlsNotRead),
+		["xls with a password to modify"] = (() => new TestCompoundFile().Add("Workbook", Biff8(writeProtectFirst: true)).ToArray(), typeof(NotSupportedException), WorkbookSource.XlsNotRead),
 		["BIFF5 Workbook"] = (() => new TestCompoundFile().Add("Workbook", Biff5()).ToArray(), typeof(NotSupportedException), WorkbookSource.Biff5NotRead),
 		["Book"] = (() => new TestCompoundFile().Add("Book", Biff5()).ToArray(), typeof(NotSupportedException), WorkbookSource.Biff5NotRead),
 		// Its streams of zeros: an EncryptionInfo of version 0.0, which step 6's reader refuses as damage.
@@ -208,21 +212,37 @@ public class CompoundDispatchTests
 			.Add(Compounds.DataSpaces + "/TransformInfo/DRMEncryptedTransform/" + Compounds.Primary, new byte[400])
 			.Add("EncryptedPackage", new byte[17448]);
 
-	/// <summary>The start of a BIFF8 workbook stream: its globals' BOF, then a FilePass or a CodePage, padded to a length.</summary>
+	/// <summary>
+	/// The start of a BIFF8 workbook stream: its globals' BOF, then a FilePass or a CodePage, and a WriteProtect (a password to
+	/// modify) before or after it when asked, padded to a length.
+	/// </summary>
 	/// <param name="length">The stream's bytes.</param>
 	/// <param name="filePass">Whether a FilePass follows the BOF, as in an encrypted <c>.xls</c>.</param>
+	/// <param name="writeProtectFirst">Whether a WriteProtect comes right after the BOF (<see langword="true"/>), after the FilePass or CodePage (<see langword="false"/>), or not at all.</param>
 	/// <returns>The bytes.</returns>
-	private static byte[] Biff8(int length = 5000, bool filePass = false)
+	private static byte[] Biff8(int length = 5000, bool filePass = false, bool? writeProtectFirst = null)
 	{
 		var bytes = new byte[length];
 
-		// BOF: type 0x0809, 16 bytes, BIFF8 (0x0600), the workbook's globals (5); then the next record's header.
+		// BOF: type 0x0809, 16 bytes, BIFF8 (0x0600), the workbook's globals (5); then the next records' headers.
 		BinaryPrimitives.WriteUInt16LittleEndian(bytes, 0x0809);
 		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 16);
 		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), 0x0600);
 		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), 5);
-		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(20), filePass ? (ushort)0x002F : (ushort)0x0042);
-		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(22), filePass ? (ushort)200 : (ushort)2);
+		var at = 20;
+		if (writeProtectFirst == true)
+		{
+			// WriteProtect: type 0x0086, an empty body.
+			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), 0x0086);
+			at += 4;
+		}
+
+		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), filePass ? (ushort)0x002F : (ushort)0x0042);
+		BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 2), filePass ? (ushort)200 : (ushort)2);
+		if (writeProtectFirst == false)
+		{
+			BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 4 + (filePass ? 200 : 2)), 0x0086);
+		}
 
 		return bytes;
 	}

@@ -413,14 +413,14 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 
 	/// <summary>
 	/// Reads the used range a worksheet states, for <see cref="ExcelSheet.Dimension"/>: <see langword="null"/> for a sheet
-	/// other than a worksheet, one without a part, or one whose part's start can't be read.
+	/// other than a worksheet, one without a part or substream to read, or one whose start can't be read.
 	/// </summary>
 	/// <param name="sheet">The sheet.</param>
 	/// <returns>The range, or <see langword="null"/>.</returns>
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	internal ExcelRange? ReadDimension(WorkbookSheet sheet)
 	{
-		if (sheet.Kind != ExcelSheetKind.Worksheet || sheet.PartName is null)
+		if (sheet.Kind != ExcelSheetKind.Worksheet || !sheet.HasLocator)
 		{
 			return null;
 		}
@@ -520,7 +520,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 		// The rows a header search reads, checked before anything is read: a row given must be in the area.
 		var headerRow = settings.HeaderRow;
 		var searchArea = headerRow is null ? null : HeaderSearch.SearchArea(headerRow, layout ?? SheetLayout.Sheet);
-		if (chosen.Part.PartName is null)
+		if (!chosen.Part.HasLocator)
 		{
 			throw new InvalidDataException($"The sheet \"{chosen.Name}\" can't be read: {chosen.Part.Problem}.");
 		}

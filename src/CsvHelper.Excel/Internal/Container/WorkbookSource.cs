@@ -11,7 +11,8 @@ namespace CsvHelper.Excel;
 /// What an open workbook gives <see cref="ExcelWorkbook"/>, whatever its format: the format, the sheets in tab order, the
 /// defined names and the date system, read at the open; and the loaders of the styles, the shared strings, a sheet's
 /// merged ranges and its stated dimension, and the scanners of its sheets, which read when a reader asks. One per format:
-/// <see cref="XlsxSource"/> for <c>.xlsx</c>, <see cref="XlsbSource"/> for <c>.xlsb</c>.
+/// <see cref="XlsxSource"/> for <c>.xlsx</c>, <see cref="XlsbSource"/> for <c>.xlsb</c>, and <see cref="XlsSource"/> for
+/// <c>.xls</c>, which the open's dispatch makes from Phase 10's step 13.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,8 +33,9 @@ namespace CsvHelper.Excel;
 /// reader's limits, tried again by the next reader after a failure), so a loader reads each time it is called.
 /// </para>
 /// <para>
-/// A sheet is told by its <see cref="WorkbookSheet"/>, one of <see cref="Sheets"/>: a worksheet whose
-/// <see cref="WorkbookSheet.PartName"/> is set, as the workbook checks before it calls a sheet's loader or scanner.
+/// A sheet is told by its <see cref="WorkbookSheet"/>, one of <see cref="Sheets"/>: a worksheet with a locator
+/// (<see cref="WorkbookSheet.HasLocator"/>: its part, or an <c>.xls</c>'s substream), as the workbook checks before it calls
+/// a sheet's loader or scanner.
 /// </para>
 /// </remarks>
 internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
@@ -421,8 +423,8 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 
 	/// <summary>
 	/// Reads the first record of a <c>Workbook</c> stream, which must be a BOF (<c>0x0809</c>) of BIFF8 (its version
-	/// <c>0x0600</c>) or BIFF5 (<c>0x0500</c>), and the type of the record after it, which is <c>FilePass</c> (<c>0x002F</c>)
-	/// in an encrypted <c>.xls</c>.
+	/// <c>0x0600</c>) or BIFF5 (<c>0x0500</c>), and the type of the record after it, past a <c>WriteProtect</c> (<c>0x0086</c>,
+	/// a password to modify), which is <c>FilePass</c> (<c>0x002F</c>) in an encrypted <c>.xls</c>.
 	/// </summary>
 	/// <param name="file">The compound file.</param>
 	/// <param name="workbook">The <c>Workbook</c> stream's entry.</param>
@@ -447,10 +449,18 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 			return CompoundKind.Biff5;
 		}
 
-		// The record after the BOF: a FilePass when the workbook is encrypted.
+		// The record after the BOF, past a WriteProtect there (a password to modify: [MS-XLS]'s globals begin
+		// BOF [WriteProtect] [FilePass]): a FilePass when the workbook is encrypted.
 		stream.Position = 4 + BinaryPrimitives.ReadUInt16LittleEndian(bof.AsSpan(2));
-		var next = new byte[2];
-		var filePass = await ReadAsync(stream, next, async, cancellationToken).ConfigureAwait(false) == 2 && BinaryPrimitives.ReadUInt16LittleEndian(next) == 0x002F;
+		var next = new byte[4];
+		var read = await ReadAsync(stream, next, async, cancellationToken).ConfigureAwait(false);
+		if (read == 4 && BinaryPrimitives.ReadUInt16LittleEndian(next) == 0x0086)
+		{
+			stream.Position += BinaryPrimitives.ReadUInt16LittleEndian(next.AsSpan(2));
+			read = await ReadAsync(stream, next, async, cancellationToken).ConfigureAwait(false);
+		}
+
+		var filePass = read >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(next) == 0x002F;
 
 		return filePass ? CompoundKind.EncryptedXls : CompoundKind.Xls;
 	}

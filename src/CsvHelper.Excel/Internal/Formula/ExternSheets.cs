@@ -21,29 +21,43 @@ internal enum ExternBookKind
 /// <summary>
 /// A supporting book (a supporting link record): what it is, and what the formula decompiler (Phase 10's step 15) needs of
 /// it, which the open keeps: an add-in book's names, which a <c>PtgNameX</c> indexes, and another workbook's relationship
-/// to its external link part.
+/// to its external link part (BIFF12), or its path, sheets' names and names (BIFF8's <c>SupBook</c> and <c>ExternName</c>s).
 /// </summary>
 internal sealed class ExternBook
 {
 	/// <summary>Creates the book.</summary>
 	/// <param name="kind">What the book is.</param>
-	/// <param name="link">The relationship id of another workbook's external link part (<c>BrtSupBookSrc.strRelID</c>), or <see langword="null"/>.</param>
-	/// <param name="names">An add-in book's names, in order; none for another book.</param>
-	public ExternBook(ExternBookKind kind, string? link = null, IReadOnlyList<string>? names = null)
+	/// <param name="link">
+	/// Another workbook's link: the relationship id of its external link part (BIFF12's <c>BrtSupBookSrc.strRelID</c>), or
+	/// its path as stored (BIFF8's <c>SupBook.virtPath</c>, encoded, its control characters included); else <see langword="null"/>.
+	/// </param>
+	/// <param name="names">An add-in book's names, or another workbook's in BIFF8 (its <c>ExternName</c>s), in order; else none.</param>
+	/// <param name="sheets">Another workbook's sheets' names in BIFF8 (<c>SupBook.rgst</c>), which its extern sheets index; else none.</param>
+	public ExternBook(ExternBookKind kind, string? link = null, IReadOnlyList<string>? names = null, IReadOnlyList<string>? sheets = null)
 	{
 		Kind = kind;
 		Link = link;
 		Names = names ?? [];
+		Sheets = sheets ?? [];
 	}
 
 	/// <summary>What the book is.</summary>
 	public ExternBookKind Kind { get; }
 
-	/// <summary>The relationship id of another workbook's external link part, or <see langword="null"/>.</summary>
+	/// <summary>
+	/// Another workbook's link: the relationship id of its external link part (BIFF12), or its path as stored, encoded
+	/// (BIFF8's <c>virtPath</c>); else <see langword="null"/>.
+	/// </summary>
 	public string? Link { get; }
 
-	/// <summary>An add-in book's names (<c>BrtPlaceholderName</c>), in order: a <c>PtgNameX</c>'s name index is into them.</summary>
+	/// <summary>
+	/// An add-in book's names (<c>BrtPlaceholderName</c>, BIFF8's <c>ExternName</c>s), or another workbook's in BIFF8, in order:
+	/// a <c>PtgNameX</c>'s name index is into them.
+	/// </summary>
 	public IReadOnlyList<string> Names { get; }
+
+	/// <summary>Another workbook's sheets' names in BIFF8 (<c>SupBook.rgst</c>), in order; empty for the others and in BIFF12, whose external link part has them.</summary>
+	public IReadOnlyList<string> Sheets { get; }
 }
 
 /// <summary>

@@ -7,7 +7,11 @@ using System.Threading.Tasks;
 
 namespace CsvHelper.Excel;
 
-/// <summary>A sheet as the workbook part lists it, in tab order.</summary>
+/// <summary>
+/// A sheet as the workbook lists it, in tab order, with its locator: a part's name in a package (<see cref="PartName"/>), or
+/// a substream's offset in an <c>.xls</c>'s <c>Workbook</c> stream (<see cref="StreamOffset"/>, Phase 10's recommendation
+/// 34), or neither when it has nothing to read (<see cref="Problem"/>).
+/// </summary>
 internal sealed class WorkbookSheet
 {
 	/// <summary>Creates the sheet.</summary>
@@ -17,7 +21,8 @@ internal sealed class WorkbookSheet
 	/// <param name="kind">What the sheet is.</param>
 	/// <param name="partName">The sheet's part, normalized; <see langword="null"/> when it has none to read.</param>
 	/// <param name="problem">Why the sheet has no part, as a clause, for the error when it is opened.</param>
-	public WorkbookSheet(string name, int index, ExcelSheetVisibility visibility, ExcelSheetKind kind, string? partName, string? problem)
+	/// <param name="streamOffset">The offset of an <c>.xls</c> sheet's substream (its <c>BOF</c>) in the <c>Workbook</c> stream; -1 for a part's sheet.</param>
+	public WorkbookSheet(string name, int index, ExcelSheetVisibility visibility, ExcelSheetKind kind, string? partName, string? problem, long streamOffset = -1)
 	{
 		Name = name;
 		Index = index;
@@ -25,6 +30,7 @@ internal sealed class WorkbookSheet
 		Kind = kind;
 		PartName = partName;
 		Problem = problem;
+		StreamOffset = streamOffset;
 	}
 
 	/// <summary>The sheet's name.</summary>
@@ -44,6 +50,12 @@ internal sealed class WorkbookSheet
 
 	/// <summary>Why <see cref="PartName"/> is <see langword="null"/>, as a clause, such as "its part xl/worksheets/sheet2.xml is missing".</summary>
 	public string? Problem { get; }
+
+	/// <summary>The offset of an <c>.xls</c> sheet's substream (its <c>BOF</c>) in the <c>Workbook</c> stream; -1 for a part's sheet, or none.</summary>
+	public long StreamOffset { get; }
+
+	/// <summary>Whether the sheet has something to read: a part, or a substream (<see cref="StreamOffset"/>).</summary>
+	public bool HasLocator => PartName is not null || StreamOffset >= 0;
 
 	/// <summary>The sheet's tables, in the order of its relationships: none for a sheet other than a worksheet.</summary>
 	public IReadOnlyList<TablePart> Tables { get; set; } = [];
