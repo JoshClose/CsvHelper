@@ -51,13 +51,14 @@ internal static class ExcelExports
 
 	/// <summary>
 	/// Writes the exports of the corpus, of the other formats and of the written set, or of one of them: its answers are
-	/// deleted and made again, the others' kept.
+	/// deleted and made again, the others' kept, in the corpus's <c>excel-csv/</c> or another folder.
 	/// </summary>
 	/// <param name="files">The corpus folder.</param>
 	/// <param name="set">The workbooks to export.</param>
-	public static void Write(string files, AnswerSet set = AnswerSet.All)
+	/// <param name="output">The answers' folder, or <see langword="null"/> for <c>excel-csv/</c>.</param>
+	public static void Write(string files, AnswerSet set = AnswerSet.All, string? output = null)
 	{
-		var folder = Path.Combine(files, "excel-csv");
+		var folder = output ?? Path.Combine(files, "excel-csv");
 		if (Directory.Exists(folder))
 		{
 			foreach (var answer in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).ToList())
@@ -81,7 +82,7 @@ internal static class ExcelExports
 		{
 			if (workbooks.Count > 0)
 			{
-				ExcelProducer.Run(excel => Each(excel, CalculationManual, workbooks.Select(f => (f, Path.Combine(files, f), (WrittenWorkbook?)null, (byte[]?)null)), folder, temp));
+				Export(workbooks.Select(f => (f, Path.Combine(files, f))), folder, temp);
 			}
 
 			if (set is AnswerSet.All or AnswerSet.Written)
@@ -100,6 +101,36 @@ internal static class ExcelExports
 			Directory.Delete(temp, true);
 		}
 	}
+
+	/// <summary>
+	/// Writes the exports of workbooks named one by one, each where its file is, into a folder, deleting nothing: the
+	/// <c>excel-probes</c> command's new files and the committed one it exports (Phase 10's plan, recommendations 8 and 11).
+	/// Each opens as a corpus workbook does, an encrypted one with its password.
+	/// </summary>
+	/// <param name="workbooks">Each workbook's name in the answers, relative to the corpus folder, and its file.</param>
+	/// <param name="folder">The answers' folder.</param>
+	public static void Write(IReadOnlyList<(string Name, string Path)> workbooks, string folder)
+	{
+		var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CsvHelper.Excel.Corpus." + Guid.NewGuid().ToString("N"))).FullName;
+		try
+		{
+			if (workbooks.Count > 0)
+			{
+				Export(workbooks, folder, temp);
+			}
+		}
+		finally
+		{
+			Directory.Delete(temp, true);
+		}
+	}
+
+	/// <summary>Exports workbooks of the corpus or the other formats in one run of Excel, with calculation manual.</summary>
+	/// <param name="workbooks">Each workbook's name in the answers and its file.</param>
+	/// <param name="folder">The answers' folder.</param>
+	/// <param name="temp">A folder for the CSV files.</param>
+	private static void Export(IEnumerable<(string Name, string Path)> workbooks, string folder, string temp) =>
+		ExcelProducer.Run(excel => Each(excel, CalculationManual, workbooks.Select(w => (w.Name, w.Path, (WrittenWorkbook?)null, (byte[]?)null)), folder, temp));
 
 	/// <summary>
 	/// Whether an answer of <c>excel-csv/</c> is a set's: the written set's are under <c>excel-written/</c>, the other

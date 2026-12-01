@@ -160,6 +160,11 @@ internal static class Decrypted
 				json.WriteString("producer", file.Producer);
 				json.WriteString("encryption", file.Encryption);
 				json.WriteString("password", file.Password);
+				if (file.WritePassword is not null)
+				{
+					json.WriteString("writePassword", file.WritePassword);
+				}
+
 				if (file.OpensWithout)
 				{
 					json.WriteBoolean("opensWithout", true);

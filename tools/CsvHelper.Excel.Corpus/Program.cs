@@ -19,7 +19,9 @@ internal static class Program
 		"""
 		Usage: CsvHelper.Excel.Corpus <command> [--files <folder>] [--csv <PackageAssets.csv>] [--java <java.exe or JDK>]
 		       CsvHelper.Excel.Corpus oracle [--set <all|corpus|formats>] [--out <folder>] [--files <folder>]
-		       CsvHelper.Excel.Corpus exports [--set <all|corpus|formats|written>] [--files <folder>]
+		       CsvHelper.Excel.Corpus exports [--set <all|corpus|formats|written>] [--out <folder>] [--files <folder>]
+		       CsvHelper.Excel.Corpus excel-probes --out <folder> [--only <a|b|poi>] [--files <folder>]
+		       CsvHelper.Excel.Corpus check [--company <text>] [--files <folder>]
 		       CsvHelper.Excel.Corpus display [--set <all|binary>] [--files <folder>]
 		       CsvHelper.Excel.Corpus written [--threads <n> | --parallel <n>] [--out <folder>] [--files <folder>]
 		       CsvHelper.Excel.Corpus fuzzed <folder>
@@ -35,6 +37,14 @@ internal static class Program
 		                 Excel through COM: encrypted/excel.xlsb and excel.xls, excel/basic.xlsx saved with a password, and
 		                 excel/basic.xls, their plain twin; excel-velvet.xls (Excel's default password); excel-unicode and
 		                 excel-long, .xlsx and .xls
+		  excel-probes   Excel through COM, into the --out folder only, laid out as the corpus (Phase 10's session K1):
+		                 excel/builtin-names.xlsx, .xlsb and .xls (built-in names made by Excel's features and Names.Add);
+		                 excel/builtin-codes.xls and builtin-texts.xlsb (its saves with every built-in code and text added
+		                 by the tool) and Excel's .xlsx saves of them; encrypted/excel-modify.xls (a password to open and
+		                 one to modify), the user's name in its FileSharing record replaced; Excel's answers about them and
+		                 exports of them, and the export of encrypted/poi-cryptoapi.xls. --only a, b or poi makes one part.
+		                 It never reruns excel, excel-binary or excel-encrypted; the files are copied into the corpus by
+		                 hand, and decrypted, compound and check run after
 		  packageassets  Excel: excel/packageassets-1695.xlsx from NCsvPerf's PackageAssets.csv, every column as text
 		  orders         Excel: excel/orders-1000.xlsx, the typed benchmark's first 1,000 orders entered with their types
 		  report         Excel: excel/packageassets-report-250.xlsx, NCsvPerf's first 250 lines laid out as the report
@@ -75,7 +85,8 @@ internal static class Program
 		                 them differs; --set binary makes only the binary copies and their answers again
 		  exports        Excel through COM: excel-csv/, Excel's own CSV UTF-8 export of every worksheet of the corpus workbooks
 		                 the oracle answers about, and of the written set; --set corpus, --set formats or --set written makes
-		                 one set's again (excel-csv/excel-written/ is the written set's) and keeps the others'
+		                 one set's again (excel-csv/excel-written/ is the written set's) and keeps the others', and --out
+		                 exports into another folder than excel-csv/
 		  fuzzed         Excel through COM: opens each workbook the writer's fuzzers saved in a folder (their
 		                 CSVHELPER_EXCEL_FUZZ_SAVE), and reports which Excel repairs or refuses, and the numbers it shows
 		                 as ########, to standard output and the folder's fuzzed.txt; nothing is committed
@@ -84,7 +95,8 @@ internal static class Program
 		                 each difference to standard output and the folder's fuzzed-text.txt; nothing is committed
 		  spec           The basic workbook's content as JSON, to standard output (the typed and messy workbooks' go to
 		                 the Python and Java producers through temporary files)
-		  check          Only the check, which every command ends with, that no file holds personal information
+		  check          Only the check, which every command ends with, that no file holds personal information;
+		                 --company adds a text it looks for as it does for Office's company, for the tool's own checks
 		  all            Every command, in order
 
 		--files defaults to the repository's tests/CsvHelper.Excel.Tests/Files, and --csv to its copy of NCsvPerf's file in
@@ -93,10 +105,40 @@ internal static class Program
 		are kept too.
 		""";
 
+	/// <summary>
+	/// Runs a command, its output and errors with the user's profile folder written <c>%USERPROFILE%</c>
+	/// (<see cref="ProfileMaskingWriter"/>), a failure's too, so that a log names no Windows user (R6 of K1's review).
+	/// </summary>
+	/// <param name="args">The command and its options.</param>
+	/// <returns>0 when it succeeds, 1 when it fails.</returns>
+	private static int Main(string[] args)
+	{
+		var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+		var output = new ProfileMaskingWriter(Console.Out, profile);
+		var error = new ProfileMaskingWriter(Console.Error, profile);
+		Console.SetOut(TextWriter.Synchronized(output));
+		Console.SetError(TextWriter.Synchronized(error));
+		try
+		{
+			return Execute(args);
+		}
+		catch (Exception e)
+		{
+			Console.Error.WriteLine("Unhandled exception. " + e);
+
+			return 1;
+		}
+		finally
+		{
+			Console.Out.Flush();
+			Console.Error.Flush();
+		}
+	}
+
 	/// <summary>Runs a command.</summary>
 	/// <param name="args">The command and its options.</param>
 	/// <returns>0 when it succeeds.</returns>
-	private static int Main(string[] args)
+	private static int Execute(string[] args)
 	{
 		if (!OperatingSystem.IsWindows())
 		{
@@ -234,7 +276,18 @@ internal static class Program
 					return 1;
 				}
 
-				ExcelExports.Write(files, exportSet);
+				ExcelExports.Write(files, exportSet, Option(args, "--out"));
+
+				break;
+			case "excel-probes":
+				if (Option(args, "--out") is not { } probesOutput)
+				{
+					Console.Error.WriteLine(Usage);
+
+					return 1;
+				}
+
+				ExcelProbes.Write(files, probesOutput, python, Option(args, "--only"));
 
 				break;
 			case "spec":
@@ -242,6 +295,11 @@ internal static class Program
 
 				break;
 			case "check":
+				if (Option(args, "--company") is { } company)
+				{
+					Privacy.AddOfficeCompany(company);
+				}
+
 				break;
 			case "all":
 				ExcelProducer.Write(files);
@@ -278,7 +336,7 @@ internal static class Program
 		if (command != "spec")
 		{
 			Privacy.Check(files);
-			Console.WriteLine("No personal information in the corpus.");
+			Console.WriteLine($"No personal information in the corpus ({Privacy.DescribeOfficeNames()}).");
 		}
 
 		return 0;

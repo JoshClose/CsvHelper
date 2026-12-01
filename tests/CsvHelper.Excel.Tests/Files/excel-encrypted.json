@@ -23,6 +23,17 @@
       "privacy": "checked"
     },
     {
+      "file": "encrypted/excel-modify.xls",
+      "sha256": "03d9b33b16716a805abd3f1416675fe94d67a6f0429f3f2f15ced478afe7940f",
+      "producer": "Excel 365",
+      "encryption": "RC4 CryptoAPI, 128-bit",
+      "password": "secret",
+      "writePassword": "modify",
+      "msoffcrypto": "20637f6e936cf9ca78547e9d72bbe3256337648ea20afadb636d2def0753c83d",
+      "workbook": "e60c07a626ba2a89ec6deb157484215680cad308b82fa3d34e836c95d42d67ea",
+      "privacy": "checked"
+    },
+    {
       "file": "encrypted/excel-unicode.xls",
       "sha256": "e23b252c7a05f10e4d9f34664dbd6b468d448f7a541733f79574cebacf13bf2f",
       "producer": "Excel 365",

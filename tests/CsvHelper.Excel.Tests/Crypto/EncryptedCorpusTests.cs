@@ -148,9 +148,10 @@ public class EncryptedCorpusTests
 	[Fact]
 	public void KeepsTheEncryptedXlsInterimMessageUntilStep14()
 	{
-		// RC4, RC4 CryptoAPI and XOR are told apart by FilePass's parse, in steps 8 and 12.
+		// RC4, RC4 CryptoAPI and XOR are told apart by FilePass's parse, in steps 8 and 12; session K1's probe B, whose
+		// FilePass follows a WriteProtect (a password to modify), is refused by name too (the plan of steps 14 to 21, rec 3).
 		var xls = EncryptedFiles.All.Where(f => f.File.EndsWith(".xls", StringComparison.Ordinal)).ToList();
-		Assert.Equal(9, xls.Count);
+		Assert.Equal(10, xls.Count);
 		foreach (var file in xls)
 		{
 			var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(CorpusFiles.PathOf(file.File), new ExcelReaderOptions { Password = file.Password }));

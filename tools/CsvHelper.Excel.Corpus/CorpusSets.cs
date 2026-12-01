@@ -11,11 +11,18 @@ namespace CsvHelper.Excel.Corpus;
 internal static class CorpusSets
 {
 	/// <summary>
-	/// The plain twins of Excel's probes, saved from the workbooks the <c>excel-binary</c> command builds beside their
-	/// <c>.xlsb</c> and <c>.xls</c>, and POI's tiny workbook, which <c>encrypted/poi-tiny-agile.xlsx</c> encrypts. They are
-	/// the formats set's, not corpus workbooks: the later steps read them against their binary and encrypted copies.
+	/// The plain twins of Excel's probes, saved from the workbooks the <c>excel-binary</c> and <c>excel-probes</c> commands
+	/// build beside their <c>.xlsb</c> and <c>.xls</c> (the built-in names' probe, and Excel's <c>.xlsx</c> saves of its
+	/// patched copies, which show how Excel reads every built-in code and text), and POI's tiny workbook, which
+	/// <c>encrypted/poi-tiny-agile.xlsx</c> encrypts. They are the formats set's, not corpus workbooks: the later steps read
+	/// them against their binary and encrypted copies, and their ranged built-in names would fail the corpus's metadata
+	/// tests (Phase 10's plan of steps 14 to 21, recommendation 5).
 	/// </summary>
-	public static readonly string[] Twins = ["excel/dialog.xlsm", "excel/errors.xlsx", "excel/fill.xlsx", "excel/hidden.xlsx", "excel/text.xlsx", "poi/tiny.xlsx"];
+	public static readonly string[] Twins =
+	[
+		"excel/builtin-codes.xlsx", "excel/builtin-names.xlsx", "excel/builtin-texts.xlsx", "excel/dialog.xlsm", "excel/errors.xlsx", "excel/fill.xlsx", "excel/hidden.xlsx",
+		"excel/text.xlsx", "poi/tiny.xlsx",
+	];
 
 	/// <summary>
 	/// The benchmarks' cross-checks, of 42,000 text cells, 12,000 typed cells and the report's 6,800 cells: corpus workbooks

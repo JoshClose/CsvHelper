@@ -1,0 +1,44 @@
+{
+  "file": "excel/builtin-names.xls",
+  "sha256": "b9f5d47209b512bef1128aee416abf84fae87ddd00e9bf8c90cec9319a09dddb",
+  "excel": "16.0",
+  "build": "20625",
+  "sheets": [
+    {
+      "name": "Data",
+      "used": "A1:G10",
+      "bom": true,
+      "csv": "Item,Qty,Price,Region,,own Print_Area,10\r\na,1,1.5,South,,Auto_Open,2\r\nb,2,3,North,,another sheet's Print_Area,2\r\nc,3,4.5,South,,another sheet's own name,0\r\nd,4,6,North,,another sheet's Criteria,2\r\ne,5,7.5,South,,last needs quotes,1\r\nf,6,9,North,,first needs quotes,2\r\ng,7,10.5,South,,both need quotes,3\r\nh,8,12,North,,neither needs quotes,2\r\ni,9,13.5,South,,a name of sheets,3\r\n"
+    },
+    {
+      "name": "A B",
+      "used": "A1:B2",
+      "bom": true,
+      "csv": "1,2\r\n3,4\r\n"
+    },
+    {
+      "name": "Plain",
+      "used": "A1:B2",
+      "bom": true,
+      "csv": "1,2\r\n3,4\r\n"
+    },
+    {
+      "name": "C D",
+      "used": "A1:B2",
+      "bom": true,
+      "csv": "1,2\r\n3,4\r\n"
+    },
+    {
+      "name": "Other",
+      "used": "A1:I18",
+      "bom": true,
+      "csv": "Item,Qty,Price,,Qty,,Item,Qty,Price\r\na,1,1.5,,>2,,c,3,4.5\r\nb,2,3,,,,d,4,6\r\nc,3,4.5,,,,e,5,7.5\r\nd,4,6,,,,,,\r\ne,5,7.5,,,,,,\r\n,,,,,,,,\r\n,,,,,,,,\r\n,,,,,,,,\r\n1,1.5,,,,,,,\r\n2,3,,,,,,,\r\n3,4.5,,,,,,,\r\n4,6,,,,,,,\r\n5,7.5,,,,,,,\r\n6,9,,,,,,,\r\n7,10.5,,,,,,,\r\n8,12,,,,,,,\r\n9,13.5,,,,,,,\r\n"
+    },
+    {
+      "name": "Typed",
+      "used": "A1:B2",
+      "bom": true,
+      "csv": "1,2\r\n3,4\r\n"
+    }
+  ]
+}

@@ -23,6 +23,9 @@ internal static class Encrypted
 	/// <summary>The password of POI's XOR sample, <c>encrypted/xor-encryption-abc.xls</c>.</summary>
 	public const string XorPassword = "abc";
 
+	/// <summary>The password to modify of <c>encrypted/excel-modify.xls</c>, which has <see cref="Password"/> to open too.</summary>
+	public const string ModifyPassword = "modify";
+
 	/// <summary>A password with letters past ASCII and a supplementary character: <c>pässörd</c> and U+1F600.</summary>
 	public static readonly string UnicodePassword = string.Concat("p", (char)0xE4, "ss", (char)0xF6, "rd", char.ConvertFromUtf32(0x1F600));
 
@@ -55,6 +58,7 @@ internal static class Encrypted
 	[
 		new("encrypted/excel-long.xls", Excel, ExcelRc4CryptoApi, LongPassword, null, null),
 		new("encrypted/excel-long.xlsx", Excel, ExcelAgile, LongPassword, null, null),
+		new("encrypted/excel-modify.xls", Excel, ExcelRc4CryptoApi, Password, null, null) { MayPrompt = true, WritePassword = ModifyPassword },
 		new("encrypted/excel-unicode.xls", Excel, ExcelRc4CryptoApi, UnicodePassword, null, null),
 		new("encrypted/excel-unicode.xlsx", Excel, ExcelAgile, UnicodePassword, null, null),
 		new("encrypted/excel-velvet.xls", Excel, "binary RC4", DefaultPassword, null, null) { OpensWithout = true },
@@ -71,7 +75,7 @@ internal static class Encrypted
 		new("encrypted/poi-agile-cfb.xlsx", Poi, "agile, AES-128 in CFB, SHA-1", Password, "excel/basic.xlsx", TwinRelation.Bytes) { MayPrompt = true },
 		new("encrypted/poi-agile-md5.xlsx", Poi, "agile, AES-128, MD5", Password, "excel/basic.xlsx", TwinRelation.Bytes) { MayPrompt = true },
 		new("encrypted/poi-agile-rc2.xlsx", Poi, "agile, RC2, SHA-1", Password, "excel/basic.xlsx", TwinRelation.Bytes) { MayPrompt = true },
-		new("encrypted/poi-cryptoapi.xls", Poi, "RC4 CryptoAPI, 40-bit", Password, "poi/hssf.xls", TwinRelation.Records) { MayPrompt = true },
+		new("encrypted/poi-cryptoapi.xls", Poi, "RC4 CryptoAPI, 40-bit", Password, "poi/hssf.xls", TwinRelation.Records),
 		new("encrypted/poi-rc4.xls", Poi, "binary RC4", Password, "poi/hssf.xls", TwinRelation.Records),
 		new("encrypted/poi-standard-aes128.xlsx", Poi, "standard, AES-128, SHA-1", Password, "excel/basic.xlsx", TwinRelation.Bytes),
 		new("encrypted/poi-standard-aes256.xlsx", Poi, "standard, AES-256, SHA-1", Password, "excel/basic.xlsx", TwinRelation.Bytes),
@@ -105,11 +109,17 @@ internal sealed record EncryptedFile(string File, string Producer, string Encryp
 	public bool OpensWithout { get; init; }
 
 	/// <summary>
-	/// Whether Excel might prompt when it opens it with its password: kinds Excel 365 doesn't write and never opened in
-	/// Excel before, POI's algorithms that Excel may not decrypt, its 40-bit RC4 CryptoAPI, and XOR obfuscation. Its opens
-	/// come last, each in an Excel of its own under a watchdog, and Excel isn't asked to export it.
+	/// Whether Excel might prompt when it opens it with its password: kinds Excel 365 doesn't write and Excel had never
+	/// opened before their first answers (2026-11-30), POI's algorithms that Excel may not decrypt and XOR obfuscation; and
+	/// Excel's own save with a password to modify too (<c>encrypted/excel-modify.xls</c>, Phase 10's plan, recommendation
+	/// 10). Its opens come last, each in an Excel of its own under a watchdog, and Excel isn't asked to export it. POI's
+	/// 40-bit RC4 CryptoAPI file was one until Excel opened it without a prompt; CsvHelper.Excel reads it from step 14, so
+	/// Excel exports it (recommendation 11).
 	/// </summary>
 	public bool MayPrompt { get; init; }
+
+	/// <summary>Its password to modify, whose hash Excel writes in a <c>FileSharing</c> record; <see langword="null"/> when it has none.</summary>
+	public string? WritePassword { get; init; }
 
 	/// <summary>Whether it is an <c>.xls</c>, whose plaintext msoffcrypto-tool decrypts rather than POI.</summary>
 	public bool IsXls => File.EndsWith(".xls", StringComparison.Ordinal);

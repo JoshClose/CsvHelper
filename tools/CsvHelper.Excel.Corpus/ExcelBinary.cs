@@ -182,14 +182,16 @@ internal static class ExcelBinary
 	/// <param name="path">Where it goes in the corpus.</param>
 	/// <param name="format">The file format.</param>
 	/// <param name="password">The password to open it, or <see langword="null"/>.</param>
-	internal static void SaveAs(dynamic workbook, string path, int format, string? password)
+	/// <param name="writePassword">The password to modify it, or <see langword="null"/> (<see cref="ExcelProducer.SaveAs"/>).</param>
+	/// <param name="staging">The folder Excel saves in, or <see langword="null"/> for the public one (<see cref="ExcelProducer.SaveAs"/>).</param>
+	internal static void SaveAs(dynamic workbook, string path, int format, string? password, string? writePassword = null, string? staging = null)
 	{
 		if (format == Xls)
 		{
 			workbook.CheckCompatibility = false;
 		}
 
-		ExcelProducer.SaveAs(workbook, path, format, password);
+		ExcelProducer.SaveAs(workbook, path, format, password, writePassword, staging);
 	}
 
 	/// <summary>Builds a probe in a new workbook and saves it as <c>.xlsx</c> (or <c>.xlsm</c>), <c>.xlsb</c> and <c>.xls</c>, in that order.</summary>

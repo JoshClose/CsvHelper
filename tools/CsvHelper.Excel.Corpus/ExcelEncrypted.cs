@@ -64,11 +64,13 @@ internal static class ExcelEncrypted
 
 	/// <summary>Saves a new workbook of one text cell, <c>protected</c> in A1, with a password or its structure protected.</summary>
 	/// <param name="excel">Excel.</param>
-	/// <param name="path">Where it goes in the corpus.</param>
+	/// <param name="path">Where it goes in the corpus, or in a scratch folder (<see cref="ExcelProbes"/>).</param>
 	/// <param name="format">The file format.</param>
 	/// <param name="password">The password to open it, or <see langword="null"/>.</param>
 	/// <param name="structure">The password its structure is protected with, or <see langword="null"/>.</param>
-	private static void SaveCell(dynamic excel, string path, int format, string? password, string? structure)
+	/// <param name="writePassword">The password to modify it, or <see langword="null"/> (<see cref="ExcelProducer.SaveAs"/>).</param>
+	/// <param name="staging">The folder Excel saves in, or <see langword="null"/> for the public one (<see cref="ExcelProducer.SaveAs"/>).</param>
+	internal static void SaveCell(dynamic excel, string path, int format, string? password, string? structure, string? writePassword = null, string? staging = null)
 	{
 		var workbook = excel.Workbooks.Add();
 		try
@@ -79,7 +81,7 @@ internal static class ExcelEncrypted
 				workbook.Protect(Password: structure, Structure: true, Windows: false);
 			}
 
-			ExcelBinary.SaveAs(workbook, path, format, password);
+			ExcelBinary.SaveAs(workbook, path, format, password, writePassword, staging);
 		}
 		finally
 		{

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -73,6 +74,9 @@ internal static class ExcelProducer
 
 	/// <summary>The grid's last row.</summary>
 	private const int LastRow = 1048576;
+
+	/// <summary><c>RPC_E_DISCONNECTED</c>: the COM server, Excel, has gone.</summary>
+	private const int Disconnected = unchecked((int)0x80010108);
 
 	/// <summary>The SCODE of an error value as COM passes it: <c>0x800A0000</c> and Excel's code (2042 for <c>#N/A</c>).</summary>
 	private const uint ErrorScode = 0x800A0000;
@@ -306,9 +310,13 @@ internal static class ExcelProducer
 	/// objects is referenced, so every object the work used is released (collected) before Excel quits; and since Excel
 	/// still stays running after some runs (the <c>written</c> command's, at every commit tried), the process this run
 	/// started, found by its window, is stopped when it hasn't exited a few seconds after. No other Excel is touched. An
-	/// Excel a <see cref="Watchdog"/> stopped can't quit, and the work's failure is what the caller sees.
+	/// Excel a <see cref="Watchdog"/> stopped can't quit, and the work's failure is what the caller sees; so is it when Excel
+	/// has gone by the time it is asked to quit (<c>RPC_E_DISCONNECTED</c>, which session K1 met on 2026-12-01), which is
+	/// said, not thrown over the work's own failure or success. Excel's user name and company join the privacy check's, and
+	/// the work fails before it starts when no Office user name is known (<see cref="Privacy.RequireOfficeName"/>).
 	/// </summary>
 	/// <param name="work">What to do with Excel.</param>
+	/// <exception cref="InvalidOperationException">Excel isn't installed or didn't start, or no Office user name is known.</exception>
 	internal static void Run(Action<dynamic> work)
 	{
 		var type = Type.GetTypeFromProgID("Excel.Application") ?? throw new InvalidOperationException("Excel is not installed.");
@@ -316,6 +324,11 @@ internal static class ExcelProducer
 		Process? process = ProcessOf(excel);
 		try
 		{
+			// The names Excel writes in what it saves, which the privacy check looks for from here on, held in memory; with
+			// no user name known, nothing Excel saves could be checked for it, so no command runs Excel (R4 of K1's review).
+			Privacy.AddOfficeName((string?)excel.UserName);
+			Privacy.AddOfficeCompany((string?)excel.OrganizationName);
+			Privacy.RequireOfficeName();
 			RunWork(excel, work);
 		}
 		finally
@@ -323,7 +336,14 @@ internal static class ExcelProducer
 			Collect();
 			if (process is not { HasExited: true })
 			{
-				excel.Quit();
+				try
+				{
+					excel.Quit();
+				}
+				catch (COMException e) when (e.HResult == Disconnected)
+				{
+					Console.WriteLine($"  Excel{(process is null ? "" : $" (process {process.Id})")} had gone when it was asked to quit (RPC_E_DISCONNECTED)");
+				}
 			}
 
 			Marshal.FinalReleaseComObject(excel);
@@ -760,21 +780,37 @@ internal static class ExcelProducer
 
 	/// <summary>
 	/// Saves a workbook without personal information. Excel removes the author and the last author from its properties,
-	/// and the workbook is saved in a public folder, since Excel records the folder it saves in (<c>x15ac:absPath</c>);
-	/// <see cref="CopyPending"/> copies it to the corpus once the workbook is closed, which keeps Excel's bytes.
+	/// and the workbook is saved in a public folder, since Excel records the folder it saves in (<c>x15ac:absPath</c>), or
+	/// in a staging folder the caller gives; <see cref="CopyPending"/> copies it to the corpus once the workbook is closed,
+	/// which keeps Excel's bytes. Nothing is saved while no Office user name is known (<see cref="Privacy.RequireOfficeName"/>).
 	/// </summary>
 	/// <param name="workbook">The workbook.</param>
 	/// <param name="path">Where it goes in the corpus.</param>
 	/// <param name="format">The file format.</param>
 	/// <param name="password">The password to open it, or <see langword="null"/>.</param>
-	internal static void SaveAs(dynamic workbook, string path, int format, string? password)
+	/// <param name="writePassword">
+	/// The password to modify it (<c>WriteResPassword</c>), or <see langword="null"/>. Excel writes the saving user's name
+	/// beside it, even without personal information (an <c>.xls</c>'s <c>FileSharing</c> record), so a file saved with one
+	/// is scrubbed before it leaves the tool's scratch folder (<see cref="FileSharingScrub"/>), and staged there.
+	/// </param>
+	/// <param name="staging">
+	/// The folder Excel saves in, or <see langword="null"/> for <c>%PUBLIC%\CsvHelper.Excel.Corpus</c>. An <c>.xls</c>
+	/// records no folder, so a file that must stay in a scratch folder is staged in it (<see cref="ScratchFolder.Staging"/>).
+	/// </param>
+	/// <exception cref="InvalidOperationException">No Office user name is known, or <c>%PUBLIC%</c> isn't set.</exception>
+	internal static void SaveAs(dynamic workbook, string path, int format, string? password, string? writePassword = null, string? staging = null)
 	{
-		var publicFolder = Environment.GetEnvironmentVariable("PUBLIC") ?? throw new InvalidOperationException("%PUBLIC% is not set.");
-		var staging = Directory.CreateDirectory(Path.Combine(publicFolder, "CsvHelper.Excel.Corpus")).FullName;
-		var staged = Path.Combine(staging, Path.GetFileName(path));
+		Privacy.RequireOfficeName();
+		var folder = staging ?? Directory.CreateDirectory(Path.Combine(Environment.GetEnvironmentVariable("PUBLIC") ?? throw new InvalidOperationException("%PUBLIC% is not set."), "CsvHelper.Excel.Corpus")).FullName;
+		var staged = Path.Combine(folder, Path.GetFileName(path));
 		File.Delete(staged);
 		workbook.RemovePersonalInformation = true;
-		if (password is null)
+		if (writePassword is not null)
+		{
+			// Missing.Value is an argument left out, as COM takes it.
+			workbook.SaveAs(Filename: staged, FileFormat: format, Password: (object?)password ?? Missing.Value, WriteResPassword: writePassword);
+		}
+		else if (password is null)
 		{
 			workbook.SaveAs(Filename: staged, FileFormat: format);
 		}
@@ -786,7 +822,7 @@ internal static class ExcelProducer
 		Pending.Add((staged, path));
 	}
 
-	/// <summary>Copies the files saved in the public folder to the corpus, once Excel has closed them.</summary>
+	/// <summary>Copies the files saved in the staging folders to the corpus, once Excel has closed them.</summary>
 	internal static void CopyPending()
 	{
 		foreach (var (staged, path) in Pending)
@@ -794,6 +830,20 @@ internal static class ExcelProducer
 			File.Copy(staged, path, true);
 			File.Delete(staged);
 			Console.WriteLine($"  {path}");
+		}
+
+		Pending.Clear();
+	}
+
+	/// <summary>
+	/// Deletes the saves still waiting for <see cref="CopyPending"/>, after a failure between a save and its copy, so that
+	/// none is left in a staging folder.
+	/// </summary>
+	internal static void DiscardPending()
+	{
+		foreach (var (staged, _) in Pending)
+		{
+			File.Delete(staged);
 		}
 
 		Pending.Clear();

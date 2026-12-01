@@ -214,6 +214,7 @@ public class CorpusConsistencyTests
 			Assert.Equal(encrypted.Producer, Text(entry, "producer"));
 			Assert.Equal(encrypted.Encryption, Text(entry, "encryption"));
 			Assert.Equal(encrypted.Password, Text(entry, "password"));
+			Assert.Equal(encrypted.WritePassword, Text(entry, "writePassword"));
 			Assert.Equal(encrypted.OpensWithout ? "true" : null, Text(entry, "opensWithout"));
 			Assert.Equal(encrypted.Twin, Text(entry, "twin"));
 			Assert.Equal(encrypted.Relation?.ToString().ToLowerInvariant(), Text(entry, "relation"));

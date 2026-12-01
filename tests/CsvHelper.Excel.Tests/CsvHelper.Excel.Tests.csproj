@@ -74,6 +74,20 @@
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\Encrypted.cs" Link="Corpus\Encrypted.cs" />
 	</ItemGroup>
 
+	<!-- The corpus tool's code for Phase 10's session K1 that needs neither Excel nor Windows: the privacy check's rule for an
+	     encrypted .xls, the scrub of a FileSharing record's user name, a stream written over in its own sectors, and the
+	     built-in names' patched copies, which Corpus/CorpusToolTests.cs tests on files the tests make; and the privacy
+	     check's search, the output's masked profile folder and the scratch folder, which Corpus/CorpusPrivacyTests.cs tests. -->
+	<ItemGroup>
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\XlsStream.cs" Link="Corpus\XlsStream.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\FileSharingScrub.cs" Link="Corpus\FileSharingScrub.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\CompoundExtents.cs" Link="Corpus\CompoundExtents.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\BuiltInNameCopies.cs" Link="Corpus\BuiltInNameCopies.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\PrivacyScan.cs" Link="Corpus\PrivacyScan.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\ProfileMaskingWriter.cs" Link="Corpus\ProfileMaskingWriter.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\ScratchFolder.cs" Link="Corpus\ScratchFolder.cs" />
+	</ItemGroup>
+
 	<!-- The benchmarks' workbook writers of text and of the report, and NCsvPerf's data, for the tests that check the writers
 	     against Excel's files. -->
 	<ItemGroup>
