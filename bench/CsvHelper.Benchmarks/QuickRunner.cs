@@ -183,8 +183,8 @@ public static class QuickRunner
 
 	/// <summary>
 	/// Returns the instances to run a class's benchmarks on, set up: one for each combination of the values of its
-	/// <see cref="ParamsAttribute"/> properties that the <c>Name=Value</c> filters keep, named with them, as BenchmarkDotNet
-	/// runs it.
+	/// <see cref="ParamsAttribute"/> properties, and of its <see cref="ParamsSourceAttribute"/> properties whose source is
+	/// static, that the <c>Name=Value</c> filters keep, named with them, as BenchmarkDotNet runs it.
 	/// </summary>
 	/// <param name="type">The benchmark class.</param>
 	/// <param name="assignments">The <c>Name=Value</c> filters.</param>
@@ -192,7 +192,7 @@ public static class QuickRunner
 	private static IEnumerable<(object Instance, string Name)> Instances(Type type, string[] assignments)
 	{
 		var parameters = type.GetProperties()
-			.Select(p => (Property: p, Values: p.GetCustomAttribute<ParamsAttribute>()?.Values))
+			.Select(p => (Property: p, Values: p.GetCustomAttribute<ParamsAttribute>()?.Values ?? SourceValues(type, p)))
 			.Where(p => p.Values is not null)
 			.Select(p => (p.Property, Values: Keep(p.Property, p.Values!, assignments)))
 			.ToList();
@@ -220,6 +220,28 @@ public static class QuickRunner
 
 			yield return (instance, name);
 		}
+	}
+
+	/// <summary>
+	/// Returns the values of a <see cref="ParamsSourceAttribute"/> parameter: those of the static property, field or method
+	/// without parameters it names, as BenchmarkDotNet reads them.
+	/// </summary>
+	/// <param name="type">The benchmark class.</param>
+	/// <param name="property">The parameter.</param>
+	/// <returns>The values, or <see langword="null"/> when the property has no such source, or its source isn't static.</returns>
+	private static object?[]? SourceValues(Type type, PropertyInfo property)
+	{
+		if (property.GetCustomAttribute<ParamsSourceAttribute>() is not { } source)
+		{
+			return null;
+		}
+
+		const BindingFlags Static = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+		var values = type.GetProperty(source.Name, Static)?.GetValue(null)
+			?? type.GetField(source.Name, Static)?.GetValue(null)
+			?? type.GetMethod(source.Name, Static, Type.EmptyTypes)?.Invoke(null, null);
+
+		return values is System.Collections.IEnumerable enumerable ? [.. enumerable.Cast<object?>()] : null;
 	}
 
 	/// <summary>Returns the values of a parameter that the <c>Name=Value</c> filters keep.</summary>

@@ -60,4 +60,18 @@
 		<EmbeddedResource Include="ExcelDataGenerator.cs;ExcelTextWorkbook.cs;ExcelTypedWorkbook.cs;ExcelOrders.cs;OrderRecord.cs;ExcelReport.cs;ExcelReportWorkbook.cs" LogicalName="ExcelGenerator/%(Filename)%(Extension)" />
 	</ItemGroup>
 
+	<!-- The encrypted workbooks' generator, and the tests' encryptor and compound file it writes them with (Phase 10's step
+	     19): they key the cache too, so that a change to the encryption writes the encrypted workbooks again. -->
+	<ItemGroup>
+		<EmbeddedResource Include="ExcelEncryptedData.cs;..\..\tests\CsvHelper.Excel.Tests\Encryptor\TestEncryptor.cs;..\..\tests\CsvHelper.Excel.Tests\Compound\TestCompoundFile.cs" LogicalName="ExcelGenerator/%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<!-- The corpus's encrypted .xls files and their plain twins, which ExcelEncryptedXlsRead reads from the output folder. -->
+	<ItemGroup>
+		<None Include="..\..\tests\CsvHelper.Excel.Tests\Files\encrypted\excel.xls" Link="Corpus\encrypted\excel.xls" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="..\..\tests\CsvHelper.Excel.Tests\Files\excel\basic.xls" Link="Corpus\excel\basic.xls" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="..\..\tests\CsvHelper.Excel.Tests\Files\encrypted\libreoffice.xls" Link="Corpus\encrypted\libreoffice.xls" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="..\..\tests\CsvHelper.Excel.Tests\Files\libreoffice\typed.xls" Link="Corpus\libreoffice\typed.xls" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
 </Project>

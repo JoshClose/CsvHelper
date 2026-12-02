@@ -26,6 +26,7 @@ public static class BenchWorkbooks
 		ExcelDataGenerator.OrdersPath(ExcelDataGenerator.OrderRows);
 		ExcelDataGenerator.OrdersPath(100_000);
 		ExcelDataGenerator.OrdersWithErrorsPath(ExcelDataGenerator.OrderRows);
+		ExcelEncryptedData.Ensure();
 	}
 
 	/// <summary>Deletes every cached file that isn't under this build's key, and leftover temporary files.</summary>

@@ -39,5 +39,10 @@ switch (args.FirstOrDefault())
 		return;
 }
 
-BenchWorkbooks.Ensure();
+// A listing (--list flat, --list tree) runs nothing, so it writes no workbooks.
+if (!args.Any(a => a.StartsWith("--list", StringComparison.Ordinal)))
+{
+	BenchWorkbooks.Ensure();
+}
+
 BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, BenchConfig.Create());
