@@ -67,7 +67,7 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// <summary>Creates the source, with what the open read.</summary>
 	/// <param name="format">The workbook's format.</param>
 	/// <param name="sheets">The sheets, in tab order.</param>
-	/// <param name="definedNames">The defined names, as the workbook lists them, of one name and scope the first.</param>
+	/// <param name="definedNames">The defined names, as the workbook lists them, of one name and scope the first but every <c>_Builtin0</c>.</param>
 	/// <param name="date1904">Whether the workbook uses the 1904 date system.</param>
 	protected WorkbookSource(ExcelFileFormat format, IReadOnlyList<WorkbookSheet> sheets, IReadOnlyList<WorkbookName> definedNames, bool date1904)
 	{

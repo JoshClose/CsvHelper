@@ -76,7 +76,7 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 		("excel/messy.xlsb", "Union", "Excel's RefersToRange gives a union (Report!$B$5,Report!$B$8) as a range of two areas; CsvHelper.Excel's Range is one block of cells (decision 5)"),
 		("excel/messy.xlsb", "Dynamic", "Excel's RefersToRange evaluates a formula that gives a range (OFFSET); CsvHelper.Excel's Range is a reference alone (decision 5)"),
 		("excel/messy.xlsb", "TableRef", "Excel's RefersToRange resolves a table reference (Sales[Qty]) to the column's data cells; CsvHelper.Excel doesn't resolve table references (decision 5)"),
-		.. new[] { "excel/builtin-names.xlsb", "excel/builtin-texts.xlsb" }.Select(f => (f, "Data!Print_Titles", "Excel's RefersToRange gives a union (Data!$A:$A,Data!$1:$1) as a range of two areas; CsvHelper.Excel's Range is one block of cells (decision 5)")),
+		.. new[] { "excel/builtin-names.xlsb", "excel/builtin-texts.xlsb", "excel/builtin-texts-more.xlsb" }.Select(f => (f, "Data!Print_Titles", "Excel's RefersToRange gives a union (Data!$A:$A,Data!$1:$1) as a range of two areas; CsvHelper.Excel's Range is one block of cells (decision 5)")),
 	];
 
 	/// <summary>Each of Excel's <c>.xlsb</c> files in the corpus, and the <c>.xlsx</c> it was saved from.</summary>

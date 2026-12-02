@@ -1,3 +1,6 @@
+using CsvHelper.Excel.Tests.Biff;
+using CsvHelper.Excel.Tests.Encryptor;
+
 namespace CsvHelper.Excel.Tests.Corpus;
 
 /// <summary>
@@ -11,6 +14,12 @@ public class GuideAnswersTests
 {
 	/// <summary>The guide's sheet.</summary>
 	private const string Guide = "Guide";
+
+	/// <summary>The password of the encrypted copy.</summary>
+	private const string Password = "secret";
+
+	/// <summary>The copy of <c>hidden.xls</c> whose <c>Rows</c> has its <c>Row</c> records after its cells.</summary>
+	private const string RowAfter = "excel/guide-rowafter.xls";
 
 	/// <summary>The value copies whose numbers Excel and CsvHelper.Excel both read as <c>#NUM!</c> (decision 29): a quiet NaN and either infinity.</summary>
 	public static TheoryData<string> NonFinite => new(["excel/guide-nan.xls", "excel/guide-infinity.xls", "excel/guide-minus-infinity.xls"]);
@@ -79,15 +88,87 @@ public class GuideAnswersTests
 		Assert.Equal([3, 5, 9, 10], HiddenRows("excel/guide-rowbit15.xls"));
 	}
 
-	[Fact]
-	public void IgnoresALateRowRecordThatExcelHidesItsRowBy()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task RefusesALateRowRecordThatExcelSetsItsRowByWhenHiddenRowsAreSkipped(bool async)
 	{
-		// Rows' Row records after its cells: Excel hides rows 3, 5, 9 and 10 by them; CsvHelper.Excel takes none, a row once
-		// started keeping what it started with. The user's decision of 2026-12-01: a late Row record that would hide its row
-		// is to be refused by name, the sheet's CsvFormatException naming the row (a later step, lane X's, which changes this).
-		Assert.Equal([(3L, 3L), (5L, 5L), (9L, 10L), (20L, 20L), (22L, 22L)], Answers("excel/guide-rowafter.xls").Structures["Rows"].HiddenRows);
+		// Rows' Row records after its cells: Excel hides rows 3, 5, 9 and 10 by them. The user's decision of 2026-12-01: a late
+		// Row record that changes its row's hidden state is the sheet's CsvFormatException naming the row on a read that skips
+		// hidden rows, the first of them row 3's; every other read passes the late records over, its values Excel's, as the
+		// base file's (hidden.xls, whose Row records come before their cells).
+		Assert.Equal([(3L, 3L), (5L, 5L), (9L, 10L), (20L, 20L), (22L, 22L)], Answers(RowAfter).Structures["Rows"].HiddenRows);
+		var file = File.ReadAllBytes(CorpusFiles.PathOf(RowAfter));
+		var plain = new ExcelReaderOptions { Csv = new CsvReaderOptions { HasHeader = false } };
+		var found = new ExcelReaderOptions { HeaderRow = ExcelHeaderRow.Find(["11"]) };
 
-		Assert.Empty(HiddenRows("excel/guide-rowafter.xls"));
+		// Reads that skip hidden rows: the whole sheet, merged cells filled and Formatted, an area through the rows, a header
+		// search, and an encrypted copy (RC4 CryptoAPI, the decryptor under the same scanner).
+		var encrypted = TestEncryptor.ExcelXls.EncryptXls(await XlsBook.WorkbookStreamAsync(RowAfter), Password);
+		var refused = new (byte[] File, ExcelReaderOptions Options, string? Password)[]
+		{
+			(file, plain with { SkipHiddenRows = true }, null),
+			(file, plain with { SkipHiddenRows = true, FillMergedCells = true, SkipHiddenColumns = true, Text = ExcelText.Formatted }, null),
+			(file, plain with { SkipHiddenRows = true, Range = "A1:B12" }, null),
+			(file, found with { SkipHiddenRows = true }, null),
+			(encrypted, plain with { SkipHiddenRows = true }, Password),
+		};
+		foreach (var (bytes, options, password) in refused)
+		{
+			var e = await Assert.ThrowsAsync<CsvFormatException>(() => ReadRowsAsync(bytes, options, async, password));
+			Assert.Equal("Rows!3:3", e.Location);
+			Assert.Contains("its Row record, which hides it by fDyZero, comes after its cells or a later row's", e.Message);
+		}
+
+		using (var workbook = ExcelWorkbook.Open(new MemoryStream(file)))
+		{
+			using var reader = workbook.OpenReader("Rows", plain with { SkipHiddenRows = true });
+			Assert.Equal("Rows!3:3", Assert.Throws<CsvFormatException>(() => reader.ParallelEnumerate(r => r.GetString(0), 2).ToList()).Location);
+		}
+
+		// Every other read: as the base file's, an area below the late records' rows skipping hidden rows among them, since
+		// rows above an area keep no hidden state that counts.
+		var basis = File.ReadAllBytes(CorpusFiles.PathOf("excel/hidden.xls"));
+		var read = new[]
+		{
+			plain,
+			plain with { Range = "A1:B12" },
+			found,
+			plain with { FillMergedCells = true, Text = ExcelText.Formatted },
+			plain with { SkipHiddenRows = true, Range = "A13:B30" },
+		};
+		foreach (var options in read)
+		{
+			Assert.Equal(await ReadRowsAsync(basis, options, async), await ReadRowsAsync(file, options, async));
+		}
+
+		Assert.Equal(await ReadRowsAsync(file, plain, async), await ReadRowsAsync(encrypted, plain, async, Password));
+		using (var workbook = ExcelWorkbook.Open(new MemoryStream(file)))
+		{
+			using var reader = workbook.OpenReader("Rows", plain);
+			Assert.Equal((await ReadRowsAsync(file, plain, async)).Count, reader.ParallelEnumerate(r => r.GetString(0), 2).Count());
+		}
+	}
+
+	/// <summary>Reads <c>Rows</c> of a workbook to its end: each record's fields joined.</summary>
+	/// <param name="file">The workbook's bytes.</param>
+	/// <param name="options">The reader's options.</param>
+	/// <param name="async">Whether to open and read asynchronously.</param>
+	/// <param name="password">The password to open it with, or <see langword="null"/>.</param>
+	/// <returns>The records.</returns>
+	private static async Task<List<string>> ReadRowsAsync(byte[] file, ExcelReaderOptions options, bool async, string? password = null)
+	{
+		using var workbook = async
+			? await ExcelWorkbook.OpenAsync(new MemoryStream(file), new ExcelReaderOptions { Password = password })
+			: ExcelWorkbook.Open(new MemoryStream(file), new ExcelReaderOptions { Password = password });
+		using var reader = workbook.OpenReader("Rows", options);
+		var records = new List<string>();
+		while (async ? await reader.ReadAsync() : reader.Read())
+		{
+			records.Add(string.Join("|", Enumerable.Range(0, reader.FieldCount).Select(reader.GetString)));
+		}
+
+		return records;
 	}
 
 	/// <summary>Excel's answers about a corpus file.</summary>

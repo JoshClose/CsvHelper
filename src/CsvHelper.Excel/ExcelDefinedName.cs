@@ -19,6 +19,11 @@ namespace CsvHelper.Excel;
 /// intersections, 3-D references (<c>Jan:Dec!$A$1</c>), other workbooks' (<c>[1]Orders!$A$1</c>), <c>#REF!</c> (a name of
 /// a sheet that was deleted), table references (<c>Sales[Qty]</c>), and a chartsheet's.
 /// </para>
+/// <para>
+/// A name and its scope are mostly one name's, but not always: Excel names each unknown built-in name of an <c>.xls</c>
+/// <c>_Builtin0</c>, and its own <c>.xlsx</c> holds several of one sheet, each with its own <see cref="RefersTo"/>; so
+/// two names can be equal but for it (<see cref="ExcelWorkbook.DefinedNames"/>).
+/// </para>
 /// </remarks>
 public sealed class ExcelDefinedName
 {

@@ -27,19 +27,26 @@ namespace CsvHelper.Excel;
 /// <c>Index</c>, <c>DBCell</c> and every other record are passed over (decision 38).
 /// </para>
 /// <para>
-/// <b>Rows</b> (recommendation 35). A row's cells name their row, and its <c>Row</c> record comes before them, in a block of up
-/// to 32 rows' records and then their cells. So the scanner keeps two bitsets of the grid's 65,536 rows from the <c>Row</c>
-/// records: which rows have one, and which of those it hides (a height, <c>miyRw</c>, of 0, or <c>fDyZero</c>, decision 34).
-/// When a cell names a row after the one being read, the rows that have a <c>Row</c> record between them are started first,
-/// in order, each a row without cells, and then the cell's row. A row whose cells come without a <c>Row</c> record is hidden
-/// when the sheet's default row height (<c>DefaultRowHeight.fDyZero</c>) hides the rows it lacks, as Excel hides it
-/// (recommendation 18's answer). At the rows' end, the rows after the last one read that have a <c>Row</c> record are
-/// started too. A <c>Row</c> record of a row already started changes nothing. The <c>Row</c> records must be in order, as
-/// the rows must (decision 35): one not after the one before it (out of order, or repeated) is refused as an <c>.xlsx</c>
-/// refuses its row, once the rows before it are started (<see cref="RowAssembler.StartRow"/>'s "it is not after the row
-/// before it"). No <c>Row</c> record is read twice: the rows begin, with the <c>DxGCol</c> look and the held record's rewind,
-/// before the first record of them is read, and the other rewinds go back to a cell's record or past the rows. A height
-/// is <c>miyRw</c>'s 16 bits as [MS-XLS] has them: only 0 hides (POI writes 0x80FF for "the default height").
+/// <b>Rows</b> (recommendation 35). A row's cells name their row, and its <c>Row</c> record comes before them, in a
+/// block of up to 32 rows' records and then their cells. So the scanner keeps two bitsets of the grid's 65,536 rows
+/// from the <c>Row</c> records: which rows have one, and which of those it hides (a height, <c>miyRw</c>, of 0, or
+/// <c>fDyZero</c>, decision 34). When a cell names a row after the one being read, the rows that have a <c>Row</c>
+/// record between them are started first, in order, each a row without cells, and then the cell's row. A row whose
+/// cells come without a <c>Row</c> record is hidden when the sheet's default row height
+/// (<c>DefaultRowHeight.fDyZero</c>) hides the rows it lacks, as Excel hides it (recommendation 18's answer). At the
+/// rows' end, the rows after the last one read that have a <c>Row</c> record are started too. A <c>Row</c> record of a
+/// row already started, after its cells or a later row's, comes too late: the row was started as the sheet's default
+/// row height has the rows without one. When hidden rows are skipped, one that changes that state (hides a row started
+/// shown, or shows one started hidden) is the row's <see cref="CsvFormatException"/>, since Excel sets the row by it
+/// (session K2's <c>guide-rowafter.xls</c>); otherwise, and in a row above the area, it is passed over, as every other
+/// read's values match Excel's (the user's decision of 2026-12-01); a read that ends before the record never meets it.
+/// Third-party writers may append a <c>Row</c> record after the data when a script hides a row late [from memory]. The
+/// <c>Row</c> records must be in order, as the rows must (decision 35): one not after the one before it (out of order,
+/// or repeated) is refused as an <c>.xlsx</c> refuses its row, once the rows before it are started
+/// (<see cref="RowAssembler.StartRow"/>'s "it is not after the row before it"). No <c>Row</c> record is read twice:
+/// the rows begin, with the <c>DxGCol</c> look and the held record's rewind, before the first record of them is read,
+/// and the other rewinds go back to a cell's record or past the rows. A height is <c>miyRw</c>'s 16 bits as [MS-XLS]
+/// has them: only 0 hides (POI writes 0x80FF for "the default height").
 /// </para>
 /// <para>
 /// <b>Cells.</b> <c>Blank</c> and <c>MulBlank</c> have no value. <c>Number</c>, <c>RK</c> and <c>MulRk</c> (each of its
@@ -130,8 +137,10 @@ internal sealed class XlsSheetScanner : ISheetScanner
 	private readonly bool nullErrors;
 	// Whether ColInfo and DxGCol are read: when hidden columns are skipped, as SheetScanner reads cols only then.
 	private readonly bool readsColumns;
-	// Whether DefaultRowHeight is read: when hidden rows are skipped.
+	// Whether DefaultRowHeight is read, and a late Row record refused: when hidden rows are skipped.
 	private readonly bool readsRows;
+	// The first row whose hidden state counts: the area's, or the sheet's first.
+	private readonly long firstAreaRow;
 	// The rows that have a Row record, and those of them it hides: a bit each, row r's at r - 1.
 	private readonly ulong[] present = new ulong[GridRows / 64];
 	private readonly ulong[] hiddenRows = new ulong[GridRows / 64];
@@ -202,6 +211,7 @@ internal sealed class XlsSheetScanner : ISheetScanner
 		nullErrors = errorCells == ExcelErrorCells.Null;
 		readsColumns = skipHiddenColumns;
 		readsRows = skipHiddenRows;
+		firstAreaRow = layout?.FirstRow ?? 1;
 		if (skipHiddenColumns)
 		{
 			covered = new ulong[GridColumns / 64];
@@ -761,11 +771,16 @@ internal sealed class XlsSheetScanner : ISheetScanner
 	}
 
 	/// <summary>
-	/// Reads a <c>Row</c> record: its row has one, hidden by a height (<c>miyRw</c>) of 0 or <c>fDyZero</c>. A row already
-	/// started keeps what it was started with.
+	/// Reads a <c>Row</c> record: its row has one, hidden by a height (<c>miyRw</c>) of 0 or <c>fDyZero</c>. A record of a row
+	/// already started, after the row's cells or a later row's, is read too late for its row, which was started as the
+	/// sheet's default row height has the rows without one: when hidden rows are skipped, one that changes that state (hides
+	/// a row started shown, or shows one started hidden) is refused, naming the row, since Excel sets the row by it (session
+	/// K2's <c>guide-rowafter.xls</c>); otherwise, and in a row above the area, it is passed over, the row keeping what it
+	/// was started with, which every other read's values don't depend on (the user's decision of 2026-12-01).
 	/// </summary>
 	/// <param name="body">The record's body.</param>
 	/// <exception cref="InvalidDataException">A field is past the record.</exception>
+	/// <exception cref="CsvFormatException">Hidden rows are skipped, and the record comes after its row was started and changes its hidden state.</exception>
 	private void ReadRow(ReadOnlySpan<byte> body)
 	{
 		var row = new Biff8Body(body, records, "a Row");
@@ -775,10 +790,23 @@ internal sealed class XlsSheetScanner : ISheetScanner
 		var height = row.ReadUInt16("height (miyRw)");
 		row.ReadBytes(4, "reserved bytes");
 		var flags = row.ReadByte("flags");
+		var hides = height == 0 || (flags & RowHiddenFlag) != 0;
 		if (number > started)
 		{
 			Set(present, number, true);
-			Set(hiddenRows, number, height == 0 || (flags & RowHiddenFlag) != 0);
+			Set(hiddenRows, number, hides);
+		}
+		else if (readsRows && number >= firstAreaRow && hides != missingRowsHidden)
+		{
+			// The row was started as the sheet's default has the rows without a Row record, which this one changes.
+			var what = !hides ? "shows it, where the sheet's default row height (fDyZero) hides the rows without one"
+				: height == 0 ? "hides it by a height (miyRw) of 0" : "hides it by fDyZero";
+
+			throw rows.Error(
+				records.Offset,
+				$"its Row record, which {what}, comes after its cells or a later row's, and Excel sets the row by it: when hidden rows are skipped, a row's Row record must come before its cells",
+				-1,
+				number);
 		}
 	}
 

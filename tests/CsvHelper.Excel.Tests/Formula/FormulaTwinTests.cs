@@ -170,7 +170,7 @@ public class FormulaTwinTests
 		Assert.True(rendered >= 10, rendered.ToString());
 		CompareNames(
 			workbook,
-			source.Workbook.Names.Select(n => ((n.Flags & Biff12Name.BuiltInFlag) != 0 ? BuiltInNames.FromBiff12(n.Name) : n.Name, Scope(n.Scope), decompiler.Render(n.Formula, n.Extra, FormulaPlace.Name(Scope(n.Scope))))),
+			source.Workbook.Names.Select(n => (BuiltInNames.FromBiff12(n.Name), Scope(n.Scope), decompiler.Render(n.Formula, n.Extra, FormulaPlace.Name(Scope(n.Scope))))),
 			source.Workbook.SheetNames,
 			false);
 	}

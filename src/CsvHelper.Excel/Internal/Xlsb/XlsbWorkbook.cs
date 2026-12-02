@@ -81,14 +81,15 @@ internal sealed class Biff12Name
 /// <b>Names</b> (<c>BrtName</c>): those an <c>.xlsx</c> of the same workbook lists (decision 24). Left out: a newer
 /// function's (<c>fFutureFunction</c>, or a name starting <c>_xlfn.</c>), a <c>LET</c> or <c>LAMBDA</c> parameter's
 /// (<c>_xlpm.</c>), an <c>_xleta.</c> name, and a name with an empty formula, which a formula's undefined name makes. A
-/// built-in name (<c>fBuiltin</c>), stored as its text, gets the <c>_xlnm.</c> prefix an <c>.xlsx</c> stores
-/// (<see cref="BuiltInNames.FromBiff12"/>: <c>Print_Area</c> is <c>_xlnm.Print_Area</c>, <c>Auto_Open</c>
-/// <c>_xlnm.Auto_Open</c>), and a name without the flag keeps its name, whatever its text. Its
-/// text is its formula decompiled (<see cref="FormulaDecompiler"/>, step 15b, which retired decision 23's renderer), at
-/// the name's place, so that a relative reference is from <c>A1</c>; a formula the decompiler refuses gives an empty text,
-/// as the old renderer's did. The tables load before the names, so that a name's <c>PtgList</c> reaches them by id
-/// (recommendation 34). A scope (<c>itab</c>) past the sheets throws, and of two names with one name and scope the first
-/// counts, as in an <c>.xlsx</c>.
+/// name whose text is one of the 14 built-ins' gets the <c>_xlnm.</c> prefix an <c>.xlsx</c> stores, flagged
+/// <c>fBuiltin</c> or not, and any other keeps its text, flagged or not (<see cref="BuiltInNames.FromBiff12"/>:
+/// <c>Print_Area</c> is <c>_xlnm.Print_Area</c>, a flagged <c>Flagged_Name</c> is <c>Flagged_Name</c>, as Excel's
+/// <c>.xlsx</c> has them, sessions K1 and K2). Its text is its formula decompiled (<see cref="FormulaDecompiler"/>,
+/// step 15b, which retired decision 23's renderer), at the name's place, so that a relative reference is from
+/// <c>A1</c>; a formula the decompiler refuses gives an empty text, as the old renderer's did. The tables load before
+/// the names, so that a name's <c>PtgList</c> reaches them by id (recommendation 34). A scope (<c>itab</c>) past the
+/// sheets throws, and of two names with one name and scope the first counts, but every <c>_Builtin0</c>, as in an
+/// <c>.xlsx</c>.
 /// </para>
 /// <para>
 /// <b>Externals.</b> The supporting links (<c>BrtSupSelf</c>, <c>BrtSupSame</c>, <c>BrtSupAddin</c> and <c>BrtSupBookSrc</c>),
@@ -218,7 +219,7 @@ internal sealed class XlsbWorkbook
 
 		// The tables first, so that a name's PtgList reaches them (recommendation 34).
 		var tables = await XlsbTables.LoadAsync(archive, workbook.sheets, limits, async, cancellationToken, windowSize).ConfigureAwait(false);
-		var names = workbook.names.Select(n => new FormulaName((n.Flags & Biff12Name.BuiltInFlag) != 0 ? BuiltInNames.FromBiff12(n.Name) : n.Name, ScopeIndex(n.Scope))).ToList();
+		var names = workbook.names.Select(n => new FormulaName(BuiltInNames.FromBiff12(n.Name), ScopeIndex(n.Scope))).ToList();
 		workbook.Formulas = new FormulaContext(FormulaLayout.Biff12, workbook.sheetNames, names, workbook.Externs, tables);
 		workbook.DefinedNames = workbook.ListNames();
 
@@ -390,7 +391,7 @@ internal sealed class XlsbWorkbook
 	/// <summary>
 	/// Lists the names an <c>.xlsx</c> lists (decision 24), each scoped to its sheet among those listed, with its formula
 	/// decompiled at the name's place, or an empty text when the decompiler refuses it; of two with one name and scope, the
-	/// first.
+	/// first, but every <c>_Builtin0</c> (<see cref="WorkbookPart.FirstOfEach"/>).
 	/// </summary>
 	/// <returns>The names.</returns>
 	/// <exception cref="InvalidDataException">A name's scope is not a sheet's index: at its record.</exception>
@@ -424,7 +425,7 @@ internal sealed class XlsbWorkbook
 			}
 
 			var text = decompiler.Render(name.Formula, name.Extra, FormulaPlace.Name(ScopeIndex(name.Scope))) ?? "";
-			var stored = (name.Flags & Biff12Name.BuiltInFlag) != 0 ? BuiltInNames.FromBiff12(name.Name) : name.Name;
+			var stored = BuiltInNames.FromBiff12(name.Name);
 			defined.Add(new WorkbookName(stored, scope, (name.Flags & Biff12Name.HiddenFlag) != 0, text));
 		}
 

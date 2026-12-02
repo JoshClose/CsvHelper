@@ -1,8 +1,8 @@
 namespace CsvHelper.Excel.Tests.Package;
 
 /// <summary>
-/// Tables: each worksheet's <c>table</c> relationships and their parts, read with the workbook part. Each test loads
-/// synchronously and asynchronously.
+/// Tables: each worksheet's <c>table</c> relationships and their parts, read with the workbook part, a sheet's tables in
+/// their parts' ids' order. Each test loads synchronously and asynchronously.
 /// </summary>
 public class TablePartTests
 {
@@ -51,8 +51,45 @@ public class TablePartTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task ReadsTablesOfEverySheetInTheirRelationshipsOrder(bool async)
+	public async Task ListsASheetsTablesInIdOrder(bool async)
 	{
+		// As Excel lists them, by their parts' ids, as an .xlsb's are (the user's decision of 2026-12-01, after step 15b:
+		// excel/messy.xlsx's relationships and its ids disagree, and Excel's answer is the ids'), nothing more read.
+		static string Part(string name, string? id) =>
+			Table($"name=\"{name}\" displayName=\"{name}\" ref=\"A1:A2\"", "a").Replace("id=\"1\" ", id is null ? "" : $"id=\"{id}\" ");
+		static TestPackage Three(string? a, string? b, string? c) =>
+			TestPackage.Workbook("Data")
+				.Table("xl/worksheets/sheet1.xml", Part("A", a))
+				.Table("xl/worksheets/sheet1.xml", Part("B", b))
+				.Table("xl/worksheets/sheet1.xml", Part("C", c));
+
+		async Task<string[]> NamesAsync(TestPackage package) => [.. (await package.LoadWorkbookAsync(async)).Sheets[0].Tables.Select(t => t.Name)];
+
+		Assert.Equal(["B", "C", "A"], await NamesAsync(Three("3", "1", "2")));
+		Assert.Equal(["A", "C", "B"], await NamesAsync(Three("1", "4294967295", "7")));
+
+		// Two of one id keep the relationships' order, and a table without an id, or with one that isn't a number of 32 bits,
+		// comes after those with one [inferred: no file holds either].
+		Assert.Equal(["C", "A", "B"], await NamesAsync(Three("2", "2", "1")));
+		Assert.Equal(["C", "B", "A"], await NamesAsync(Three(null, "5", "1")));
+		Assert.Equal(["C", "A", "B"], await NamesAsync(Three("x", "-1", "9")));
+		Assert.Equal(["B", "A", "C"], await NamesAsync(Three("4294967296", "1", " 2")));
+
+		// +2 and " 2 ", which xsd:unsignedInt takes (a sign, white space collapsed), go last too [inferred: no file holds them,
+		// and Excel's reading of them is unknown].
+		Assert.Equal(["B", "A", "C"], await NamesAsync(Three("+2", "3", " 2 ")));
+
+		// The ids, as the parts hold them.
+		var tables = (await Three("3", null, "x").LoadWorkbookAsync(async)).Sheets[0].Tables;
+		Assert.Equal(new uint?[] { 3, null, null }, tables.OrderBy(t => t.Name, StringComparer.Ordinal).Select(t => t.Id));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ReadsTablesOfEverySheetInTheirRelationshipsOrderWhenTheirIdsTie(bool async)
+	{
+		// Table() gives every table id 1, so a sheet's tables keep the relationships' order (ListsASheetsTablesInIdOrder).
 		var package = TestPackage.Workbook(new TestSheet("Chart", type: "chartsheet"), new TestSheet("First"), new TestSheet("Second"))
 			.Table("xl/worksheets/sheet3.xml", Table("name=\"B\" displayName=\"B\" ref=\"A1:A2\"", "b"))
 			.Table("xl/worksheets/sheet2.xml", Table("name=\"A\" displayName=\"A\" ref=\"C3:D5\"", "a1", "a2"))

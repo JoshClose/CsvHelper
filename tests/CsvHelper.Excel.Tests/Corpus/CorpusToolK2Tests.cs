@@ -415,10 +415,11 @@ public class CorpusToolK2Tests
 			Assert.Equal(simple.Take(5).Concat(simple.Skip(7).Take(2)), formula.Take(5).Concat(formula.Skip(7).Take(2)));
 		}
 
-		// The library reads the copy, with no scope holding two names of one text (the follow-up's review, R4).
+		// The library reads the copy, with one scope holding three names of one text, _Builtin0 (codes 15, 69 and 70), as
+		// Excel's .xlsx holds them (the follow-up's review's R4, aligned with Excel after step 15b, the user's decision).
 		using var workbook = ExcelWorkbook.Open(new MemoryStream(XlsBook.Compound(patched)));
 		Assert.Equal(ExcelFileFormat.Xls, workbook.Format);
-		Assert.DoesNotContain(workbook.DefinedNames.GroupBy(n => (n.Scope?.Name, n.Name)), g => g.Count() > 1);
+		Assert.Equal([("C D", "_Builtin0", 3)], workbook.DefinedNames.GroupBy(n => (n.Scope?.Name, n.Name)).Where(g => g.Count() > 1).Select(g => (g.Key.Item1, g.Key.Item2, g.Count())));
 		Assert.Contains(workbook.DefinedNames, n => n.Scope?.Name == "A B" && n.Name == "Print_Area");
 	}
 
@@ -589,7 +590,8 @@ public class CorpusToolK2Tests
 		Assert.Equal(14, records.Count(r => r.Type == GuideProbes.Row));
 
 		// Outside the sheet nothing changed; the stream's offsets land; the library reads every sheet's values as the base's,
-		// and takes no Row record after its row's cells for out of order.
+		// and takes no Row record after its row's cells for out of order; skipping hidden rows, it refuses Rows at the first
+		// late Row record that changes its row's hidden state, row 3's (the user's decision of 2026-12-01, after step 15b).
 		var start = records[0].Offset;
 		var end = records[records.Count - 1].Offset + 4;
 		Assert.Equal(stream.Take(start).Concat(stream.Skip(end)), patched.Take(start).Concat(patched.Skip(end)));
@@ -599,6 +601,17 @@ public class CorpusToolK2Tests
 		{
 			Assert.Equal(Read(file, sheet, ExcelFormulas.CachedValue), Read(copy, sheet, ExcelFormulas.CachedValue));
 		}
+
+		using var workbook = ExcelWorkbook.Open(new MemoryStream(copy));
+		using var reader = workbook.OpenReader("Rows", new ExcelReaderOptions { SkipHiddenRows = true });
+		var e = Assert.Throws<CsvFormatException>(() =>
+		{
+			while (reader.Read())
+			{
+			}
+		});
+		Assert.Equal("Rows!3:3", e.Location);
+		Assert.DoesNotContain("rows must be in order", e.Message);
 
 		Assert.Throws<InvalidOperationException>(() => GuideProbes.MoveRowRecordsAfterCells(stream, "Nowhere"));
 	}

@@ -126,6 +126,13 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// The defined names, the workbook's and its sheets', as the workbook lists them, Excel's built-in and hidden ones
 	/// included (<c>Print_Area</c>, <c>_FilterDatabase</c>).
 	/// </summary>
+	/// <remarks>
+	/// Of two names of one name (ignoring case) and one scope, the first is listed, as Excel reads them; but a name can
+	/// repeat where Excel's own <c>.xlsx</c> holds it so: <c>_Builtin0</c>, the name Excel gives each unknown built-in name
+	/// of an <c>.xls</c>, of which a sheet can have several, each with its own <see cref="ExcelDefinedName.RefersTo"/>. So
+	/// a list keyed by name, or by <see cref="ExcelDefinedName.ToString"/>, can meet a key twice; a reader of
+	/// <see cref="ExcelReaderOptions.DefinedName"/> takes the first.
+	/// </remarks>
 	public IReadOnlyList<ExcelDefinedName> DefinedNames { get; }
 
 	/// <summary>
@@ -760,7 +767,8 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <summary>
 	/// Finds a defined name that is a block of cells: <c>Name</c>, the workbook's, or else the one sheet's of that name; or
 	/// <c>Sheet!Name</c>, that sheet's own. Names and sheets are matched ignoring case, and a built-in name's <c>_xlnm.</c>
-	/// prefix is optional.
+	/// prefix is optional. Of several of one name and scope (<c>_Builtin0</c>, as Excel's <c>.xlsx</c> holds them), the
+	/// first counts, and several of one sheet are that one sheet's (step 15b's follow-up's review, B2).
 	/// </summary>
 	/// <param name="text">The name, with or without a sheet's.</param>
 	/// <returns>The name, whose <see cref="ExcelDefinedName.Sheet"/> and <see cref="ExcelDefinedName.Range"/> are set.</returns>
@@ -790,7 +798,8 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 				found = matches.FirstOrDefault(n => n.Scope is null);
 				if (found is null)
 				{
-					var sheets = matches.Where(n => n.Scope is not null).ToList();
+					// One name a sheet: the first of each, so several of one sheet are one sheet's.
+					var sheets = matches.Where(n => n.Scope is not null).GroupBy(n => n.Scope).Select(g => g.First()).ToList();
 					if (sheets.Count > 1)
 					{
 						throw new ArgumentException(

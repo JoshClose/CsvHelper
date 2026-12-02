@@ -37,7 +37,11 @@ public sealed class ExcelSheet
 	/// <summary>What the sheet is: only a <see cref="ExcelSheetKind.Worksheet"/> can be read.</summary>
 	public ExcelSheetKind Kind => Part.Kind;
 
-	/// <summary>The sheet's tables, in the order of its relationships; none for a sheet other than a worksheet.</summary>
+	/// <summary>
+	/// The sheet's tables, by their ids in every format, the order Excel lists them (and the sheet's <c>tableParts</c> in
+	/// every file seen; where the two could differ, the ids decide [inferred]); two of one id in the order of the sheet's
+	/// relationships, and those without one last [inferred]. None for a sheet other than a worksheet, or an <c>.xls</c>'s.
+	/// </summary>
 	public IReadOnlyList<ExcelTable> Tables { get; }
 
 	/// <summary>

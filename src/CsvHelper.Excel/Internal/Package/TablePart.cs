@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -62,6 +63,14 @@ internal sealed class TablePart
 	/// <summary>The columns' names, in order.</summary>
 	public IReadOnlyList<string> Columns { get; }
 
+	/// <summary>
+	/// The table's <c>id</c>, by which a sheet lists its tables (<c>WorkbookPart</c>), or <see langword="null"/> when its part
+	/// has none, or one that isn't digits alone making a number of 32 bits: <c>+2</c> and <c> 2 </c>, which
+	/// <c>xsd:unsignedInt</c> takes, are none too, and go last [inferred: no file holds them]. An <c>.xlsx</c>'s part's
+	/// only: an <c>.xlsb</c>'s table has none here, its id being <c>XlsbTables</c>', which orders its sheet's tables itself.
+	/// </summary>
+	public uint? Id { get; private init; }
+
 	/// <summary>Reads a table part.</summary>
 	/// <param name="archive">The package.</param>
 	/// <param name="partName">The table's part, normalized; it must exist.</param>
@@ -83,6 +92,7 @@ internal sealed class TablePart
 
 			string? displayName = null;
 			string? name = null;
+			uint? id = null;
 			ExcelRange? range = null;
 			var headerRowCount = 1;
 			var totalsRowCount = 0;
@@ -96,6 +106,11 @@ internal sealed class TablePart
 				else if (attributes.IsName("name"u8))
 				{
 					name = attributes.DecodeValue();
+				}
+				else if (attributes.IsName("id"u8))
+				{
+					// As when it was ignored, a bad id is no error: one that isn't a number is none.
+					id = uint.TryParse(attributes.DecodeValue(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
 				}
 				else if (attributes.IsName("ref"u8))
 				{
@@ -139,7 +154,7 @@ internal sealed class TablePart
 				await scanner.SkipElementAsync(async, cancellationToken).ConfigureAwait(false);
 			}
 
-			return new TablePart(partName, tableName, range!.Value, headerRowCount, totalsRowCount, [.. columns]);
+			return new TablePart(partName, tableName, range!.Value, headerRowCount, totalsRowCount, [.. columns]) { Id = id };
 		}
 		finally
 		{

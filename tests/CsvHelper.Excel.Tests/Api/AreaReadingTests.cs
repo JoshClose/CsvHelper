@@ -1,5 +1,7 @@
 using System.Data;
 using System.Globalization;
+using CsvHelper.Excel.Tests.Biff;
+using CsvHelper.Excel.Tests.Corpus;
 using CsvHelper.Excel.Tests.Package;
 using CsvHelper.Linq;
 
@@ -250,6 +252,60 @@ public class AreaReadingTests
 			using var reader = await workbook.OpenReaderAsync(async, new ExcelReaderOptions { DefinedName = name, Csv = new() { HasHeader = false } });
 			Assert.Equal("Quarterly report", (await reader.ReadAllAsync(async))[0]);
 		}
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ReadsTheFirstOfSeveralBuiltin0OfOneSheet(bool async)
+	{
+		// Excel's own .xlsx holds several _Builtin0 of one sheet (session K2's builtin-codes-more.xls), which the lists keep: a
+		// lookup takes the first, and several of one sheet are one sheet's (the post-15b review, B2). The first is a block and
+		// the others constants, so a lookup that took another would say it is no block of cells.
+		var xlsx = TestPackage.Workbook(new TestSheet("Data"), new TestSheet("Other"))
+			.DefinedNames(
+				"<definedName name=\"_Builtin0\" localSheetId=\"0\">Data!$A$1:$B$2</definedName>",
+				"<definedName name=\"_Builtin0\" localSheetId=\"0\">2</definedName>",
+				"<definedName name=\"_Builtin0\" localSheetId=\"0\">3</definedName>");
+		var names = new byte[][]
+		{
+			BiffBuilder.Name(0, 0, "_Builtin0", BiffBuilder.Area3d(0, 0, 1, 0, 1)),
+			BiffBuilder.Name(0, 0, "_Builtin0", BiffBuilder.Integer(2)),
+			BiffBuilder.Name(0, 0, "_Builtin0", BiffBuilder.Integer(3)),
+		};
+		var xlsb = XlsbPackage.Create(XlsbPackage.Workbook([BiffBuilder.BundleSheet(0, "rId1", "Data")], [(0, 0, 0)], names), null, null, "worksheet")
+			.Set("xl/worksheets/sheet1.bin", Xlsb.XlsbSheetScannerTests.SheetOf());
+		var globals = XlsGlobals.Of("Data") with
+		{
+			Externals = BiffBuilder.Concat(XlsBook.Record(Biff8Type.SupportingBook, XlsBook.SelfBook(1)), XlsBook.Record(Biff8Type.ExternSheet, XlsBook.ExternSheets((0, 0, 0)))),
+			Names =
+			[
+				XlsBook.Name(Biff8Name.BuiltInFlag, 1, XlsBook.BuiltIn(15), XlsBook.Ref3d(0, 0, 0)),
+				XlsBook.Name(Biff8Name.BuiltInFlag, 1, "E", BiffBuilder.Integer(2)),
+				XlsBook.Name(Biff8Name.BuiltInFlag, 1, "F", BiffBuilder.Integer(3)),
+			],
+		};
+		var xls = XlsBook.Compound(XlsBook.Stream(globals, XlsBook.EmptySheet()));
+		foreach (var file in new[] { xlsx.ToArray(), xlsb.ToArray(), xls })
+		{
+			using var workbook = async ? await ExcelWorkbook.OpenAsync(new MemoryStream(file)) : ExcelWorkbook.Open(new MemoryStream(file));
+			Assert.Equal(3, workbook.DefinedNames.Count(n => n.Name == "_Builtin0"));
+			foreach (var name in new[] { "_Builtin0", "Data!_Builtin0", "_BUILTIN0" })
+			{
+				using var reader = await workbook.OpenReaderAsync(async, new ExcelReaderOptions { DefinedName = name, Csv = new() { HasHeader = false } });
+				Assert.Empty(await reader.ReadAllAsync(async));
+			}
+		}
+
+		// Of two sheets, each listed once, in the order the workbook lists its names, as Excel's builtin-codes-more.xls has
+		// them (three of C D, then one of A B).
+		using var codes = async ? await ExcelWorkbook.OpenAsync(CorpusFiles.PathOf("excel/builtin-codes-more.xls")) : ExcelWorkbook.Open(CorpusFiles.PathOf("excel/builtin-codes-more.xls"));
+		var e = await Assert.ThrowsAsync<ArgumentException>(() => codes.OpenReaderAsync(async, new ExcelReaderOptions { DefinedName = "_Builtin0" }));
+		Assert.StartsWith("The defined name \"_Builtin0\" is a name of several sheets: 'C D'!_Builtin0, 'A B'!_Builtin0. Give one of them, such as 'C D'!_Builtin0.", e.Message);
+
+		// C D's first, Data!$A$1:$A$3 (code 15's), three rows of Data.
+		using var first = await codes.OpenReaderAsync(async, new ExcelReaderOptions { DefinedName = "'C D'!_Builtin0", Csv = new() { HasHeader = false } });
+		Assert.Equal(3, (await first.ReadAllAsync(async)).Count);
 	}
 
 	[Theory]

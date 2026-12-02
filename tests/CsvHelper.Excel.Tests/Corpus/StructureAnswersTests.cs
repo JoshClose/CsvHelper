@@ -64,6 +64,24 @@ public class StructureAnswersTests
 
 	[Theory]
 	[MemberData(nameof(ExcelAnswersTests.AnsweredWorkbooks), MemberType = typeof(ExcelAnswersTests))]
+	public void ListsTheTablesInExcelsOrder(string file)
+	{
+		// By sheet in tab order, then by each table's id, as the sheet's tableParts lists them in every corpus file (the user's
+		// decision of 2026-12-01, after step 15b): excel/messy.xlsx's Sales, NoHeader, Wrapped and Away, where its relationships
+		// give Wrapped, NoHeader, Sales, Away.
+		var answers = ExcelAnswers.Load(file)!;
+		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		if (workbook.Format == ExcelFileFormat.Xls)
+		{
+			// Decision 37: an .xls lists no tables (XlsCorpusTests).
+			return;
+		}
+
+		Assert.Equal(answers.Tables.Select(t => (t.Sheet, t.DisplayName)), workbook.Tables.Select(t => (t.Sheet.Name, t.Name)));
+	}
+
+	[Theory]
+	[MemberData(nameof(ExcelAnswersTests.AnsweredWorkbooks), MemberType = typeof(ExcelAnswersTests))]
 	public void ReadsTheNamesAsExcelDoes(string file)
 	{
 		var answers = ExcelAnswers.Load(file)!;

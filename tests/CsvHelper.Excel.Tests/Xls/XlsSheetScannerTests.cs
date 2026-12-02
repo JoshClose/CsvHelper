@@ -165,6 +165,66 @@ public class XlsSheetScannerTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
+	public async Task RefusesALateRowRecordThatChangesARowsHiddenStateWhenHiddenRowsAreSkipped(bool async)
+	{
+		// The user's decision of 2026-12-01 (session K2's guide-rowafter.xls, where Excel sets rows by Row records after their
+		// cells): a Row record of a row already started that changes the state the row was started with, the sheet's default,
+		// is the row's error when hidden rows are skipped; every other read passes it over, its values Excel's.
+		var cells = Enumerable.Range(0, 3).Select(r => Rec(Biff8Type.Rk, XlsSheets.RkCell(r, 0, ((uint)r + 1 << 2) | 2))).ToArray();
+		var hidingDefault = Rec(Biff8Type.DefaultRowHeight, XlsSheets.DefaultRowHeight(missingRowsHidden: true));
+		string[] all = ["1: number:1", "2: number:2", "3: number:3"];
+
+		async Task<List<string>> ReadsAsync(byte[] sheet, bool skipHiddenRows = false, SheetLayout? layout = null)
+		{
+			var (records, error) = await ReadAsync(sheet, async, skipHiddenRows: skipHiddenRows, layout: layout);
+			Assert.Null(error);
+
+			return records;
+		}
+
+		// Hides by a height of 0, after the row's cells: refused when hidden rows are skipped; read as before otherwise.
+		var hiding = Sheet([.. cells, Rec(Biff8Type.Row, XlsSheets.Row(0)), Rec(Biff8Type.Row, XlsSheets.Row(1, height: 0))]);
+		var e = Assert.IsType<CsvFormatException>((await ReadAsync(hiding, async, skipHiddenRows: true)).Error);
+		Assert.Equal(("Data!2:2", 2L), (e.Location, e.LineNumber));
+		Assert.EndsWith(
+			"its Row record, which hides it by a height (miyRw) of 0, comes after its cells or a later row's, and Excel sets the row by it: when hidden rows are skipped, a row's Row record must come before its cells.",
+			e.Message);
+		Assert.Equal(all, await ReadsAsync(hiding));
+
+		// Hides by fDyZero, of the row being read; and a row without cells, after a later row's.
+		e = Assert.IsType<CsvFormatException>((await ReadAsync(Sheet([.. cells, Rec(Biff8Type.Row, XlsSheets.Row(2, hidden: true))]), async, skipHiddenRows: true)).Error);
+		Assert.Equal("Data!3:3", e.Location);
+		Assert.Contains("which hides it by fDyZero,", e.Message);
+		var empty = Sheet(cells[0], cells[2], Rec(Biff8Type.Row, XlsSheets.Row(1, hidden: true)));
+		Assert.Equal("Data!2:2", Assert.IsType<CsvFormatException>((await ReadAsync(empty, async, skipHiddenRows: true)).Error).Location);
+		Assert.Equal(["1: number:1", "3: number:3"], await ReadsAsync(empty));
+
+		// Shows a row the sheet's default hides (the review's B1): refused when hidden rows are skipped, where the row was
+		// started hidden; read as before otherwise.
+		var showing = Sheet([hidingDefault, .. cells, Rec(Biff8Type.Row, XlsSheets.Row(0, hidden: true)), Rec(Biff8Type.Row, XlsSheets.Row(1))]);
+		e = Assert.IsType<CsvFormatException>((await ReadAsync(showing, async, skipHiddenRows: true)).Error);
+		Assert.Equal("Data!2:2", e.Location);
+		Assert.Contains("which shows it, where the sheet's default row height (fDyZero) hides the rows without one,", e.Message);
+		Assert.Equal(all, await ReadsAsync(showing));
+
+		// A late record that changes nothing is passed over everywhere: shown under a default that shows, hidden under one that
+		// hides, a custom height among them.
+		var same = Sheet([.. cells, Rec(Biff8Type.Row, XlsSheets.Row(0)), Rec(Biff8Type.Row, XlsSheets.Row(1, height: 600, custom: true)), Rec(Biff8Type.Row, XlsSheets.Row(2))]);
+		Assert.Equal(all, await ReadsAsync(same, skipHiddenRows: true));
+		var sameHidden = Sheet([hidingDefault, .. cells, Rec(Biff8Type.Row, XlsSheets.Row(0, hidden: true)), Rec(Biff8Type.Row, XlsSheets.Row(1, height: 0))]);
+		Assert.Empty(await ReadsAsync(sameHidden, skipHiddenRows: true));
+
+		// An area: a row above it is passed over, its hidden state unused; a row in it is refused.
+		var area = SheetLayout.Of(ExcelRange.Parse("A2:A3"));
+		var above = Sheet([.. cells, Rec(Biff8Type.Row, XlsSheets.Row(0, height: 0))]);
+		Assert.Equal(["2: number:2", "3: number:3"], await ReadsAsync(above, skipHiddenRows: true, layout: area));
+		Assert.Equal("Data!2:2", Assert.IsType<CsvFormatException>((await ReadAsync(hiding, async, skipHiddenRows: true, layout: area)).Error).Location);
+		Assert.Equal(["2: number:2", "3: number:3"], await ReadsAsync(hiding, layout: area));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
 	public async Task HidesARowByAHeightOfZeroAlone(bool async)
 	{
 		// miyRw's 16 bits as [MS-XLS] has them: 0x8000 (bit 15 alone) and POI's 0x80FF ("the default height") don't hide; 0 does.

@@ -11,7 +11,7 @@ namespace CsvHelper.Excel;
 /// A defined name of an <c>.xls</c>'s globals (<c>Lbl</c>, [MS-XLS] 2.4.150), every one of them, the hidden ones a formula's
 /// newer functions and parameters make included: a formula's <c>PtgName</c> indexes them all, so the formula decompiler
 /// (Phase 10's step 15) reads this table, where <see cref="WorkbookName"/> lists what Excel lists. Its fields are as the
-/// record stores them, but a built-in's name, which <see cref="BuiltInNames.FromBiff8"/> names.
+/// record stores them, but the name, which <see cref="BuiltInNames.FromBiff8"/> names.
 /// </summary>
 internal sealed class Biff8Name
 {
@@ -24,7 +24,7 @@ internal sealed class Biff8Name
 	/// <summary>Creates the name.</summary>
 	/// <param name="flags">The name's flags.</param>
 	/// <param name="scope">The sheet whose own name it is, 1-based among the workbook's <c>BoundSheet8</c>s (<c>itab</c>), or 0 for the workbook's.</param>
-	/// <param name="name">The name; a built-in's by <see cref="BuiltInNames.FromBiff8"/> (<c>_xlnm.Print_Area</c> for code 6).</param>
+	/// <param name="name">The name, by <see cref="BuiltInNames.FromBiff8"/> (<c>_xlnm.Print_Area</c> for code 6).</param>
 	/// <param name="formula">The formula's tokens (<c>rgce</c>), BIFF8's.</param>
 	/// <param name="extra">The formula's extra data, such as an array's values: what follows the tokens.</param>
 	/// <param name="offset">The record's offset in the <c>Workbook</c> stream, for errors.</param>
@@ -45,9 +45,9 @@ internal sealed class Biff8Name
 	public int Scope { get; }
 
 	/// <summary>
-	/// The name as stored; a built-in's (<see cref="BuiltInFlag"/>) by <see cref="BuiltInNames.FromBiff8"/>: as Excel's
-	/// <c>.xlsx</c> names it where a probe shows it (<c>_xlnm.Print_Area</c> for code 6), by the rule's own reading where none
-	/// does, and as stored for R2's cases.
+	/// The name, by <see cref="BuiltInNames.FromBiff8"/> from what is stored and <see cref="BuiltInFlag"/>: as Excel's
+	/// <c>.xlsx</c> names it where a probe shows it (<c>_xlnm.Print_Area</c> for code 6, <c>Print_AreaRest</c> for code 6
+	/// and <c>Rest</c>), and by the rule's inference where none does.
 	/// </summary>
 	public string Name { get; }
 
@@ -65,7 +65,7 @@ internal sealed class Biff8Name
 /// The globals of an <c>.xls</c>'s <c>Workbook</c> stream (Phase 10's step 12), as <see cref="XlsbWorkbook"/> reads an
 /// <c>.xlsb</c>'s workbook part: the sheets in tab order with their kinds and substreams, the 1904 date system, the defined
 /// names, the cells' formats, and where the shared strings are, read once, at the open. For the formula decompiler (step 15)
-/// it also keeps every name, a built-in's named by <see cref="BuiltInNames.FromBiff8"/>, and the extern sheets, and makes the
+/// it also keeps every name, named by <see cref="BuiltInNames.FromBiff8"/>, and the extern sheets, and makes the
 /// workbook's formula context (<see cref="Formulas"/>) once, which the names' texts and the sheets' scanners render through.
 /// </summary>
 /// <remarks>
@@ -93,16 +93,17 @@ internal sealed class Biff8Name
 /// <b>Names</b> (<c>Lbl</c>): those an <c>.xlsx</c> of the same workbook lists (decision 24): a newer function's
 /// (<c>_xlfn.</c>), a parameter's (<c>_xlpm.</c>), an <c>_xleta.</c> name and a name with no formula are left out. A
 /// built-in name (<c>fBuiltin</c>), stored as a one-character code, is named by one rule with the <c>.xlsb</c>'s
-/// (<see cref="BuiltInNames.FromBiff8"/>): codes 0 to 13 by [MS-XLS] 2.5.124's table with <c>_xlnm.</c>, as Excel's
-/// <c>.xlsx</c> names them (<c>_xlnm.Print_Area</c> for 6, <c>_xlnm.Auto_Open</c> for 1); a code past 13, a longer
-/// name's first character taken for its code, <c>_Builtin0</c> and the rest of the name, as probe A shows for 14, 70
-/// and 80 and as the rule reads the untried ones (the user's choice, for session K2 to check); and R2's two <c>.xls</c>
-/// cases as stored, "a flagged <c>.xls</c> name longer than one character whose first character is a code 0 to 13" and
-/// "codes 15 to 69" alone. Its scope, 1-based among the <c>BoundSheet8</c>s (VBA modules counted), is remapped to the
-/// listed sheets. Its text is its formula decompiled (<see cref="FormulaDecompiler"/>, BIFF8's layout; step 15b, which
-/// retired decision 23's renderer) at the name's place, so that a relative reference is from <c>A1</c> and wraps at the
-/// <c>.xls</c> grid; a formula the decompiler refuses gives an empty text, as the old renderer's did. A scope past the
-/// sheets throws, and of two names with one name and scope the first counts.
+/// (<see cref="BuiltInNames.FromBiff8"/>), as Excel's <c>.xlsx</c> names it (sessions K1 and K2): codes 0 to 13 alone by
+/// [MS-XLS] 2.5.124's table with <c>_xlnm.</c> (<c>_xlnm.Print_Area</c> for 6, <c>_xlnm.Auto_Open</c> for 1); a longer
+/// name whose first character is a code 0 to 13, the code's text and the rest (<c>Print_AreaRest</c>); any other code,
+/// a longer name's first character taken for its code, <c>_Builtin0</c> and the rest of the name; and a name without
+/// the flag whose text is a built-in's, <c>_xlnm.</c> and the text. Its scope, 1-based among the <c>BoundSheet8</c>s
+/// (VBA modules counted), is remapped to the listed sheets. Its text is its formula decompiled
+/// (<see cref="FormulaDecompiler"/>, BIFF8's layout; step 15b, which retired decision 23's renderer) at the name's
+/// place, so that a relative reference is from <c>A1</c> and wraps at the <c>.xls</c> grid; a formula the decompiler
+/// refuses gives an empty text, as the old renderer's did. A scope past the sheets throws, and of two names with one name and
+/// scope the first counts, but every <c>_Builtin0</c>, as Excel's <c>.xlsx</c> holds them
+/// (<see cref="WorkbookPart.FirstOfEach"/>).
 /// </para>
 /// <para>
 /// <b>Formats</b>: each <c>XF</c>'s number format, in order, every <c>XF</c> (style ones included, since a cell's
@@ -685,11 +686,7 @@ internal sealed class XlsWorkbook
 		}
 
 		var high = (name.ReadByte("name's flags") & 1) != 0;
-		var text = name.ReadString(count, high, "name");
-		if ((flags & Biff8Name.BuiltInFlag) != 0)
-		{
-			text = BuiltInNames.FromBiff8(text);
-		}
+		var text = BuiltInNames.FromBiff8(name.ReadString(count, high, "name"), (flags & Biff8Name.BuiltInFlag) != 0);
 
 		var formula = name.ReadBytes(tokens, "formula (rgce)");
 		names.Add(new Biff8Name(flags, scope, text, formula, name.ReadRest(), records.Offset));
@@ -698,7 +695,7 @@ internal sealed class XlsWorkbook
 	/// <summary>
 	/// Lists the names an <c>.xlsx</c> lists (decision 24), each scoped to its sheet among those listed, with its formula
 	/// decompiled at the name's place, or an empty text when the decompiler refuses it; of two with one name and scope, the
-	/// first.
+	/// first, but every <c>_Builtin0</c> (<see cref="WorkbookPart.FirstOfEach"/>).
 	/// </summary>
 	/// <param name="streamName">The stream's name, for errors.</param>
 	/// <returns>The names.</returns>

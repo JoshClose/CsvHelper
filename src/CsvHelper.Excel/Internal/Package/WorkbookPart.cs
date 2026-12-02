@@ -144,9 +144,10 @@ internal readonly struct MainPart
 /// </para>
 /// <para>
 /// A defined name without a <c>name</c>, or whose <c>localSheetId</c> is not a sheet's index, throws
-/// <see cref="InvalidDataException"/>; of two names with one name (ignoring case) and one scope, the first counts. A
-/// worksheet's tables come from its <c>table</c> relationships whose parts exist, not from its <c>tableParts</c>, which
-/// comes after its rows: finding that would inflate every sheet.
+/// <see cref="InvalidDataException"/>; of two names with one name (ignoring case) and one scope, the first counts, but
+/// every <c>_Builtin0</c> (<see cref="FirstOfEach"/>). A worksheet's tables come from its <c>table</c> relationships whose
+/// parts exist, in their parts' <c>id</c>s' order, Excel's (<see cref="InIdOrder"/>), not from its <c>tableParts</c>,
+/// which comes after its rows: finding that would inflate every sheet.
 /// </para>
 /// </remarks>
 internal sealed class WorkbookPart
@@ -316,7 +317,10 @@ internal sealed class WorkbookPart
 
 	/// <summary>
 	/// Keeps the first of each defined name, as Excel reads them: of two names with one name, ignoring case, and one scope,
-	/// the first counts.
+	/// the first counts; but every <c>_Builtin0</c> (ignoring case, as the rest) is kept, the name Excel gives an
+	/// <c>.xls</c>'s unknown built-in code, which Excel's <c>.xlsx</c> holds and its answers list three of in one scope
+	/// (session K2's <c>builtin-codes-more.xls</c>, the user's decision of 2026-12-01). Any other repeated name,
+	/// <c>_Builtin0</c> and more among them, keeps the first [inferred: untried].
 	/// </summary>
 	/// <param name="names">The names, in the order the workbook part lists them.</param>
 	/// <returns>The names kept, in order.</returns>
@@ -326,7 +330,7 @@ internal sealed class WorkbookPart
 		var kept = new List<WorkbookName>(names.Count);
 		foreach (var name in names)
 		{
-			if (seen.Add((name.Name, name.LocalSheetId ?? -1)))
+			if (seen.Add((name.Name, name.LocalSheetId ?? -1)) || string.Equals(name.Name, BuiltInNames.Unknown, StringComparison.OrdinalIgnoreCase))
 			{
 				kept.Add(name);
 			}
@@ -521,9 +525,58 @@ internal sealed class WorkbookPart
 
 			if (tables is not null)
 			{
-				sheet.Tables = tables;
+				sheet.Tables = InIdOrder(tables);
 			}
 		}
+	}
+
+	/// <summary>
+	/// Orders a worksheet's tables by their parts' <c>id</c>s, as an <c>.xlsb</c>'s are (the user's decision of 2026-12-01,
+	/// after step 15b): Excel's order, where the relationships part's may differ (<c>excel/messy.xlsx</c>'s relationships
+	/// list Wrapped, NoHeader, Sales and Away, its ids and Excel's answer Sales, NoHeader, Wrapped and Away), and nothing more
+	/// to read, the table parts being read already.
+	/// </summary>
+	/// <remarks>
+	/// The sheet's <c>tableParts</c> lists its tables in the order of their ids in every corpus file; where the two would
+	/// differ (a table moved from another sheet keeps its id, say), the ids decide [inferred: no file shows them differ]. Two
+	/// tables of one id keep the relationships' order, and a table without an id, or with one that isn't a number, comes
+	/// after those with one [inferred: no file holds either].
+	/// </remarks>
+	/// <param name="tables">The tables, in the relationships' order.</param>
+	/// <returns>The tables in order.</returns>
+	private static List<TablePart> InIdOrder(List<TablePart> tables)
+	{
+		if (tables.Count < 2)
+		{
+			return tables;
+		}
+
+		var order = new int[tables.Count];
+		for (var i = 0; i < order.Length; i++)
+		{
+			order[i] = i;
+		}
+
+		// By id, the tables without one last, and by place where ids tie: a total order, so the unstable sort keeps ties.
+		Array.Sort(order, (a, b) =>
+		{
+			var x = tables[a].Id;
+			var y = tables[b].Id;
+			if (x != y)
+			{
+				return x is null ? 1 : y is null ? -1 : x.Value.CompareTo(y.Value);
+			}
+
+			return a.CompareTo(b);
+		});
+
+		var ordered = new List<TablePart>(tables.Count);
+		foreach (var index in order)
+		{
+			ordered.Add(tables[index]);
+		}
+
+		return ordered;
 	}
 
 	/// <summary>Reads a <c>sheet</c> element: its name, state and relationship, and from that its kind and part.</summary>

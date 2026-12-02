@@ -69,7 +69,9 @@ public sealed record ExcelReaderOptions
 	/// <remarks>
 	/// <c>Data</c> is the workbook's name <c>Data</c>, or else the one sheet's name <c>Data</c>; <c>Orders!Data</c> (quoted
 	/// as Excel quotes the sheet's name) is that sheet's own. Excel's built-in names go without their <c>_xlnm.</c> prefix,
-	/// such as <c>Orders!Print_Area</c>. Names are matched ignoring case, as Excel matches them.
+	/// such as <c>Orders!Print_Area</c>. Names are matched ignoring case, as Excel matches them. Where a name repeats in one
+	/// scope (<c>_Builtin0</c>, as Excel's own <c>.xlsx</c> holds several; see <see cref="ExcelWorkbook.DefinedNames"/>), the
+	/// first is read, and several of one sheet are that one sheet's.
 	/// </remarks>
 	public string? DefinedName { get; init; }
 

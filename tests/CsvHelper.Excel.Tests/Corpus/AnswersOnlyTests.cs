@@ -6,15 +6,16 @@ namespace CsvHelper.Excel.Tests.Corpus;
 /// Session K2's binary workbooks whose only oracle is Excel's answers (<c>CorpusSets.AnswersOnly</c>, which step 17a's
 /// other readers leave out): CsvHelper.Excel reads each cell, hidden row and column and merged range as Excel's answer
 /// has it, but the differences listed. The three copies of an error byte outside the table, which CsvHelper.Excel refuses
-/// (decision 29), are <see cref="GuideAnswersTests"/>'s, which pins each refusal beside Excel's answer; so is the late
-/// <c>Row</c> records' copy's hidden rows.
+/// (decision 29), are <see cref="GuideAnswersTests"/>'s, which pins each refusal beside Excel's answer; so are the late
+/// <c>Row</c> records' copy's hidden rows, which CsvHelper.Excel refuses to skip at the first late record that changes
+/// a row's hidden state, its cells read here as Excel's (the user's decision of 2026-12-01).
 /// </summary>
 public class AnswersOnlyTests
 {
 	/// <summary>The copies whose cells CsvHelper.Excel refuses, by decision 29: <see cref="GuideAnswersTests"/>'s.</summary>
 	private static readonly string[] Refused = ["excel/guide-error01.xls", "excel/guide-error2c.xls", "excel/guide-errorff.xls"];
 
-	/// <summary>The copy whose hidden rows CsvHelper.Excel reads otherwise today: <see cref="GuideAnswersTests"/>'s.</summary>
+	/// <summary>The copy whose hidden rows CsvHelper.Excel refuses to skip at a late <c>Row</c> record: <see cref="GuideAnswersTests"/>'s.</summary>
 	private const string RowAfter = "excel/guide-rowafter.xls";
 
 	/// <summary>

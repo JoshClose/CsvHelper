@@ -26,12 +26,16 @@ public class XlsbWorkbookTests
 		{ "excel/hidden.xlsb", "excel/hidden.xlsx" },
 		{ "excel/builtin-names.xlsb", "excel/builtin-names.xlsx" },
 		{ "excel/builtin-texts.xlsb", "excel/builtin-texts.xlsx" },
+		{ "excel/builtin-texts-more.xlsb", "excel/builtin-texts-more.xlsx" },
 		{ "excel/catalog.xlsb", "excel/catalog.xlsx" },
 		{ "excel/fidelity.xlsb", "excel/fidelity.xlsx" },
 	};
 
 	/// <summary>Probe A's patched <c>.xlsb</c>: Excel's <c>builtin-names.xlsb</c> with the 14 texts added, flagged, after Excel's names.</summary>
 	private const string PatchedCopy = "excel/builtin-texts.xlsb";
+
+	/// <summary>Session K2's names probe's <c>.xlsb</c>: probe A with three names added, flagged or not, each with a range of its own.</summary>
+	private const string MoreCopy = "excel/builtin-texts-more.xlsb";
 
 	[Theory]
 	[MemberData(nameof(Twins))]
@@ -67,8 +71,8 @@ public class XlsbWorkbookTests
 			var names = expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text));
 			var ours = source.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text));
 			Assert.Equal(
-				file == PatchedCopy ? names.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.LocalSheetId ?? -1) : names,
-				file == PatchedCopy ? ours.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.LocalSheetId ?? -1) : ours);
+				file is PatchedCopy or MoreCopy ? names.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.LocalSheetId ?? -1) : names,
+				file is PatchedCopy or MoreCopy ? ours.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.LocalSheetId ?? -1) : ours);
 		}
 	}
 
@@ -211,9 +215,10 @@ public class XlsbWorkbookTests
 			BiffBuilder.Name(0, 0, "Print_Titles", BiffBuilder.Area3d(0, 0, 0, 0, 16383)),
 		};
 
-		// Each of the 14 texts Excel's own save flags (session K1's probe A), as the workbook's: _xlnm. and the text. As before
-		// and unprobed (K1's review, R2), a flagged text that isn't one of them gets _xlnm. too, and a built-in's text without
-		// the flag is no built-in, a name apart from the built-in of that text.
+		// Each of the 14 texts Excel's own save flags (session K1's probe A), as the workbook's: _xlnm. and the text. As Excel
+		// reads them (session K2, K1's review's R2, the user's decision of 2026-12-01): a flagged text that isn't one of them is
+		// plain, and a built-in's text without the flag is the built-in (Print_Area shown; Print_Titles and Auto_Open here
+		// inferred), the unflagged Auto_Open repeating the flagged one, whose name and scope come first.
 		using var probe = await XlsbPackage.OpenFileAsync("excel/builtin-names.xlsb", false);
 		var texts = probe.Workbook.Names.Where(n => (n.Flags & Biff12Name.BuiltInFlag) != 0).Select(n => n.Name).Distinct(StringComparer.Ordinal).ToList();
 		Assert.Equal(14, texts.Count);
@@ -224,14 +229,15 @@ public class XlsbWorkbookTests
 
 		Assert.Equal(
 			[
-				"_xlnm.Print_Area 0 shown =Data!$A$1:$D$10", "_xlnm._FilterDatabase 0 hidden =Data!$A$1:$C$10", "Print_Titles 0 shown =Data!$1:$1",
-				.. texts.Select(t => $"_xlnm.{t} workbook shown =1"), "_xlnm.Not_Built_In workbook shown =2", "Auto_Open workbook shown =3",
+				"_xlnm.Print_Area 0 shown =Data!$A$1:$D$10", "_xlnm._FilterDatabase 0 hidden =Data!$A$1:$C$10", "_xlnm.Print_Titles 0 shown =Data!$1:$1",
+				.. texts.Select(t => $"_xlnm.{t} workbook shown =1"), "Not_Built_In workbook shown =2",
 			],
 			source.DefinedNames.Select(Describe));
+		Assert.Equal(["_xlnm.Auto_Open", "_xlnm.Auto_Open"], source.Workbook.Names.Where(n => n.Name == "Auto_Open").Select(n => BuiltInNames.FromBiff12(n.Name)));
 
 		// As the workbook lists them: the prefix gone.
 		using var workbook = new ExcelWorkbook(source, ExcelReaderOptions.Default, false);
-		Assert.Equal(["Print_Area", "_FilterDatabase", "Print_Titles", .. texts, "Not_Built_In", "Auto_Open"], workbook.DefinedNames.Select(n => n.Name));
+		Assert.Equal(["Print_Area", "_FilterDatabase", "Print_Titles", .. texts, "Not_Built_In"], workbook.DefinedNames.Select(n => n.Name));
 		Assert.Equal("A1:D10", workbook.DefinedNames[0].Range.ToString());
 	}
 
