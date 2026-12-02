@@ -144,6 +144,58 @@ public class MetadataTests
 	}
 
 	[Theory]
+	[MemberData(nameof(CorpusFiles.BinaryData), MemberType = typeof(CorpusFiles))]
+	public async Task ReadsEachBinaryWorkbooksMetadata(string file)
+	{
+		// Phase 10's step 17b (recommendation 39): each readable .xlsb and .xls, an encrypted .xls with its password, the same
+		// opened synchronously and asynchronously: its sheets with their dimensions, its tables, and its names with the blocks
+		// they refer to, each table's and each block's sheet one of its own; an .xls lists no tables (decision 37); the
+		// dimensions read are kept once it is disposed; and an .xlsb's dimensions are its .xlsx twin's, as XlsCorpusTests checks
+		// an .xls's (no .xlsb twin has an empty worksheet, which an .xls states as none where its .xlsx states A1).
+		static List<string> Metadata(ExcelWorkbook workbook) =>
+		[
+			.. workbook.Sheets.Select(s => $"sheet {s.Name} {s.Kind} {s.Dimension?.ToString() ?? "-"}"),
+			.. workbook.Tables.Select(t => "table " + Describe(t)),
+			.. workbook.DefinedNames.Select(n => "name " + Describe(n)),
+		];
+
+		List<string> expected;
+		List<string?> dimensions;
+		var workbook = CorpusFiles.OpenWorkbook(file);
+		using (workbook)
+		{
+			expected = Metadata(workbook);
+			Assert.All(workbook.Tables, t => Assert.Same(workbook.Sheets[t.Sheet.Index], t.Sheet));
+			Assert.All(workbook.DefinedNames.Where(n => n.Sheet is not null), n => Assert.Same(workbook.Sheets[n.Sheet!.Index], n.Sheet));
+			Assert.All(workbook.DefinedNames.Where(n => n.Scope is not null), n => Assert.Same(workbook.Sheets[n.Scope!.Index], n.Scope));
+			if (workbook.Format == ExcelFileFormat.Xls)
+			{
+				Assert.Empty(workbook.Tables);
+			}
+
+			dimensions = [.. workbook.Sheets.Select(s => s.Dimension?.ToString())];
+		}
+
+		Assert.Equal(dimensions, workbook.Sheets.Select(s => s.Dimension?.ToString()));
+
+		await using (var opened = await CorpusFiles.OpenWorkbookAsync(file, true))
+		{
+			Assert.Equal(expected, Metadata(opened));
+		}
+
+		if (((IEnumerable<object?[]>)Xlsb.XlsbWorkbookTests.Twins).FirstOrDefault(t => (string)t[0]! == file) is { } pair)
+		{
+			using var twin = ExcelWorkbook.Open(CorpusFiles.PathOf((string)pair[1]!));
+			var differences = workbook.Sheets
+				.Where(s => s.Kind == ExcelSheetKind.Worksheet)
+				.Select(s => (s.Name, Ours: s.Dimension?.ToString(), Theirs: twin.Sheets.Single(t => t.Name == s.Name).Dimension?.ToString()))
+				.Where(d => d.Ours != d.Theirs)
+				.Select(d => $"{d.Name}: .xlsb {d.Ours ?? "none"}, .xlsx {d.Theirs ?? "none"}");
+			Assert.Empty(differences);
+		}
+	}
+
+	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
 	public async Task ReadsTheDimensionsTheSheetsState(bool async)

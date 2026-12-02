@@ -7,9 +7,11 @@ namespace CsvHelper.Excel.Tests.Crypto;
 /// to the plaintext POI decrypted it to (Phase 10's decision 43), each package and each <c>.xls</c> of RC4 reads as its
 /// plain twin through the open (an <c>.xlsb</c> and the <c>.xls</c> from step 14), each needs its password, and the
 /// encryptions CsvHelper.Excel doesn't decrypt throw <see cref="NotSupportedException"/> naming them (XOR obfuscation's in
-/// <c>PasswordTests</c>). The corpus suites leave the encrypted files out (<c>CorpusSets.IsCorpusWorkbook</c>), since they
-/// read without a password; the binary formats' suites read the encrypted <c>.xls</c> and <c>.xlsb</c> against Excel's
-/// answers with their passwords.
+/// <c>PasswordTests</c>). The corpus suites leave the encrypted files out (<c>CorpusSets.IsCorpusWorkbook</c>); the binary
+/// formats' suites read the encrypted <c>.xls</c> and <c>.xlsb</c> against Excel's answers with their passwords, and the
+/// corpus-wide sweeps the encrypted <c>.xls</c> among the binary workbooks (<c>CorpusFiles.Binaries</c>); the packages are
+/// read against Excel's answers and ExcelDataReader in classes of their own (<see cref="EncryptedAnswersTests"/>,
+/// <see cref="EncryptedOracleTests"/>), since an agile open spins (Phase 10's step 17b).
 /// </summary>
 public class EncryptedCorpusTests
 {

@@ -14,9 +14,10 @@ namespace CsvHelper.Excel.Tests.Xlsb;
 /// export. Each is read as its <c>.xlsx</c> twin, cell for cell; the display set's copies show Excel's text, as their
 /// <c>.xlsx</c> do; and the public entry points read an <c>.xlsb</c> as they read its twin. Their formulas read as text
 /// through the decompiler (step 15b): every formula's text is its twin's, byte for byte, and Excel's answers, as Excel shows
-/// it; and so do the names. Excel's encrypted <c>.xlsb</c> is read against its answers too, through the corpus's own layers
-/// with its password (step 14, the plan's recommendation 18): its cells, merged ranges and hidden rows and columns; the
-/// theories through the public API take it in step 17.
+/// it; and so do the names. Excel's encrypted <c>.xlsb</c> is read against its answers too, with its password: its cells,
+/// merged ranges and hidden rows and columns through the corpus's own layers (step 14, the plan's recommendation 18), and
+/// through the public API its text, tables, names, the cells Excel shows with the switches and Excel's CSV export (step
+/// 17b, recommendation 37).
 /// </summary>
 public class XlsbCorpusTests(ITestOutputHelper output)
 {
@@ -82,11 +83,8 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 	/// <summary>Each of Excel's <c>.xlsb</c> files in the corpus, and the <c>.xlsx</c> it was saved from.</summary>
 	public static TheoryData<string, string> Twins => XlsbWorkbookTests.Twins;
 
-	/// <summary>Each of Excel's <c>.xlsb</c> files in the corpus.</summary>
-	public static IEnumerable<object[]> Files => Names.Select(f => new object[] { f });
-
-	/// <summary>Each file, sync and async.</summary>
-	public static IEnumerable<object[]> FileModes => Names.SelectMany(f => new[] { new object[] { f, false }, new object[] { f, true } });
+	/// <summary>Each of Excel's <c>.xlsb</c> files in the corpus, and its encrypted one, sync and async.</summary>
+	public static IEnumerable<object[]> FileModes => Names.Append(Encrypted).SelectMany(f => new[] { new object[] { f, false }, new object[] { f, true } });
 
 	/// <summary>Each of Excel's <c>.xlsb</c> files in the corpus, and its encrypted one, read with its password.</summary>
 	public static IEnumerable<object[]> FilesWithEncrypted => Names.Append(Encrypted).Select(f => new object[] { f });
@@ -135,29 +133,29 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 	}
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ShowsTheCellsAsExcelDoes(string file) => new ShownCorpusTests(output).ShowsTheCorpusAsExcelDoes(file);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ReadsTheTablesAsExcelDoes(string file) => new StructureAnswersTests().ReadsTheTablesAsExcelDoes(file);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ListsTheTablesInExcelsOrder(string file)
 	{
 		// By their ids (step 15b, recommendation 34): messy.xlsb's Sales, NoHeader, Wrapped and Away, as Excel answers, where
 		// its relationships give NoHeader, Sales, Away, Wrapped.
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 		Assert.Equal(ExcelAnswers.Load(file)!.Tables.Select(t => t.Name), workbook.Tables.Select(t => t.Name));
 	}
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ReadsTheNamesAsExcelDoes(string file)
 	{
 		var answers = ExcelAnswers.Load(file)!;
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 
 		// Excel lists the hidden names of a formula's newer functions, parameters and eta-reduced functions in a binary file,
 		// which no .xlsx lists and decision 24 leaves out.
@@ -187,7 +185,7 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 	public Task ReadsWithTheSwitchesAsExcelShowsTheCells(string file, bool async) => new StructureAnswersTests().ReadsWithTheSwitchesAsExcelShowsTheCells(file, async);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public Task ConvertsAsExcelExportsIt(string file) => new ExportAnswersTests(output).ConvertsTheCorpusAsExcelExportsIt(file);
 
 	[Theory]

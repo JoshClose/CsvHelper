@@ -189,7 +189,7 @@ public class ShownCorpusTests(ITestOutputHelper output)
 		var answers = ExcelAnswers.Load(file)!;
 		var exports = ExcelExport.Load(file) ?? throw new InvalidOperationException($"{file} has no CSV exports: run the corpus tool's exports command.");
 		Assert.False(exports.Refused);
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 		var differences = new List<string>();
 		foreach (var pair in answers.Sheets)
 		{

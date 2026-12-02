@@ -159,13 +159,16 @@ internal static class Oracles
 		return result;
 	}
 
-	/// <summary>ExcelDataReader: each row's values, the rows counted from the first, as its reader returns them.</summary>
+	/// <summary>
+	/// ExcelDataReader: each row's values, the rows counted from the first, as its reader returns them; an encrypted workbook
+	/// opened with its password (<see cref="Configuration"/>).
+	/// </summary>
 	/// <param name="file">The workbook, relative to the corpus folder.</param>
 	/// <returns>The cells.</returns>
 	public static SheetCells ExcelDataReader(string file)
 	{
 		using var stream = File.OpenRead(CorpusFiles.PathOf(file));
-		using var reader = ExcelReaderFactory.CreateReader(stream);
+		using var reader = ExcelReaderFactory.CreateReader(stream, Configuration(file));
 		var result = new SheetCells();
 		do
 		{
@@ -210,7 +213,7 @@ internal static class Oracles
 		IExcelDataReader? reader = null;
 		try
 		{
-			reader = ExcelReaderFactory.CreateReader(stream);
+			reader = ExcelReaderFactory.CreateReader(stream, Configuration(file));
 			do
 			{
 				var cells = new Dictionary<(long, int), CellValue>();
@@ -312,7 +315,7 @@ internal static class Oracles
 	public static OracleStructure ExcelDataReaderStructure(string file)
 	{
 		using var stream = File.OpenRead(CorpusFiles.PathOf(file));
-		using var reader = ExcelReaderFactory.CreateReader(stream);
+		using var reader = ExcelReaderFactory.CreateReader(stream, Configuration(file));
 		var result = new OracleStructure(tables: null, names: null);
 		do
 		{
@@ -335,6 +338,15 @@ internal static class Oracles
 
 		return result;
 	}
+
+	/// <summary>
+	/// ExcelDataReader's configuration for a corpus workbook: an encrypted one's password, which <c>Encrypted.cs</c> records
+	/// (Phase 10's step 17b); none for a plain one, which opens as without a configuration.
+	/// </summary>
+	/// <param name="file">The workbook, relative to the corpus folder.</param>
+	/// <returns>The configuration, or <see langword="null"/> for the defaults.</returns>
+	private static ExcelReaderConfiguration? Configuration(string file) =>
+		CsvHelper.Excel.Corpus.Encrypted.Find(file)?.Password is { } password ? new ExcelReaderConfiguration { Password = password } : null;
 
 	/// <summary>A ClosedXML defined name, as <see cref="CorpusFiles.NameText"/> writes CsvHelper.Excel's.</summary>
 	/// <param name="name">The name.</param>

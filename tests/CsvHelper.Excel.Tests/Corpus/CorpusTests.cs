@@ -4,8 +4,9 @@ using CsvHelper.Excel.Tests.Api;
 namespace CsvHelper.Excel.Tests.Corpus;
 
 /// <summary>
-/// The corpus through the public API: every worksheet of every workbook read to its end, the formats CsvHelper.Excel
-/// doesn't read, each producer's sheets as it writes them, and Excel's basic workbook read as records.
+/// The corpus through the public API: every worksheet of every workbook read to its end, and of every readable binary
+/// workbook (Phase 10's step 17b), the formats CsvHelper.Excel doesn't read, each producer's sheets as it writes them, and
+/// Excel's basic workbook read as records.
 /// </summary>
 public class CorpusTests
 {
@@ -99,14 +100,54 @@ public class CorpusTests
 
 	[Theory]
 	[MemberData(nameof(WorkbookModes))]
-	public async Task ReadsEveryWorksheetThroughThePublicApi(string file, bool async)
+	public Task ReadsEveryWorksheetThroughThePublicApi(string file, bool async) =>
+		AssertReadsEveryWorksheetAsync(file, async, ExcelFileFormat.Xlsx, SheetsByFile[file], file is "excel/date1904.xlsx" or "excel/typed-1904.xlsx");
+
+	[Theory]
+	[MemberData(nameof(CorpusFiles.BinaryModes), MemberType = typeof(CorpusFiles))]
+	public async Task ReadsEveryBinaryWorksheetThroughThePublicApi(string file, bool async)
+	{
+		// Phase 10's step 17b (recommendation 39): an .xlsb or .xls, an encrypted .xls with its password, opens as its format,
+		// with the sheets its format's source lists, which are the worksheets Excel lists where Excel answered about the file,
+		// and reads every worksheet as the .xlsx do.
+		List<string> sheets;
+		bool date1904;
+		using (var source = CorpusFiles.OpenSource(file))
+		{
+			sheets = [.. source.Sheets.Select(s => $"{s.Name} {s.Visibility} {s.Kind}")];
+			date1904 = source.Date1904;
+			if (ExcelAnswers.Load(file) is { Refused: false } answers)
+			{
+				Assert.Equal(answers.Sheets.Keys, source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet).Select(s => s.Name));
+				Assert.Equal(answers.Date1904, date1904);
+			}
+		}
+
+		Assert.NotEmpty(sheets);
+		var format = file.EndsWith(".xlsb", StringComparison.Ordinal) ? ExcelFileFormat.Xlsb : ExcelFileFormat.Xls;
+		await AssertReadsEveryWorksheetAsync(file, async, format, sheets, date1904);
+	}
+
+	/// <summary>
+	/// Checks that a corpus workbook opens through the public API as its format, with the sheets given, in tab order, and its
+	/// date system, and that each worksheet reads to its end as CsvHelper.Excel's own layers read it
+	/// (<see cref="CorpusFiles.Read"/>): record n is row n, and field c is column c.
+	/// </summary>
+	/// <param name="file">The workbook, relative to the corpus folder.</param>
+	/// <param name="async">Whether to open and read asynchronously.</param>
+	/// <param name="format">Its format.</param>
+	/// <param name="sheets">Its sheets, each <c>name visibility kind</c>.</param>
+	/// <param name="date1904Expected">Whether it uses the 1904 date system.</param>
+	/// <returns>The work.</returns>
+	private static async Task AssertReadsEveryWorksheetAsync(string file, bool async, ExcelFileFormat format, IEnumerable<string> sheets, bool date1904Expected)
 	{
 		var expected = CorpusFiles.Read(file, out var date1904);
-		using var workbook = async ? await ExcelWorkbook.OpenAsync(CorpusFiles.PathOf(file)) : ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = await CorpusFiles.OpenWorkbookAsync(file, async);
 
-		Assert.Equal(SheetsByFile[file], workbook.Sheets.Select(s => $"{s.Name} {s.Visibility} {s.Kind}"));
+		Assert.Equal(format, workbook.Format);
+		Assert.Equal(sheets, workbook.Sheets.Select(s => $"{s.Name} {s.Visibility} {s.Kind}"));
 		Assert.Equal(date1904, workbook.Date1904);
-		Assert.Equal(file is "excel/date1904.xlsx" or "excel/typed-1904.xlsx", workbook.Date1904);
+		Assert.Equal(date1904Expected, workbook.Date1904);
 		var options = new ExcelReaderOptions { Csv = new() { HasHeader = false, SkipEmptyLines = false } };
 		foreach (var sheet in workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet))
 		{

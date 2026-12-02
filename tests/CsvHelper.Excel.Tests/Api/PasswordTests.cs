@@ -1,6 +1,8 @@
 using System.Reflection;
+using CsvHelper.Excel.Tests.Compound;
 using CsvHelper.Excel.Tests.Corpus;
 using CsvHelper.Excel.Tests.Crypto;
+using CsvHelper.Excel.Tests.Encryptor;
 using CsvHelper.Excel.Tests.Package;
 
 namespace CsvHelper.Excel.Tests.Api;
@@ -23,7 +25,9 @@ public partial class BasicKind
 /// <see cref="ExcelPasswordException"/> with <see cref="ExcelPasswordException.PasswordGiven"/> right and never the
 /// password; a failed open leaves the caller's stream open; the workbook keeps no password; an encrypted workbook reads as
 /// any other: readers in turn, <c>ParallelEnumerate</c>, disposal; and an <c>.xls</c> protected with XOR obfuscation is
-/// refused by name at every entry point, with its password or none.
+/// refused by name at every entry point, with its password or none. Every encrypted <c>.xls</c> of the corpus, and
+/// LibreOffice's package of standard encryption, read at every entry point as a plain copy of their decrypted bytes (step
+/// 17b).
 /// </summary>
 public class PasswordTests
 {
@@ -62,6 +66,13 @@ public class PasswordTests
 
 	/// <summary>Each of <see cref="Files"/>, sync and async.</summary>
 	public static IEnumerable<object[]> FileModes => ((IEnumerable<object?[]>)Files).SelectMany(f => new[] { new object[] { f[0]!, f[1]!, false }, new object[] { f[0]!, f[1]!, true } });
+
+	/// <summary>
+	/// Every encrypted <c>.xls</c> CsvHelper.Excel decrypts, of every producer and both RC4 kinds, and LibreOffice's package of
+	/// standard encryption, the one kind of package <see cref="Files"/> lacks; sync and async.
+	/// </summary>
+	public static IEnumerable<object[]> DecryptedModes =>
+		EncryptedFiles.DecryptedXls.Select(f => f.File).Append("encrypted/libreoffice.xlsx").SelectMany(f => new[] { new object[] { f, false }, new object[] { f, true } });
 
 	[Theory]
 	[MemberData(nameof(FileModes))]
@@ -110,6 +121,39 @@ public class PasswordTests
 		var encryptedFiles = async ? await ExcelConvert.ToCsvFilesAsync(encrypted, Path.Combine(temp.Path, "encrypted"), toCsv) : ExcelConvert.ToCsvFiles(encrypted, Path.Combine(temp.Path, "encrypted"), toCsv);
 		Assert.Equal(plainFiles.Select(Path.GetFileName), encryptedFiles.Select(Path.GetFileName));
 		Assert.Equal(plainFiles.Select(File.ReadAllText), encryptedFiles.Select(File.ReadAllText));
+	}
+
+	[Theory]
+	[MemberData(nameof(DecryptedModes))]
+	public async Task OpensEachThroughEveryEntryPointAsItsDecryptedCopy(string file, bool async)
+	{
+		// Phase 10's step 17b (recommendation 37): each encrypted file, with its password, reads at every entry point as a
+		// plain copy of its decrypted bytes does without one, a copy the library's decryption doesn't make. An .xls's is its
+		// Workbook stream decrypted by the test encryptor (the BCL's hashes and an RC4 of its own), msoffcrypto-tool's by its
+		// hash, with its FilePass taken out, a WriteProtect kept, in a compound file of its own; a package's is its plaintext,
+		// POI's by its hash (the review's B2: decrypted through the open's own path, it would compare the library with itself).
+		var entry = EncryptedFiles.Of(file);
+		var bytes = File.ReadAllBytes(CorpusFiles.PathOf(file));
+		byte[] plain;
+		if (Path.GetExtension(file) == ".xls")
+		{
+			var decrypted = TestEncryptor.DecryptWorkbook(await XlsWorkbooks.ReadAsync(bytes, async), entry.Password);
+			Assert.Equal(entry.Workbook, EncryptedFiles.Sha256(XlsWorkbooks.Blanked(decrypted)));
+			plain = new TestCompoundFile().Add("Workbook", TestEncryptor.RemoveFilePass(decrypted)).ToArray();
+		}
+		else
+		{
+			plain = await EncryptedFiles.DecryptAsync(bytes, entry.Password, async);
+			Assert.Equal(entry.Plaintext, EncryptedFiles.Sha256(plain));
+		}
+
+		using var temp = new TempDirectory();
+		var copy = Path.Combine(temp.Path, "copy" + Path.GetExtension(file));
+		File.WriteAllBytes(copy, plain);
+
+		var expected = await EveryEntryPointAsync(copy, null, Path.Combine(temp.Path, "plain"), async);
+		Assert.True(expected.Count(l => l.StartsWith("records ", StringComparison.Ordinal)) > 0, file);
+		Assert.Equal(expected, await EveryEntryPointAsync(CorpusFiles.PathOf(file), new ExcelReaderOptions { Password = entry.Password }, Path.Combine(temp.Path, "encrypted"), async));
 	}
 
 	[Theory]
@@ -188,6 +232,64 @@ public class PasswordTests
 				? await ExcelConvert.ToCsvFilesAsync(path, Path.Combine(folder, "files"), new ExcelToCsvOptions { Excel = o ?? ExcelReaderOptions.Default })
 				: ExcelConvert.ToCsvFiles(path, Path.Combine(folder, "files"), new ExcelToCsvOptions { Excel = o ?? ExcelReaderOptions.Default }),
 		];
+
+	/// <summary>
+	/// What every entry point reads of a workbook, by its path and from a stream of its bytes, with the options given or none,
+	/// one line each: <c>ExcelWorkbook</c>'s opens (by path, from a seekable stream and from one that can't seek, whose copy
+	/// is read), its format and every worksheet's records; <c>ExcelReader</c>'s readers, the first sheet's header and records;
+	/// its imports, every field of a record into <see cref="CorpusRow"/>; and <c>ExcelConvert</c>'s conversion of the first
+	/// sheet to CSV, and of every worksheet to files, each file's name and text.
+	/// </summary>
+	/// <param name="path">The workbook's path.</param>
+	/// <param name="options">The options, or <see langword="null"/>.</param>
+	/// <param name="folder">A folder for the conversions' output, made here.</param>
+	/// <param name="async">Whether to call the asynchronous entry points.</param>
+	/// <returns>The lines, each led by its entry point.</returns>
+	private static async Task<List<string>> EveryEntryPointAsync(string path, ExcelReaderOptions? options, string folder, bool async)
+	{
+		var bytes = File.ReadAllBytes(path);
+		var lines = new List<string>();
+		foreach (var (from, stream) in new (string, Stream?)[] { ("path", null), ("stream", new MemoryStream(bytes)), ("copy", new TrickleStream(bytes, 4096)) })
+		{
+			using var workbook = stream is null
+				? async ? await ExcelWorkbook.OpenAsync(path, options) : ExcelWorkbook.Open(path, options)
+				: async ? await ExcelWorkbook.OpenAsync(stream, options) : ExcelWorkbook.Open(stream, options);
+			lines.Add($"workbook {from}: {workbook.Format}");
+			lines.AddRange((await EncryptedFiles.ReadSheetsAsync(workbook, async)).Select(r => $"records {from}: {r}"));
+		}
+
+		var rows = (options ?? ExcelReaderOptions.Default) with { Csv = new CsvReaderOptions { HasHeader = false } };
+		foreach (var from in new[] { "path", "stream" })
+		{
+			using (var reader = from == "path"
+				? async ? await ExcelReader.FromFileAsync(path, options) : ExcelReader.FromFile(path, options)
+				: async ? await ExcelReader.CreateAsync(new MemoryStream(bytes), options) : ExcelReader.Create(new MemoryStream(bytes), options))
+			{
+				var records = await reader.ReadAllAsync(async);
+				lines.Add($"reader {from}: {string.Join("|", reader.Headers ?? [])}");
+				lines.AddRange(records.Select(r => $"reader {from}: {r}"));
+			}
+
+			var result = from == "path"
+				? async ? await ExcelReader.ImportAsync<CorpusRow>(path, rows) : ExcelReader.Import<CorpusRow>(path, rows)
+				: async ? await ExcelReader.ImportAsync<CorpusRow>(new MemoryStream(bytes), rows) : ExcelReader.Import<CorpusRow>(new MemoryStream(bytes), rows);
+			lines.Add($"import {from}: complete {result.Complete}, {result.Errors.Count} errors");
+			lines.AddRange(result.Records.Select(r => $"import {from}: {string.Join("|", r.Fields)}"));
+		}
+
+		Directory.CreateDirectory(folder);
+		var toCsv = new ExcelToCsvOptions { Excel = options ?? ExcelReaderOptions.Default };
+		var csv = Path.Combine(folder, "sheet.csv");
+		await Run(async, () => ExcelConvert.ToCsvAsync(path, csv, toCsv), () => ExcelConvert.ToCsv(path, csv, toCsv));
+		lines.Add("csv path: " + File.ReadAllText(csv));
+		var output = new MemoryStream();
+		await Run(async, () => ExcelConvert.ToCsvAsync(new MemoryStream(bytes), output, toCsv), () => ExcelConvert.ToCsv(new MemoryStream(bytes), output, toCsv));
+		lines.Add("csv stream: " + System.Text.Encoding.UTF8.GetString(output.ToArray()));
+		var files = async ? await ExcelConvert.ToCsvFilesAsync(path, Path.Combine(folder, "files"), toCsv) : ExcelConvert.ToCsvFiles(path, Path.Combine(folder, "files"), toCsv);
+		lines.AddRange(files.Select(f => $"csv file {Path.GetFileName(f)}: {File.ReadAllText(f)}"));
+
+		return lines;
+	}
 
 	[Fact]
 	public void IsAnIOExceptionApartFromDamage()

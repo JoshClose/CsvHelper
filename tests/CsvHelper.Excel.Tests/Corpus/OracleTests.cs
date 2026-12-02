@@ -6,7 +6,10 @@ namespace CsvHelper.Excel.Tests.Corpus;
 /// in the cells listed here, each with its reason: their dates as <see cref="DateTime"/> and durations as
 /// <see cref="TimeSpan"/> against CsvHelper.Excel's conversions, and ClosedXML's <c>FormulaA1</c> against the formulas
 /// read as text. Excel's own answers (<see cref="ExcelAnswersTests"/>) side with CsvHelper.Excel in each listed cell,
-/// unless that test lists it too.
+/// unless that test lists it too. The sheets are compared both ways, as <see cref="BinaryOracleTests"/> compares them
+/// (Phase 10's step 17b): a worksheet CsvHelper.Excel reads that an oracle lacks, and a sheet an oracle reads something of
+/// that CsvHelper.Excel doesn't read, are differences; and so is each text LibreOffice exports where CsvHelper.Excel reads
+/// no value.
 /// </summary>
 public class OracleTests
 {
@@ -71,6 +74,24 @@ public class OracleTests
 
 	/// <summary>LibreOffice keeps the white space around a text without <c>xml:space="preserve"</c>.</summary>
 	private const string KeptSpaces = "LibreOffice keeps the white space around a text that xml:space=\"preserve\" doesn't apply to; Excel trims it";
+
+	/// <summary>A formula the producer stored without its value, which LibreOffice computes (step 17b).</summary>
+	private const string UncachedFormulas = "the producer stored the formula without its value (openpyxl's empty v under fullCalcOnLoad, ClosedXML's intersection B2:B3 C2:C3), which CsvHelper.Excel reads as valueless, as stored, and LibreOffice computes";
+
+	/// <summary>An array formula's other cells, which the producer wrote without values, and LibreOffice computes (step 17b).</summary>
+	private const string UncachedArrayCells = "the producer wrote no value in an array formula's other cells (G15 and G16 of G14:G16), which CsvHelper.Excel reads as valueless and LibreOffice computes";
+
+	/// <summary>A pivot table's sheet without its cells, which LibreOffice builds (step 17b).</summary>
+	private const string PivotCells = "Google Sheets writes a pivot table's sheet without its cells, which LibreOffice builds from the pivot table, as Excel does (ExcelAnswersTests.PivotTable)";
+
+	/// <summary>The formula cells of openpyxl's typed workbooks, all of which it writes without values: 84 cells.</summary>
+	private static readonly string[] OpenpyxlTypedFormulas =
+	[
+		.. Enumerable.Range(38, 7).Select(r => $"Numbers!B{r}"),
+		.. Enumerable.Range(8, 5).SelectMany(r => "ABCDEFGHIJK".Select(c => $"Formulas!{c}{r}")),
+		.. "ABCDEGI".Select(c => $"Formulas!{c}14"),
+		.. new[] { 15, 16, 18 }.SelectMany(r => "ABCDE".Select(c => $"Formulas!{c}{r}")),
+	];
 
 	/// <summary>ExcelDataReader reads only <c>1</c> as true.</summary>
 	private const string Booleans = "the Open XML SDK writes booleans as true and false; ExcelDataReader reads only 1 as true, and Excel reads both";
@@ -230,6 +251,12 @@ public class OracleTests
 		("spreadcheetah/basic.xlsx", "Data!B17", KeptSpaces),
 		("excel/typed-strict.xlsx", "Dates!B91", DateCompatibility),
 		("xlsxwriter/typed.xlsx", "Numbers!B45", ComputedResults),
+		.. new[] { "Data!B10", "Data!B11", "Data!B25", "Data!B26", "Data!B27", "Data!B28", "Data!B29", "Data!B30" }.Select(c => ("openpyxl/basic.xlsx", c, UncachedFormulas)),
+		.. Enumerable.Range(5, 11).Select(r => $"Report!G{r}").Append("Report!E15").Append("Tables!B5").Select(c => ("openpyxl/messy.xlsx", c, UncachedFormulas)),
+		.. new[] { "openpyxl/typed.xlsx", "openpyxl/typed-isodates.xlsx" }.SelectMany(f => OpenpyxlTypedFormulas.Select(c => (f, c, UncachedFormulas))),
+		("closedxml/typed.xlsx", "Numbers!B43", UncachedFormulas),
+		.. new[] { "openpyxl/typed.xlsx", "openpyxl/typed-isodates.xlsx", "poi/typed.xlsx" }.SelectMany(f => new[] { (f, "Formulas!G15", UncachedArrayCells), (f, "Formulas!G16", UncachedArrayCells) }),
+		.. "A1 B1 C1 D1 E1 F1 A2 B2 C2 D2 E2 F2 C3 E3 F3 B4 E4 F4 A5 E5 F5 A6 E6 F6".Split(' ').Select(c => ("google/64450.xlsx", $"'Hoja 2'!{c}", PivotCells)),
 	];
 
 	[Theory]
@@ -267,7 +294,7 @@ public class OracleTests
 		}
 
 		var closedXml = Oracles.ClosedXml(file);
-		AssertDifferences(file, ClosedXmlDifferences, CorpusFiles.Differences(ours, closedXml, ours.Keys.Intersect(closedXml.Keys)));
+		AssertDifferences(file, ClosedXmlDifferences, BinaryOracleTests.ValueDifferences(ours, closedXml, CorpusFiles.Same));
 
 		// The formulas: FormulaA1, with its =, against the formulas read as text, a shared formula's moved to each cell.
 		var formulas = new SheetCells();
@@ -277,7 +304,7 @@ public class OracleTests
 		}
 
 		var closedXmlFormulas = Oracles.ClosedXmlFormulas(file);
-		AssertDifferences(file, ClosedXmlFormulaDifferences, CorpusFiles.Differences(formulas, closedXmlFormulas, formulas.Keys.Intersect(closedXmlFormulas.Keys)));
+		AssertDifferences(file, ClosedXmlFormulaDifferences, BinaryOracleTests.ValueDifferences(formulas, closedXmlFormulas, CorpusFiles.Same));
 	}
 
 	[Theory]
@@ -287,7 +314,7 @@ public class OracleTests
 		var ours = CorpusFiles.AsDotNet(file, CorpusFiles.Read(file, out _));
 		var excelDataReader = Oracles.ExcelDataReader(file);
 
-		AssertDifferences(file, ExcelDataReaderDifferences, CorpusFiles.Differences(ours, excelDataReader, ours.Keys.Intersect(excelDataReader.Keys)));
+		AssertDifferences(file, ExcelDataReaderDifferences, BinaryOracleTests.ValueDifferences(ours, excelDataReader, CorpusFiles.Same));
 	}
 
 	[Theory]
@@ -303,7 +330,7 @@ public class OracleTests
 		}
 
 		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
-		AssertDifferences(file, ClosedXmlStructureDifferences, StructureDifferences(workbook, ours, Oracles.ClosedXmlStructure(file, lastRows)));
+		AssertDifferences(file, ClosedXmlStructureDifferences, BinaryOracleTests.StructureDifferencesOf(workbook, ours, Oracles.ClosedXmlStructure(file, lastRows)));
 	}
 
 	[Theory]
@@ -311,20 +338,90 @@ public class OracleTests
 	public void MatchesExcelDataReadersStructures(string file)
 	{
 		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
-		AssertDifferences(file, ExcelDataReaderStructureDifferences, StructureDifferences(workbook, CorpusFiles.Structures(file), Oracles.ExcelDataReaderStructure(file)));
+		AssertDifferences(file, ExcelDataReaderStructureDifferences, BinaryOracleTests.StructureDifferencesOf(workbook, CorpusFiles.Structures(file), Oracles.ExcelDataReaderStructure(file)));
 	}
 
 	[LibreOfficeTheory]
 	[MemberData(nameof(CorpusFiles.WorkbookData), MemberType = typeof(CorpusFiles))]
-	public void MatchesLibreOfficesTextCells(string file)
+	public void MatchesLibreOfficesTextCells(string file) =>
+		AssertDifferences(file, LibreOfficeDifferences, LibreOfficeTextDifferences(CorpusFiles.Read(file, out _), LibreOffice.Sheets(file), s => LibreOffice.Sheet(file, s)));
+
+	[Fact]
+	public void ComparesTheSheetsBothWays()
 	{
+		// Phase 10's step 17b, as BinaryOracleTests.ComparesTheSheetsBothWays: basic.xlsx's Data dropped by CsvHelper.Excel,
+		// or by ClosedXML or ExcelDataReader, is a difference of the values; and messy.xlsx's Filtered, of the structures.
+		const string file = "excel/basic.xlsx";
+		var ours = CorpusFiles.AsDotNet(file, CorpusFiles.Read(file, out _));
+		foreach (var theirs in new[] { Oracles.ClosedXml(file), Oracles.ExcelDataReader(file) })
+		{
+			Assert.DoesNotContain(BinaryOracleTests.ValueDifferences(ours, theirs, CorpusFiles.Same), d => d.StartsWith("Data!:", StringComparison.Ordinal));
+			Assert.Contains("Data!: ours none, theirs a sheet with values", BinaryOracleTests.ValueDifferences(BinaryOracleTests.Without(ours, "Data"), theirs, CorpusFiles.Same));
+			Assert.Contains("Data!: ours a worksheet, theirs none", BinaryOracleTests.ValueDifferences(ours, BinaryOracleTests.Without(theirs, "Data"), CorpusFiles.Same));
+		}
+
+		const string messy = "excel/messy.xlsx";
+		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(messy));
+		var structures = CorpusFiles.Structures(messy);
+		var oracle = Oracles.ClosedXmlStructure(messy, structures.ToDictionary(s => s.Key, s => s.Value.LastRow));
+		Assert.NotEmpty(oracle.HiddenRows["Filtered"]);
+		Assert.DoesNotContain(BinaryOracleTests.StructureDifferencesOf(workbook, structures, oracle), d => d.StartsWith("Filtered!:", StringComparison.Ordinal));
+		var without = structures.Where(s => s.Key != "Filtered").ToDictionary(s => s.Key, s => s.Value);
+		Assert.Contains("Filtered!: ours none, theirs a sheet with merged ranges or hidden rows", BinaryOracleTests.StructureDifferencesOf(workbook, without, oracle));
+		oracle.Merged.Remove("Filtered");
+		oracle.HiddenRows.Remove("Filtered");
+		oracle.HiddenColumns.Remove("Filtered");
+		Assert.Contains("Filtered!: ours a worksheet, theirs none", BinaryOracleTests.StructureDifferencesOf(workbook, structures, oracle));
+	}
+
+	[LibreOfficeTheory]
+	[InlineData("excel/basic.xlsx")]
+	public void ComparesLibreOfficesTextBothWays(string file)
+	{
+		// basic.xlsx's Data dropped by CsvHelper.Excel, or not exported by LibreOffice, and one of its texts dropped by
+		// CsvHelper.Excel: each a difference (step 17b, as BinaryLibreOfficeTests.ComparesBothWays).
 		var ours = CorpusFiles.Read(file, out _);
+		var exported = LibreOffice.Sheets(file);
+		List<string[]>? Records(string sheet) => LibreOffice.Sheet(file, sheet);
+
+		Assert.Contains("Data", exported);
+		Assert.Empty(LibreOfficeTextDifferences(ours, exported, Records));
+		Assert.Equal(["Data!: ours none, theirs a sheet with values"], LibreOfficeTextDifferences(BinaryOracleTests.Without(ours, "Data"), exported, Records));
+		Assert.Equal(["Data: ours exported, theirs not"], LibreOfficeTextDifferences(ours, [.. exported.Where(s => s != "Data")], s => s == "Data" ? null : Records(s)));
+		var text = ours["Data"].First(c => c.Value.Kind == SheetCellKind.Text);
+		var dropped = BinaryOracleTests.Without(ours, "Data");
+		dropped["Data"] = ours["Data"].Where(c => c.Key != text.Key).ToDictionary(c => c.Key, c => c.Value);
+		Assert.Equal(
+			[$"{new SheetLocation("Data").Cell(text.Key.Column, text.Key.Row)}: ours valueless, theirs {CellValue.Show(text.Value.Text)}"],
+			LibreOfficeTextDifferences(dropped, exported, Records));
+	}
+
+	/// <summary>
+	/// The differences between CsvHelper.Excel's cells and LibreOffice's CSV export of an <c>.xlsx</c>, one line each, its
+	/// sheet or cell first: a sheet LibreOffice exported a text of that CsvHelper.Excel doesn't read (step 17b); a worksheet
+	/// CsvHelper.Excel reads that LibreOffice didn't export; and, in the sheets both have, each text cell of ours that
+	/// LibreOffice exports otherwise, and each text LibreOffice exports where ours has no value (step 17b).
+	/// </summary>
+	/// <param name="ours">CsvHelper.Excel's cells.</param>
+	/// <param name="exported">The sheets LibreOffice exported.</param>
+	/// <param name="records">A sheet's records as LibreOffice exported them, by the sheet's name, or <see langword="null"/> when it didn't.</param>
+	/// <returns>The differences, such as <c>Data!B16: ours a, theirs b</c>.</returns>
+	private static List<string> LibreOfficeTextDifferences(SheetCells ours, IReadOnlyCollection<string> exported, Func<string, List<string[]>?> records)
+	{
 		var differences = new List<string>();
+		foreach (var sheet in exported.Where(s => !ours.ContainsKey(s)))
+		{
+			if (records(sheet) is { } rows && rows.Any(r => r.Any(f => f.Length > 0)))
+			{
+				differences.Add($"{new SheetLocation(sheet).QuotedName}!: ours none, theirs a sheet with values");
+			}
+		}
+
 		foreach (var pair in ours)
 		{
 			var sheet = pair.Key;
-			var records = LibreOffice.Sheet(file, sheet);
-			if (records is null)
+			var rows = records(sheet);
+			if (rows is null)
 			{
 				differences.Add($"{new SheetLocation(sheet).QuotedName}: ours exported, theirs not");
 
@@ -334,15 +431,26 @@ public class OracleTests
 			foreach (var cell in pair.Value.Where(c => c.Value.Kind == SheetCellKind.Text).OrderBy(c => c.Key.Row).ThenBy(c => c.Key.Column))
 			{
 				var (row, column) = cell.Key;
-				var theirs = row - 1 < records.Count && column < records[(int)row - 1].Length ? records[(int)row - 1][column] : "(none)";
+				var theirs = row - 1 < rows.Count && column < rows[(int)row - 1].Length ? rows[(int)row - 1][column] : "(none)";
 				if (theirs != cell.Value.Text)
 				{
 					differences.Add($"{new SheetLocation(sheet).Cell(column, row)}: ours {CellValue.Show(cell.Value.Text)}, theirs {CellValue.Show(theirs)}");
 				}
 			}
+
+			for (var row = 0; row < rows.Count; row++)
+			{
+				for (var column = 0; column < rows[row].Length; column++)
+				{
+					if (rows[row][column].Length > 0 && !pair.Value.ContainsKey((row + 1, column)))
+					{
+						differences.Add($"{new SheetLocation(sheet).Cell(column, row + 1)}: ours valueless, theirs {CellValue.Show(rows[row][column])}");
+					}
+				}
+			}
 		}
 
-		AssertDifferences(file, LibreOfficeDifferences, differences);
+		return differences;
 	}
 
 	/// <summary>

@@ -69,6 +69,28 @@ internal static class LibreOffice
 	/// <returns>The records, or <see langword="null"/> when LibreOffice exported no such sheet.</returns>
 	public static List<string[]>? Sheet(string file, string sheet) => Records(Path.Combine(Converted.Value, $"{Flat(file)}-{sheet}.csv"));
 
+	/// <summary>
+	/// The sheets of a corpus workbook that LibreOffice exported, each a CSV file of its own (Phase 10's step 17b). A file's
+	/// name is the workbook's flat name, a hyphen and the sheet's, so a name is the workbook's whose flat name is the longest
+	/// that leads it: <c>excel_typed-1904-Dates.csv</c> is <c>excel/typed-1904.xlsx</c>'s, not <c>excel/typed.xlsx</c>'s.
+	/// </summary>
+	/// <param name="file">The workbook, relative to the corpus folder.</param>
+	/// <returns>The sheets' names.</returns>
+	public static List<string> Sheets(string file)
+	{
+		var prefixes = CorpusFiles.Workbooks.Select(w => Flat(w) + "-").ToList();
+		var prefix = Flat(file) + "-";
+
+		return
+		[
+			.. Directory.EnumerateFiles(Converted.Value, "*.csv")
+				.Select(p => Path.GetFileNameWithoutExtension(p)!)
+				.Where(n => prefixes.Where(p => n.StartsWith(p, StringComparison.Ordinal)).OrderByDescending(p => p.Length).FirstOrDefault() == prefix)
+				.Select(n => n.Substring(prefix.Length))
+				.OrderBy(n => n, StringComparer.Ordinal),
+		];
+	}
+
 	/// <summary>The records of a written workbook's sheet as LibreOffice exports them, as <see cref="Sheet"/> gives them.</summary>
 	/// <param name="workbook">The workbook of the written set.</param>
 	/// <param name="sheet">The sheet's name.</param>

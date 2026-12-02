@@ -13,9 +13,10 @@ namespace CsvHelper.Excel.Tests.Xls;
 /// as their <c>.xlsx</c> twins, cell for cell; the display set's <c>.xls</c> copies show Excel's text; and the public entry
 /// points read an <c>.xls</c>, its grid's bounds (recommendation 38), its lack of tables (decision 37), formulas as text
 /// (step 15b), <c>ParallelEnumerate</c> and <c>PoolStrings</c> (recommendation 37), and two readers in turn.
-/// The encrypted <c>.xls</c> Excel answered about are read against those answers too, through the corpus's own layers with
-/// their passwords (step 14, the plan's recommendation 18): their cells, merged ranges and hidden rows and columns; the
-/// theories through the public API take them in step 17.
+/// The encrypted <c>.xls</c> Excel answered about are read against those answers too, with their passwords: their cells,
+/// merged ranges and hidden rows and columns through the corpus's own layers (step 14, the plan's recommendation 18), and
+/// through the public API their text, the cells Excel shows with the switches, their lack of tables and Excel's CSV export
+/// (step 17b, recommendation 37).
 /// </summary>
 public class XlsCorpusTests(ITestOutputHelper output)
 {
@@ -77,14 +78,20 @@ public class XlsCorpusTests(ITestOutputHelper output)
 	/// <summary>Excel's <c>.xls</c> files in the corpus, and the <c>.xlsx</c> each was saved from.</summary>
 	public static TheoryData<string, string> Twins => XlsWorkbookTests.Twins;
 
-	/// <summary>Every <c>.xls</c> of the corpus that isn't encrypted.</summary>
-	public static TheoryData<string> Files => XlsWorkbookTests.Files;
-
 	/// <summary>Every <c>.xls</c> of the corpus with Excel's answers, the encrypted ones read with their passwords.</summary>
 	public static TheoryData<string> FilesWithEncrypted => XlsWorkbookTests.FilesWithEncrypted;
 
-	/// <summary>Each file, sync and async.</summary>
-	public static IEnumerable<object[]> FileModes => ((IEnumerable<object?[]>)Files).SelectMany(f => new[] { new object[] { f[0]!, false }, new object[] { f[0]!, true } });
+	/// <summary>
+	/// Every <c>.xls</c> of the corpus with Excel's answers and its CSV export, the encrypted ones read with their passwords:
+	/// each of <see cref="FilesWithEncrypted"/> but those Excel isn't asked to export (<c>Encrypted.cs</c>'s <c>MayPrompt</c>,
+	/// session K1's probe B among them), by the corpus tool's own rule, so that a missing export fails rather than drops a
+	/// file (step 17b and its review's N3).
+	/// </summary>
+	public static TheoryData<string> ExportedWithEncrypted =>
+		new(((IEnumerable<object?[]>)FilesWithEncrypted).Select(f => (string)f[0]!).Where(f => CsvHelper.Excel.Corpus.Encrypted.Find(f) is not { MayPrompt: true }));
+
+	/// <summary>Each file with Excel's answers, the encrypted ones too, sync and async.</summary>
+	public static IEnumerable<object[]> FileModes => ((IEnumerable<object?[]>)FilesWithEncrypted).SelectMany(f => new[] { new object[] { f[0]!, false }, new object[] { f[0]!, true } });
 
 	[Theory]
 	[MemberData(nameof(FilesWithEncrypted))]
@@ -163,7 +170,7 @@ public class XlsCorpusTests(ITestOutputHelper output)
 	}
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(ExportedWithEncrypted))]
 	public void ShowsTheCellsAsExcelDoes(string file) => new ShownCorpusTests(output).ShowsTheCorpusAsExcelDoes(file);
 
 	[Theory]
@@ -179,18 +186,18 @@ public class XlsCorpusTests(ITestOutputHelper output)
 	public Task ReadsWithTheSwitchesAsExcelShowsTheCells(string file, bool async) => new StructureAnswersTests().ReadsWithTheSwitchesAsExcelShowsTheCells(file, async);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(ExportedWithEncrypted))]
 	public Task ConvertsAsExcelExportsIt(string file) => new ExportAnswersTests(output).ConvertsTheCorpusAsExcelExportsIt(file);
 
 	[Theory]
-	[MemberData(nameof(Files))]
+	[MemberData(nameof(FilesWithEncrypted))]
 	public void ListsNoTables(string file)
 	{
 		// Excel reads the tables an .xls holds (FeatHdr11, Feature11, List12), as its answers about Excel's four with tables
 		// say; decision 37 leaves them for later, and says so.
 		var excel = ExcelAnswers.Load(file)!.Tables.Select(t => t.Name).ToList();
 		Assert.Equal(ExcelTables.TryGetValue(file, out var tables) ? tables : [], excel);
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 		Assert.Equal(ExcelFileFormat.Xls, workbook.Format);
 		Assert.Empty(workbook.Tables);
 		var e = Assert.Throws<ArgumentException>(() => workbook.OpenReader(new ExcelReaderOptions { Table = "Orders" }));

@@ -15,10 +15,10 @@ namespace CsvHelper.Excel.Tests.Corpus;
 public class BinaryOracleTests
 {
 	/// <summary>ExcelDataReader decodes an <c>.xlsb</c> string's <c>_xHHHH_</c> as an <c>.xlsx</c>'s escape.</summary>
-	private const string XlsbEscapes = "ExcelDataReader's .xlsb reader decodes _x0041_ in a string to A, as an .xlsx's escape; an .xlsb's strings have no escapes, and Excel shows _x0041_";
+	internal const string XlsbEscapes = "ExcelDataReader's .xlsb reader decodes _x0041_ in a string to A, as an .xlsx's escape; an .xlsb's strings have no escapes, and Excel shows _x0041_";
 
 	/// <summary>ExcelDataReader fails on Windows' version 4 <c>.xls</c>.</summary>
-	private const string Version4 =
+	internal const string Version4 =
 		"ExcelDataReader 3.9.0 fails at the open on windows/legacy-v4.xls, the corpus's one version 4 .xls (4,096-byte sectors); it reads the same streams in Excel's version 3 file (excel/legacy.xls), and olefile, Excel and CsvHelper.Excel read both";
 
 	/// <summary>The typed workbook's "Dates" cells where ExcelDataReader differs in the 1900 date system, for every producer, as in the <c>.xlsx</c>: each cell, what both read, and why.</summary>
@@ -68,8 +68,8 @@ public class BinaryOracleTests
 		("windows/legacy-v4.xls", "ExcelDataReader.Exceptions.CompoundDocumentException", "Cyclic sector chain in compound document.", 0, Version4),
 	];
 
-	/// <summary>The corpus's plain binary workbooks, by path relative to the corpus folder.</summary>
-	internal static IReadOnlyList<string> PlainBinaries { get; } = [.. CorpusFiles.Files.Where(IsPlainBinary)];
+	/// <summary>The corpus's plain binary workbooks (<see cref="CorpusSets.IsPlainBinary"/>), by path relative to the corpus folder.</summary>
+	internal static IReadOnlyList<string> PlainBinaries { get; } = [.. CorpusFiles.Files.Where(CorpusSets.IsPlainBinary)];
 
 	/// <summary>The plain binary workbooks, as theory data.</summary>
 	public static TheoryData<string> Files => new(PlainBinaries);
@@ -244,22 +244,28 @@ public class BinaryOracleTests
 	}
 
 	/// <summary>
-	/// The differences between CsvHelper.Excel's structures and ExcelDataReader's, one line each: a worksheet CsvHelper.Excel
-	/// reads that ExcelDataReader doesn't list; a sheet ExcelDataReader read rows, merged ranges or hidden rows of that
-	/// CsvHelper.Excel doesn't read; and <see cref="OracleTests.StructureDifferences"/>'s, of the sheets both have.
+	/// The differences between CsvHelper.Excel's structures and an oracle's, one line each: a worksheet CsvHelper.Excel reads
+	/// that the oracle doesn't list; a sheet the oracle read rows (where it counts them, as ExcelDataReader does), merged
+	/// ranges or hidden rows of that CsvHelper.Excel doesn't read; and <see cref="OracleTests.StructureDifferences"/>'s, of the
+	/// sheets both have. The <c>.xlsx</c> oracles' too, since step 17b.
 	/// </summary>
 	/// <param name="workbook">The workbook, for its tables and names.</param>
 	/// <param name="ours">CsvHelper.Excel's structures of its worksheets.</param>
-	/// <param name="theirs">ExcelDataReader's.</param>
+	/// <param name="theirs">The oracle's.</param>
 	/// <returns>The differences.</returns>
-	private static List<string> StructureDifferencesOf(ExcelWorkbook workbook, Dictionary<string, SheetStructure> ours, OracleStructure theirs)
+	internal static List<string> StructureDifferencesOf(ExcelWorkbook workbook, Dictionary<string, SheetStructure> ours, OracleStructure theirs)
 	{
 		var differences = ours.Keys.Where(s => !theirs.Merged.ContainsKey(s)).OrderBy(s => s, StringComparer.Ordinal)
 			.Select(s => $"{new SheetLocation(s).QuotedName}!: ours a worksheet, theirs none").ToList();
-		differences.AddRange(theirs.Merged.Keys
-			.Where(s => !ours.ContainsKey(s) && (theirs.Rows[s] > 0 || theirs.Merged[s].Count > 0 || theirs.HiddenRows[s].Count > 0))
-			.OrderBy(s => s, StringComparer.Ordinal)
-			.Select(s => $"{new SheetLocation(s).QuotedName}!: ours none, theirs a sheet of {theirs.Rows[s]} rows"));
+		foreach (var sheet in theirs.Merged.Keys.Where(s => !ours.ContainsKey(s)).OrderBy(s => s, StringComparer.Ordinal))
+		{
+			var counted = theirs.Rows.TryGetValue(sheet, out var rows);
+			if (rows > 0 || theirs.Merged[sheet].Count > 0 || theirs.HiddenRows[sheet].Count > 0)
+			{
+				differences.Add($"{new SheetLocation(sheet).QuotedName}!: ours none, theirs a sheet{(counted ? $" of {rows} rows" : " with merged ranges or hidden rows")}");
+			}
+		}
+
 		differences.AddRange(OracleTests.StructureDifferences(workbook, ours, theirs));
 
 		return differences;
@@ -279,20 +285,6 @@ public class BinaryOracleTests
 
 		return copy;
 	}
-
-	/// <summary>
-	/// Whether a corpus file is a plain binary workbook: an <c>.xlsb</c> or <c>.xls</c> outside <c>display/</c>,
-	/// <c>encrypted/</c>, the short records' probes and session K2's files whose only oracle is Excel's answers
-	/// (<see cref="CorpusSets.AnswersOnly"/>).
-	/// </summary>
-	/// <param name="file">The file, relative to the corpus folder.</param>
-	/// <returns>Whether it is one.</returns>
-	private static bool IsPlainBinary(string file) =>
-		(file.EndsWith(".xlsb", StringComparison.Ordinal) || file.EndsWith(".xls", StringComparison.Ordinal))
-		&& !file.StartsWith("display/", StringComparison.Ordinal)
-		&& !file.StartsWith("encrypted/", StringComparison.Ordinal)
-		&& !CorpusSets.IsShortProbe(file)
-		&& !CorpusSets.AnswersOnly.Contains(file, StringComparer.Ordinal);
 
 	/// <summary>The format CsvHelper.Excel opens a corpus workbook as.</summary>
 	/// <param name="file">The workbook, relative to the corpus folder.</param>

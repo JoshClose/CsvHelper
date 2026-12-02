@@ -66,7 +66,7 @@ public class ExportAnswersTests(ITestOutputHelper output)
 	public async Task ConvertsTheCorpusAsExcelExportsIt(string file)
 	{
 		var exports = ExcelExport.Load(file) ?? throw new InvalidOperationException($"{file} has no CSV exports: run the corpus tool's exports command.");
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 		var differences = new List<string>();
 		foreach (var export in exports.Sheets)
 		{

@@ -310,9 +310,11 @@ public class PoolStringsTests(ITestOutputHelper output)
 
 	[Theory]
 	[MemberData(nameof(CorpusFiles.WorkbookData), MemberType = typeof(CorpusFiles))]
+	[MemberData(nameof(CorpusFiles.BinaryData), MemberType = typeof(CorpusFiles))]
 	public void ReadsTheCorpusAlikePooledAndNot(string file)
 	{
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		// The readable binary workbooks too, an encrypted .xls with its password (Phase 10's step 17b, recommendation 39).
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 		foreach (var sheet in workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet))
 		{
 			foreach (var (name, options) in CorpusReadings)

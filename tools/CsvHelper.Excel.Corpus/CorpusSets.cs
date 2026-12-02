@@ -103,6 +103,37 @@ internal static class CorpusSets
 	/// <returns>Whether it is one.</returns>
 	public static bool IsShortProbe(string file) => file.StartsWith(ShortProbes, StringComparison.Ordinal);
 
+	/// <summary>
+	/// Whether a file is a plain binary workbook: an <c>.xlsb</c> or <c>.xls</c> outside the display set (<c>display/</c>),
+	/// the encrypted workbooks (<c>encrypted/</c>), the short records' probes and <see cref="AnswersOnly"/>, whose only oracle
+	/// is Excel's answers. The other readers' oracles read them (Phase 10's step 17a), and so do the corpus-wide theories
+	/// (<see cref="IsReadableBinary"/>).
+	/// </summary>
+	/// <param name="file">The file, relative to the corpus folder.</param>
+	/// <returns>Whether it is one.</returns>
+	public static bool IsPlainBinary(string file) =>
+		HasExtension(file, Binary)
+		&& !file.StartsWith("display/", StringComparison.Ordinal)
+		&& !file.StartsWith("encrypted/", StringComparison.Ordinal)
+		&& !IsShortProbe(file)
+		&& !AnswersOnly.Contains(file, StringComparer.Ordinal);
+
+	/// <summary>
+	/// Whether a file is a binary workbook the corpus-wide theories read beside the corpus workbooks (Phase 10's step 17b, the
+	/// plan of steps 14 to 21, recommendation 39): a plain binary workbook (<see cref="IsPlainBinary"/>), or an encrypted
+	/// <c>.xls</c> that CsvHelper.Excel decrypts, read with the password <see cref="Encrypted"/> records (binary RC4 or RC4
+	/// CryptoAPI: every one but XOR obfuscation's). Not the encrypted packages, the <c>.xlsb</c> among them, whose agile opens
+	/// spin 100,000 hashes each: they stay in the encryption's own suites.
+	/// </summary>
+	/// <param name="file">The file, relative to the corpus folder.</param>
+	/// <returns>Whether it is one.</returns>
+	public static bool IsReadableBinary(string file) =>
+		IsPlainBinary(file)
+		|| (file.StartsWith("encrypted/", StringComparison.Ordinal)
+			&& HasExtension(file, [".xls"])
+			&& Encrypted.Find(file) is { } encrypted
+			&& !encrypted.Encryption.StartsWith("XOR", StringComparison.Ordinal));
+
 	/// <summary>Whether a file's name ends in one of the extensions, ignoring case.</summary>
 	/// <param name="file">The file.</param>
 	/// <param name="extensions">The extensions, each with its dot.</param>

@@ -28,6 +28,27 @@ public class WorkbookSourceTests
 	}
 
 	[Theory]
+	[MemberData(nameof(CorpusFiles.BinaryData), MemberType = typeof(CorpusFiles))]
+	public async Task TellsTheFormatOfEveryBinaryWorkbook(string file)
+	{
+		// Phase 10's step 17b (recommendation 39): each readable .xlsb and .xls, an encrypted .xls with its password, by its path
+		// and from a stream that can't seek, whose copy is read.
+		var format = file.EndsWith(".xlsb", StringComparison.Ordinal) ? ExcelFileFormat.Xlsb : ExcelFileFormat.Xls;
+		using (var workbook = CorpusFiles.OpenWorkbook(file))
+		{
+			Assert.Equal(format, workbook.Format);
+		}
+
+		await using (var opened = await CorpusFiles.OpenWorkbookAsync(file, true))
+		{
+			Assert.Equal(format, opened.Format);
+		}
+
+		await using var copied = await ExcelWorkbook.OpenAsync(new TrickleStream(File.ReadAllBytes(CorpusFiles.PathOf(file)), 4096), CorpusFiles.Options(file));
+		Assert.Equal(format, copied.Format);
+	}
+
+	[Theory]
 	[InlineData(ContentTypes.Workbook)]
 	[InlineData(ContentTypes.Template)]
 	[InlineData(ContentTypes.MacroEnabledWorkbook)]

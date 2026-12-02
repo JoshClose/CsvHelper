@@ -53,7 +53,7 @@ public class StructureAnswersTests
 	public void ReadsTheTablesAsExcelDoes(string file)
 	{
 		var answers = ExcelAnswers.Load(file)!;
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 
 		// Excel's Name is the part's name attribute, and DisplayName the one formulas use, which ExcelTable.Name is.
 		Assert.All(answers.Tables, t => Assert.Equal(t.Name, t.DisplayName));
@@ -70,7 +70,7 @@ public class StructureAnswersTests
 		// decision of 2026-12-01, after step 15b): excel/messy.xlsx's Sales, NoHeader, Wrapped and Away, where its relationships
 		// give Wrapped, NoHeader, Sales, Away.
 		var answers = ExcelAnswers.Load(file)!;
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 		if (workbook.Format == ExcelFileFormat.Xls)
 		{
 			// Decision 37: an .xls lists no tables (XlsCorpusTests).
@@ -85,7 +85,7 @@ public class StructureAnswersTests
 	public void ReadsTheNamesAsExcelDoes(string file)
 	{
 		var answers = ExcelAnswers.Load(file)!;
-		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = CorpusFiles.OpenWorkbook(file);
 		// Excel adds a hidden name of #NAME? for each newer function a formula stores with its _xlfn. prefix, which no file
 		// of the corpus stores.
 		var added = answers.Names.Where(n => n.Name.StartsWith("_xlfn.", StringComparison.Ordinal)).ToList();
@@ -154,7 +154,7 @@ public class StructureAnswersTests
 	{
 		var answers = ExcelAnswers.Load(file)!;
 		var cells = CorpusFiles.Read(file, out _);
-		using var workbook = async ? await ExcelWorkbook.OpenAsync(CorpusFiles.PathOf(file)) : ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		using var workbook = await CorpusFiles.OpenWorkbookAsync(file, async);
 		var differences = new List<string>();
 		foreach (var (rows, columns, merged) in Switches)
 		{

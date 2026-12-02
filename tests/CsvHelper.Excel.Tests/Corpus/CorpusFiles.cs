@@ -102,10 +102,51 @@ internal static class CorpusFiles
 	/// <summary>The workbooks, as theory data.</summary>
 	public static IEnumerable<object[]> WorkbookData => Workbooks.Select(w => new object[] { w });
 
+	/// <summary>
+	/// The binary workbooks the corpus-wide theories read beside <see cref="Workbooks"/>, by path relative to
+	/// <see cref="Folder"/> (<see cref="CorpusSets.IsReadableBinary"/>, Phase 10's step 17b, the plan's recommendation 39):
+	/// every plain <c>.xlsb</c> and <c>.xls</c> that the other readers' oracles read, and the encrypted <c>.xls</c> that
+	/// CsvHelper.Excel decrypts, each opened with its password (<see cref="Options(string)"/>).
+	/// </summary>
+	public static IReadOnlyList<string> Binaries { get; } = [.. Files.Where(CorpusSets.IsReadableBinary)];
+
+	/// <summary>The binary workbooks, as theory data.</summary>
+	public static IEnumerable<object[]> BinaryData => Binaries.Select(b => new object[] { b });
+
+	/// <summary>The binary workbooks, sync and async, as theory data.</summary>
+	public static IEnumerable<object[]> BinaryModes => Binaries.SelectMany(b => new[] { new object[] { b, false }, new object[] { b, true } });
+
 	/// <summary>The full path of a corpus file.</summary>
 	/// <param name="file">The file, relative to <see cref="Folder"/>.</param>
 	/// <returns>The path.</returns>
 	public static string PathOf(string file) => Path.Combine(Folder, file);
+
+	/// <summary>
+	/// The options a corpus workbook opens with through the public API: none for a plain one, and for an encrypted one the
+	/// password <c>Encrypted.cs</c> records (Phase 10's step 17b, so that the theories through the public API take the
+	/// encrypted files too).
+	/// </summary>
+	/// <param name="file">The workbook, relative to <see cref="Folder"/>.</param>
+	/// <returns>The options, or <see langword="null"/> for the defaults.</returns>
+	public static ExcelReaderOptions? Options(string file) => Encrypted.Find(file)?.Password is { } password ? new ExcelReaderOptions { Password = password } : null;
+
+	/// <summary>Options with a corpus workbook's password, which <c>Encrypted.cs</c> records for an encrypted one, as <see cref="Options(string)"/> gives it.</summary>
+	/// <param name="file">The workbook, relative to <see cref="Folder"/>.</param>
+	/// <param name="options">The options.</param>
+	/// <returns>The options, with the password for an encrypted workbook, else as given.</returns>
+	public static ExcelReaderOptions Options(string file, ExcelReaderOptions options) => Encrypted.Find(file)?.Password is { } password ? options with { Password = password } : options;
+
+	/// <summary>Opens a corpus workbook by its path through the public API, an encrypted one with its password (<see cref="Options(string)"/>).</summary>
+	/// <param name="file">The workbook, relative to <see cref="Folder"/>.</param>
+	/// <returns>The workbook.</returns>
+	public static ExcelWorkbook OpenWorkbook(string file) => ExcelWorkbook.Open(PathOf(file), Options(file));
+
+	/// <summary>Opens a corpus workbook by its path through the public API, as <see cref="OpenWorkbook(string)"/> opens it, asynchronously or not.</summary>
+	/// <param name="file">The workbook, relative to <see cref="Folder"/>.</param>
+	/// <param name="async">Whether to open it asynchronously.</param>
+	/// <returns>The workbook.</returns>
+	public static async Task<ExcelWorkbook> OpenWorkbookAsync(string file, bool async) =>
+		async ? await ExcelWorkbook.OpenAsync(PathOf(file), Options(file)) : ExcelWorkbook.Open(PathOf(file), Options(file));
 
 	/// <summary>
 	/// Reads every worksheet of a workbook with CsvHelper.Excel's own layers (the workbook's source of its format, the
@@ -347,7 +388,7 @@ internal static class CorpusFiles
 	/// <returns>The cells, each date and duration converted.</returns>
 	public static SheetCells AsDotNet(string file, SheetCells cells)
 	{
-		using var workbook = ExcelWorkbook.Open(PathOf(file));
+		using var workbook = OpenWorkbook(file);
 		var result = new SheetCells();
 		var options = new ExcelReaderOptions { Csv = new CsvReaderOptions { HasHeader = false, SkipEmptyLines = false } };
 		foreach (var sheet in workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && cells.ContainsKey(s.Name)))
