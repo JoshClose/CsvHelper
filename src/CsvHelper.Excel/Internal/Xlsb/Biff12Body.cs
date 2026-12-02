@@ -171,6 +171,18 @@ internal static class Biff12Type
 	/// <summary><c>BrtExternSheet</c>: the sheets 3-D references name, by book.</summary>
 	public const int ExternSheet = 362;
 
+	/// <summary><c>BrtArrFmla</c>: an array formula's block and tokens, after its anchor's formula record (Phase 10's step 15b).</summary>
+	public const int ArrayFormula = 426;
+
+	/// <summary><c>BrtShrFmla</c>: a shared formula's block and tokens, after its anchor's formula record (Phase 10's step 15b).</summary>
+	public const int SharedFormula = 427;
+
+	/// <summary>
+	/// <c>BrtTable</c>: a data table's block (an <c>RfX</c> first, as Excel's <c>fill.xlsb</c> confirms), before the table's
+	/// first cell, whose cells have no formula records and read their values (Phase 10's step 15b).
+	/// </summary>
+	public const int DataTable = 428;
+
 	/// <summary><c>BrtWsFmtInfo</c>: a sheet's defaults: the columns' width and the rows' height and state.</summary>
 	public const int SheetFormat = 485;
 

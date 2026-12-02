@@ -4,14 +4,19 @@ using System.Globalization;
 namespace CsvHelper.Excel;
 
 /// <summary>
-/// A formula's number as Excel writes it in an <c>.xlsx</c>, as UTF-8: <see cref="FormulaConstants.Number"/>'s rule (Phase
-/// 10's "Checked on 2026-11-20", item 7), written into a span. The value is rounded to 15 significant digits, written
+/// A formula's number as Excel writes it in an <c>.xlsx</c>, as UTF-8: the heavy check's rule (Phase 10's "Checked on
+/// 2026-11-20", item 7, which gave Excel's text for all 142 numbers of its probe), written into a span; decision 23's
+/// renderer of names held it as a string until step 15b. The value is rounded to 15 significant digits, written
 /// plainly when that takes at most 21 characters, its sign not counted, else as <c>d.ddd</c>, <c>E</c>, the exponent's sign
-/// and at least two digits.
+/// and at least two digits. A subnormal number is <c>0</c>, as Excel's <c>.xlsx</c> writes it: session K2's 17-digit copies
+/// hold the smallest positive subnormal as a formula's <c>PtgNum</c>, which Excel's saves of both write <c>0</c> and COM
+/// shows <c>=0</c> (step 15b). Every other subnormal, positive or negative, an array constant's too, and the threshold, the
+/// smallest normal number, which keeps its digits, are inferred from that one value and from Excel's documented smallest
+/// number, 2.2251E-308 [from memory], the user's decision of 2026-12-01.
 /// </summary>
 /// <remarks>
-/// The digits come from .NET's <c>E14</c> format, as <see cref="FormulaConstants.Number"/>'s do, so that the two give the
-/// same text on every target; the tests compare them. On .NET and netstandard2.1 the format writes into a span; on the .NET
+/// The digits come from .NET's <c>E14</c> format, as the old renderer's did, so that the text is the same on every target;
+/// the tests compare it with a copy of that renderer's rule. On .NET and netstandard2.1 the format writes into a span; on the .NET
 /// Framework and netstandard2.0 builds, whose <see cref="double"/> has no span formatting, each number makes one string.
 /// </remarks>
 internal static class FormulaNumber
@@ -24,6 +29,9 @@ internal static class FormulaNumber
 
 	/// <summary>The significant digits a formula's number keeps.</summary>
 	private const int Digits = 15;
+
+	/// <summary>The smallest normal double, below which a number is subnormal and written <c>0</c>.</summary>
+	private const double MinNormal = 2.2250738585072014E-308;
 
 	/// <summary>Writes a number as a formula's text.</summary>
 	/// <param name="value">The number.</param>
@@ -38,7 +46,7 @@ internal static class FormulaNumber
 			return false;
 		}
 
-		if (value == 0)
+		if (value == 0 || Math.Abs(value) < MinNormal)
 		{
 			destination[written++] = (byte)'0';
 

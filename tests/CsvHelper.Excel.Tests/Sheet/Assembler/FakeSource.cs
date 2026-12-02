@@ -9,8 +9,8 @@ namespace CsvHelper.Excel.Tests.Sheet.Assembler;
 /// package's workbook part gives the sheets, their tables, the defined names and the date system, and its styles and
 /// shared strings parts the workbook's, as an <c>.xlsx</c>'s do; each worksheet <c>xl/worksheets/sheetN.xml</c> is read
 /// from <c>xl/worksheets/sheetN.fake</c> beside it, its merged ranges by a read of its records through. Its format says
-/// <c>.xlsb</c>, the format that will read this way first. It reads no formula as text, as the binary formats won't
-/// before Phase 10's step 15 (recommendation 36).
+/// <c>.xlsb</c>, the format that will read this way first. It reads no formula as text: the binary formats read theirs
+/// through their own scanners since Phase 10's step 15b, which the assembler suite's formulas hold to the <c>.xlsx</c>'s.
 /// </summary>
 internal sealed class FakeSource : WorkbookSource
 {

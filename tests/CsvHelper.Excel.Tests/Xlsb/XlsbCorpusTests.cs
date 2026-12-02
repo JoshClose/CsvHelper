@@ -12,9 +12,9 @@ namespace CsvHelper.Excel.Tests.Xlsb;
 /// and the text of its booleans, errors and serials; its text under <see cref="ExcelText.Formatted"/> (<c>Range.Text</c>);
 /// the tables, names, merged ranges and hidden rows and columns; the cells Excel shows with the switches; and Excel's CSV
 /// export. Each is read as its <c>.xlsx</c> twin, cell for cell; the display set's copies show Excel's text, as their
-/// <c>.xlsx</c> do; and the public entry points read an <c>.xlsb</c> as they read its twin. Their formulas as text wait for
-/// the decompiler (step 15), so only their saved values are compared, and so do the names whose text isn't one reference or
-/// constant (decision 23). Excel's encrypted <c>.xlsb</c> is read against its answers too, through the corpus's own layers
+/// <c>.xlsx</c> do; and the public entry points read an <c>.xlsb</c> as they read its twin. Their formulas read as text
+/// through the decompiler (step 15b): every formula's text is its twin's, byte for byte, and Excel's answers, as Excel shows
+/// it; and so do the names. Excel's encrypted <c>.xlsb</c> is read against its answers too, through the corpus's own layers
 /// with its password (step 14, the plan's recommendation 18): its cells, merged ranges and hidden rows and columns; the
 /// theories through the public API take it in step 17.
 /// </summary>
@@ -23,14 +23,30 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 	/// <summary>The cells of <c>errors.xlsb</c> whose newer error Excel stores as <c>#VALUE!</c> after a rich value's metadata (decision 28).</summary>
 	internal static readonly string[] RichValueErrors = ["Errors!E1", "Errors!E3", "Errors!E4", "Errors!E5", "Errors!B10", "Errors!B11", "Errors!B12", "Errors!B13", "Errors!B14", "Errors!B15"];
 
-	/// <summary>The reason a name has no text until the decompiler (decision 23).</summary>
-	private const string Decompiler = "a name whose formula isn't one 3-D reference or constant has no text until the decompiler (Phase 10's step 15), so no range";
-
 	/// <summary>Excel's encrypted <c>.xlsb</c>: agile, AES-256 and SHA-512, <c>excel/basic.xlsx</c>'s content.</summary>
 	private const string Encrypted = "encrypted/excel.xlsb";
 
-	/// <summary>The cells where Excel reads an <c>.xlsb</c> otherwise than CsvHelper.Excel, and why: those its <c>.xlsx</c> twin has.</summary>
-	private static readonly (string File, string Cell, string Reason)[] Differences =
+	/// <summary>
+	/// Why Excel shows a this-row reference otherwise than <see cref="ExcelAnswersTests.Shown"/> maps it: outside its table it
+	/// keeps the table's name.
+	/// </summary>
+	internal const string ThisRowOutside = "Excel shows a this-row reference outside its table with the table's name (Orders[@Qty]), which the comparison's mapping of the file's Orders[[#This Row],[Qty]] drops, as for one inside it";
+
+	/// <summary>Why Excel shows the table's data alone otherwise than the file holds it (session K2's fidelity probe).</summary>
+	private const string TableDataAlone = "Excel shows the table's data alone as T, which the file holds as T[] for =ROWS(T) and =ROWS(T[]) alike";
+
+	/// <summary>Why Excel shows #This Row otherwise than the file holds it (session K2's fidelity probe).</summary>
+	private const string ThisRowAt = "Excel shows #This Row as @ (T[@], T[@[Qty]:[Price]]), which the file holds as [#This Row], a form the comparison doesn't map";
+
+	/// <summary>Why Excel shows a column's @ otherwise than the file holds it (session K2's fidelity probe).</summary>
+	private const string AtEscaped = "Excel shows a column's @ escaped, T[a'@b], which the file holds unescaped, T[a@b]";
+
+	/// <summary>
+	/// The cells where Excel reads an <c>.xlsb</c> otherwise than CsvHelper.Excel, and why: those its <c>.xlsx</c> twin has,
+	/// and the formulas Excel shows otherwise than the file stores them, which the twin would show alike (step 15b), each
+	/// difference whole, as found, so that no other difference at its cell passes (<see cref="ExcelAnswersTests.IsListed"/>).
+	/// </summary>
+	internal static readonly (string File, string Cell, string Reason)[] Differences =
 	[
 		("excel/typed.xlsb", "Dates!B100", ExcelAnswersTests.PastTheLastDay),
 		("excel/typed.xlsb", "Numbers!B45", ExcelAnswersTests.NewerErrors),
@@ -40,15 +56,27 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 		("excel/typed-1904.xlsb", "Dates!B101", ExcelAnswersTests.NegativeDates),
 		("excel/typed-1904.xlsb", "Numbers!B45", ExcelAnswersTests.NewerErrors),
 		.. RichValueErrors.Select(c => ("excel/errors.xlsb", c, ExcelAnswersTests.NewerErrors)),
+		("excel/messy.xlsb", "Tables!B5: ours =SUBTOTAL(109,Sales[Qty]), Excel =SUBTOTAL(109,[Qty])", ExcelAnswersTests.OwnTable),
+		("excel/text.xlsb", "Text!B62: ours =Orders[[#This Row],[Qty]], Excel =Orders[@Qty]", ThisRowOutside),
+		("excel/fidelity.xlsb", "Lists!P1: ours =ROWS(T[]), Excel =ROWS(T)", TableDataAlone),
+		("excel/fidelity.xlsb", "Lists!P2: ours =ROWS(T[]), Excel =ROWS(T)", TableDataAlone),
+		("excel/fidelity.xlsb", "Lists!Q2: ours =T[[#This Row],[Qty]], Excel =T[@Qty]", ThisRowOutside),
+		("excel/fidelity.xlsb", "Lists!Q3: ours =SUM(T[#This Row]), Excel =SUM(T[@])", ThisRowAt),
+		("excel/fidelity.xlsb", "Lists!Q4: ours =SUM(T[[#This Row],[Qty]:[Price]]), Excel =SUM(T[@[Qty]:[Price]])", ThisRowAt),
+		("excel/fidelity.xlsb", "Lists!M5: ours =SUBTOTAL(109,T[x\U0001D49C]), Excel =SUBTOTAL(109,[x\U0001D49C])", ExcelAnswersTests.OwnTable),
+		("excel/fidelity.xlsb", "Lists!P20: ours =SUM(T[a@b]), Excel =SUM(T[a'@b])", AtEscaped),
+		("excel/fidelity.xlsb", "Errors!D3: ours =#REF!*2, Excel =#REF!A1*2", ExcelAnswersTests.DeletedSheet),
+		("excel/fidelity.xlsb", "Errors!D4: ours =SUM(#REF!), Excel =SUM(#REF!A1:B2)", ExcelAnswersTests.DeletedSheet),
 	];
 
 	/// <summary>The defined names where Excel's answers differ from CsvHelper.Excel's, and why.</summary>
 	private static readonly (string File, string Name, string Reason)[] NameDifferences =
 	[
-		.. new[] { "Union", "Dynamic", "TableRef", "Formula" }.Select(n => ("excel/messy.xlsb", n, Decompiler)),
 		("excel/messy.xlsb", "Deleted", "Excel shows a name to a deleted sheet, which it stores as #REF!, as #REF!#REF!"),
-		("excel/builtin-names.xlsb", "Data!Print_Titles", Decompiler),
-		("excel/builtin-texts.xlsb", "Data!Print_Titles", Decompiler),
+		("excel/messy.xlsb", "Union", "Excel's RefersToRange gives a union (Report!$B$5,Report!$B$8) as a range of two areas; CsvHelper.Excel's Range is one block of cells (decision 5)"),
+		("excel/messy.xlsb", "Dynamic", "Excel's RefersToRange evaluates a formula that gives a range (OFFSET); CsvHelper.Excel's Range is a reference alone (decision 5)"),
+		("excel/messy.xlsb", "TableRef", "Excel's RefersToRange resolves a table reference (Sales[Qty]) to the column's data cells; CsvHelper.Excel doesn't resolve table references (decision 5)"),
+		.. new[] { "excel/builtin-names.xlsb", "excel/builtin-texts.xlsb" }.Select(f => (f, "Data!Print_Titles", "Excel's RefersToRange gives a union (Data!$A:$A,Data!$1:$1) as a range of two areas; CsvHelper.Excel's Range is one block of cells (decision 5)")),
 	];
 
 	/// <summary>Each of Excel's <c>.xlsb</c> files in the corpus, and the <c>.xlsx</c> it was saved from.</summary>
@@ -68,7 +96,7 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 
 	[Theory]
 	[MemberData(nameof(FilesWithEncrypted))]
-	public void ReadsEveryCellAsExcelDoes(string file) => ExcelAnswersTests.AssertReadsAsExcelDoes(file, fastCells: true, readsFormulas: false, Differences);
+	public void ReadsEveryCellAsExcelDoes(string file) => ExcelAnswersTests.AssertReadsAsExcelDoes(file, fastCells: true, readsFormulas: true, Differences);
 
 	[Theory]
 	[MemberData(nameof(Twins))]
@@ -86,12 +114,43 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 	}
 
 	[Theory]
+	[MemberData(nameof(Twins))]
+	public void ReadsFormulasAsItsXlsxTwin(string file, string twin)
+	{
+		// Step 15b (recommendation 36): every formula's text is its .xlsx twin's, byte for byte, and every other cell read with
+		// formulas as text (an array's other cells, a spill's, a data table's, cells without formulas) is the twin's by kind
+		// and value (step 15b's review, risk 4); ReadsEveryCellAsExcelDoes compares the same read with Excel's answers.
+		var ours = FormulaCells(file);
+		Assert.Equal(FormulaCells(twin), ours);
+		if (file != "excel/binary.xlsb" && file != "excel/hidden.xlsb" && file != "excel/dialog.xlsb")
+		{
+			Assert.NotEmpty(ours);
+		}
+
+		var cells = CorpusFiles.Read(file, out _, ExcelFormulas.FormulaText);
+		var twinCells = CorpusFiles.Read(twin, out _, ExcelFormulas.FormulaText);
+		Assert.Equal(twinCells.Keys.OrderBy(k => k, StringComparer.Ordinal), cells.Keys.OrderBy(k => k, StringComparer.Ordinal));
+		var differences = CorpusFiles.Differences(cells, twinCells, cells.Keys);
+		Assert.True(differences.Count == 0, $"{file} against {twin} with formulas as text:\n{string.Join("\n", differences.Take(30))}");
+	}
+
+	[Theory]
 	[MemberData(nameof(Files))]
 	public void ShowsTheCellsAsExcelDoes(string file) => new ShownCorpusTests(output).ShowsTheCorpusAsExcelDoes(file);
 
 	[Theory]
 	[MemberData(nameof(Files))]
 	public void ReadsTheTablesAsExcelDoes(string file) => new StructureAnswersTests().ReadsTheTablesAsExcelDoes(file);
+
+	[Theory]
+	[MemberData(nameof(Files))]
+	public void ListsTheTablesInExcelsOrder(string file)
+	{
+		// By their ids (step 15b, recommendation 34): messy.xlsb's Sales, NoHeader, Wrapped and Away, as Excel answers, where
+		// its relationships give NoHeader, Sales, Away, Wrapped.
+		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		Assert.Equal(ExcelAnswers.Load(file)!.Tables.Select(t => t.Name), workbook.Tables.Select(t => t.Name));
+	}
 
 	[Theory]
 	[MemberData(nameof(Files))]
@@ -104,8 +163,8 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 		// which no .xlsx lists and decision 24 leaves out.
 		var helpers = answers.Names.Where(n => n.Name.StartsWith("_xlfn.", StringComparison.Ordinal) || n.Name.StartsWith("_xlpm.", StringComparison.Ordinal) || n.Name.StartsWith("_xleta.", StringComparison.Ordinal)).ToList();
 		Assert.All(helpers, n => Assert.False(n.Visible));
-		var excel = answers.Names.Except(helpers).ToDictionary(n => n.Name, n => $"{(n.Visible ? "shown" : "hidden")} {n.RefersTo} {(n.Range is null ? "no range" : n.Sheet + "!" + n.Range)}");
-		var ours = workbook.DefinedNames.ToDictionary(n => n.ToString(), n => $"{CorpusFiles.NameText(n)} {(n.Range is { } range ? n.Sheet!.Name + "!" + range : "no range")}");
+		var excel = Xls.XlsWorkbookTests.Lists(answers.Names.Except(helpers).Select(n => (n.Name, $"{(n.Visible ? "shown" : "hidden")} {n.RefersTo} {(n.Range is null ? "no range" : n.Sheet + "!" + n.Range)}")));
+		var ours = Xls.XlsWorkbookTests.Lists(workbook.DefinedNames.Select(n => (n.ToString(), $"{CorpusFiles.NameText(n)} {(n.Range is { } range ? n.Sheet!.Name + "!" + range : "no range")}")));
 
 		Assert.Equal(excel.Keys.OrderBy(k => k, StringComparer.Ordinal), ours.Keys.OrderBy(k => k, StringComparer.Ordinal));
 		var differences = excel.Keys.Where(k => excel[k] != ours[k]).OrderBy(k => k, StringComparer.Ordinal).Select(k => $"{k}: ours {ours[k]}, Excel {excel[k]}").ToList();
@@ -261,6 +320,15 @@ public class XlsbCorpusTests(ITestOutputHelper output)
 		Assert.NotEmpty(records);
 		Assert.Equal(records, await first.ReadAllAsync(async));
 	}
+
+	/// <summary>Every formula cell of a workbook read with formulas as text through its source's scanners, as <c>Sheet!A1 =text</c>, in order.</summary>
+	/// <param name="file">The workbook.</param>
+	/// <returns>The formula cells.</returns>
+	internal static List<string> FormulaCells(string file) =>
+		[.. CorpusFiles.Read(file, out _, ExcelFormulas.FormulaText)
+			.OrderBy(s => s.Key, StringComparer.Ordinal)
+			.SelectMany(s => s.Value.Where(c => c.Value.Kind == SheetCellKind.Text && c.Value.Text.StartsWith("=", StringComparison.Ordinal)).OrderBy(c => c.Key.Row).ThenBy(c => c.Key.Column)
+				.Select(c => $"{new SheetLocation(s.Key).Cell(c.Key.Column, c.Key.Row)} {c.Value.Text}"))];
 
 	/// <summary>The cases of the display set's <c>.xlsb</c> copies that Excel answered after repairing the file: by file and row, its text.</summary>
 	/// <returns>The repaired cases.</returns>

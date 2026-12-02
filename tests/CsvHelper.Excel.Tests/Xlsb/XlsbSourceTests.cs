@@ -1,3 +1,4 @@
+using CsvHelper.Excel.Tests.Api;
 using CsvHelper.Excel.Tests.Biff;
 using CsvHelper.Excel.Tests.Corpus;
 using CsvHelper.Excel.Tests.Package;
@@ -5,44 +6,51 @@ using CsvHelper.Excel.Tests.Package;
 namespace CsvHelper.Excel.Tests.Xlsb;
 
 /// <summary>
-/// The source of an <c>.xlsb</c>: its workbook's loaders (Phase 10's step 10), formulas as text refused where the format is
-/// first seen (recommendation 36), its sheets' scanner, merged ranges and dimension (step 11), and the open's dispatch,
-/// which sends an <c>.xlsb</c> to it (step 11).
+/// The source of an <c>.xlsb</c>: its workbook's loaders (Phase 10's step 10), its sheets' scanner, merged ranges and
+/// dimension (step 11), formulas as text through the decompiler (step 15b, where recommendation 36 refused them before), and
+/// the open's dispatch, which sends an <c>.xlsb</c> to it (step 11).
 /// </summary>
 public class XlsbSourceTests
 {
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task RefusesFormulasAsTextAtTheOpen(bool async)
+	public async Task OpensWithFormulasAsText(bool async)
 	{
+		// Step 15b: the open reads formulas as text, its context made from every sheet, name, extern sheet and table.
 		var options = new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText };
-		var e = await Assert.ThrowsAsync<NotSupportedException>(() => XlsbPackage.OpenFileAsync("excel/typed.xlsb", async, options));
-		Assert.Equal(XlsbSource.FormulaTextNotRead, e.Message);
-		Assert.Contains(".xlsb", e.Message);
+		using var source = await XlsbPackage.OpenFileAsync("excel/typed.xlsb", async, options);
+		Assert.Equal(FormulaLayout.Biff12, source.Workbook.Formulas.Layout);
+		Assert.Equal(source.Workbook.SheetNames.Count, source.Workbook.Formulas.SheetCount);
+		Assert.Equal(source.Workbook.Names.Count, source.Workbook.Formulas.NameCount);
+		Assert.NotNull(source.Workbook.Formulas.FindTable(1));
 
-		// Before anything of the workbook part is read: a damaged one says the same.
+		// A damaged workbook part is damage, whatever the formulas read as.
 		var damaged = XlsbPackage.Create([1, 2, 3], null, null, "worksheet");
-		e = await Assert.ThrowsAsync<NotSupportedException>(() => XlsbPackage.OpenAsync(damaged, async, options));
-		Assert.Equal(XlsbSource.FormulaTextNotRead, e.Message);
+		await Assert.ThrowsAsync<InvalidDataException>(() => XlsbPackage.OpenAsync(damaged, async, options));
 	}
 
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task RefusesAReadersFormulasAsText(bool async)
+	public async Task ReadsAReadersFormulasAsText(bool async)
 	{
 		using var source = await XlsbPackage.OpenFileAsync("excel/typed.xlsb", async);
-		var sheet = source.Sheets[0];
+		var sheet = source.Sheets.Single(s => s.Name == "Formulas");
+		await using (var scanner = await Packages.Run(async, a => source.OpenScannerAsync(sheet, new SheetScanOptions { Formulas = ExcelFormulas.FormulaText, Limits = Packages.Limits }, a, CancellationToken.None)))
+		{
+			Assert.IsType<XlsbSheetScanner>(scanner);
+		}
 
-		var e = await Assert.ThrowsAsync<NotSupportedException>(
-			() => Packages.Run(async, a => source.OpenScannerAsync(sheet, new SheetScanOptions { Formulas = ExcelFormulas.FormulaText, Limits = Packages.Limits }, a, CancellationToken.None)));
-		Assert.Equal(XlsbSource.FormulaTextNotRead, e.Message);
-
-		// Through the workbook, with its own options or a reader's.
+		// Through the workbook, with a reader's options: the records its .xlsx twin's reader gives.
 		using var workbook = new ExcelWorkbook(source, ExcelReaderOptions.Default, false);
-		e = Assert.Throws<NotSupportedException>(() => workbook.OpenReader(0, new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText }));
-		Assert.Equal(XlsbSource.FormulaTextNotRead, e.Message);
+		using var twin = ExcelWorkbook.Open(CorpusFiles.PathOf("excel/typed.xlsx"));
+		var options = new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText, Csv = new() { HasHeader = false } };
+		using var reader = await workbook.OpenReaderAsync(async, "Formulas", options);
+		using var twinReader = await twin.OpenReaderAsync(async, "Formulas", options);
+		var records = await reader.ReadAllAsync(async);
+		Assert.Contains(records, r => r.Contains("=SUM(", StringComparison.Ordinal));
+		Assert.Equal(await twinReader.ReadAllAsync(async), records);
 	}
 
 	[Theory]
@@ -64,10 +72,11 @@ public class XlsbSourceTests
 		Assert.Equal(["B1:G1", "B5:B7", "B8:B10", "B11:B12", "C11:D12", "B13:B14"], merged!.Ranges.Select(r => r.ToString()));
 		Assert.Equal(ExcelRange.Parse("B1:G15"), await Packages.Run(async, a => source.ReadDimensionAsync(report, Packages.Limits, a, CancellationToken.None)));
 
-		// Through the workbook: its tables, found through each worksheet's table relationships, and a reader.
+		// Through the workbook: its tables, found through each worksheet's table relationships and listed by their ids, as
+		// Excel lists them (step 15b, recommendation 34; the relationships give NoHeader, Sales, Away, Wrapped), and a reader.
 		using var workbook = new ExcelWorkbook(source, ExcelReaderOptions.Default, false);
 		Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
-		Assert.Equal(["NoHeader", "Sales", "Away", "Wrapped"], workbook.Tables.Select(t => t.Name));
+		Assert.Equal(["Sales", "NoHeader", "Wrapped", "Away"], workbook.Tables.Select(t => t.Name));
 		using var reader = workbook.OpenReader();
 		Assert.True(reader.Read());
 	}
@@ -80,7 +89,7 @@ public class XlsbSourceTests
 		using var source = await XlsbPackage.OpenFileAsync("excel/messy.xlsb", async);
 		using var workbook = new ExcelWorkbook(source, ExcelReaderOptions.Default, false);
 
-		// As the .xlsx twin's workbook lists them, but for the names whose text waits for the decompiler.
+		// As the .xlsx twin's workbook lists them, every one's text decompiled since step 15b.
 		Assert.Equal(
 			[
 				"Filtered!_FilterDatabase hidden =Filtered!$A$1:$C$10 A1:C10",
@@ -88,8 +97,8 @@ public class XlsbSourceTests
 				"Constant shown =42 -",
 				"Data shown =Report!$B$4:$G$15 B4:G15",
 				"Deleted shown =#REF! -",
-				"Dynamic shown = -",
-				"Formula shown = -",
+				"Dynamic shown =OFFSET(Report!$B$5,0,0,3,1) -",
+				"Formula shown =SUM(Report!$E$5:$E$14) -",
 				"Report!Local shown =Report!$B$5:$B$7 B5:B7",
 				"Tables!Local shown =Tables!$A$1:$C$4 A1:C4",
 				"Report!Print_Area shown =Report!$B$1:$G$15 B1:G15",
@@ -97,9 +106,9 @@ public class XlsbSourceTests
 				"Relative shown =Report!B5 B5",
 				"Rows shown =Report!$4:$15 4:15",
 				"Secret hidden =Report!$B$2 B2",
-				"TableRef shown = -",
+				"TableRef shown =Sales[Qty] -",
 				"ThreeD shown =Tables:Filtered!$A$1 -",
-				"Union shown = -",
+				"Union shown =Report!$B$5,Report!$B$8 -",
 			],
 			workbook.DefinedNames.Select(n => $"{n} {CorpusFiles.NameText(n)} {n.Range?.ToString() ?? "-"}"));
 	}
@@ -155,7 +164,7 @@ public class XlsbSourceTests
 	[InlineData(true)]
 	public async Task OpensAnXlsbThroughTheDispatch(bool async)
 	{
-		// Step 11 sends the open here, with the open's options: formulas as text are refused as the format is known.
+		// Step 11 sends the open here, with the open's options, formulas as text among them since step 15b.
 		var path = CorpusFiles.PathOf("excel/binary.xlsb");
 		using (var workbook = async ? await ExcelWorkbook.OpenAsync(path) : ExcelWorkbook.Open(path))
 		{
@@ -164,13 +173,18 @@ public class XlsbSourceTests
 		}
 
 		var options = new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText };
-		var e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(path, options) : ExcelWorkbook.Open(path, options));
-		Assert.Equal(XlsbSource.FormulaTextNotRead, e.Message);
+		using (var workbook = async ? await ExcelWorkbook.OpenAsync(path, options) : ExcelWorkbook.Open(path, options))
+		{
+			Assert.Equal(ExcelFileFormat.Xlsb, workbook.Format);
+		}
 
-		// A stream the failed open leaves open, the caller's to dispose.
+		// From a stream, which the workbook owns.
 		var stream = new MemoryStream(File.ReadAllBytes(path));
-		e = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(stream, options) : ExcelWorkbook.Open(stream, options));
-		Assert.Equal(XlsbSource.FormulaTextNotRead, e.Message);
-		Assert.True(stream.CanRead);
+		using (var workbook = async ? await ExcelWorkbook.OpenAsync(stream, options) : ExcelWorkbook.Open(stream, options))
+		{
+			Assert.Equal(7, workbook.Sheets.Count);
+		}
+
+		Assert.False(stream.CanRead);
 	}
 }

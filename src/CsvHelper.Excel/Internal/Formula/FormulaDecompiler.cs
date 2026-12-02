@@ -24,11 +24,15 @@ namespace CsvHelper.Excel;
 /// separated by <c>,</c>; <c>PtgAttrSum</c> as <c>SUM</c>; a <c>PtgFuncVar</c> of the user-defined slot as its first
 /// argument (a name, such as <c>_xlfn.XLOOKUP</c>, or an expression, such as <c>LAMBDA(...)</c>) called with the rest;
 /// <c>PtgAttrIf</c>, <c>PtgAttrChoose</c>, <c>PtgAttrGoto</c>, <c>PtgAttrSemi</c>, <c>PtgAttrBaxcel</c>, BIFF12's
-/// <c>PtgAttrIfError</c> [from memory] and the <c>PtgMem*</c> tokens as nothing (their subexpressions follow them and render); numbers by
+/// <c>PtgAttrIfError</c> (session K2's catalog: <c>IFERROR</c> in an <c>.xlsb</c>, then a <c>PtgAttrGoto</c>) and the
+/// <c>PtgMem*</c> tokens as nothing (their subexpressions follow them and render); numbers by
 /// <see cref="FormulaNumber"/>; strings in quotes, their quotes doubled; references with <c>$</c> where absolute, a block
 /// over the grid's every column as whole rows (<c>1:1</c>) and over its every row as whole columns (<c>K:K</c>); 3-D
 /// references, names, add-in functions and tables through the <see cref="FormulaContext"/>; array constants from the
-/// extra data, rows separated by <c>;</c> and columns by <c>,</c>.
+/// extra data, rows separated by <c>;</c> and columns by <c>,</c>. In a defined name (<see cref="FormulaPlace.Name"/>), a
+/// <c>PtgRef</c> or <c>PtgArea</c>, which names no sheet, renders without one (<c>$B$1</c>) [inferred]: no file of the
+/// corpus holds such a name, in any format, nor do Excel's answers, and an <c>.xlsx</c> may hold <c>!$B$1</c> instead
+/// [from memory], so session K2's follow-up probes it (step 15b's review, risk 5).
 /// </para>
 /// <para>
 /// <b>Spaces</b> (<c>PtgAttrSpace</c>) belong to the token after them that writes text: before an operand's text, before an
@@ -53,9 +57,11 @@ namespace CsvHelper.Excel;
 /// <para>
 /// <b>What it refuses rather than guess</b> (step 15a's review): forms no file of Excel's shows, each named in its failure.
 /// A <c>PtgRef</c>, <c>PtgArea</c>, <c>PtgRef3d</c> or <c>PtgArea3d</c> with a relative row or column in a shared formula
-/// (<see cref="FormulaPlace.Shared"/>); a structured reference other than Excel's five forms, or to a column whose name has
-/// a character other than an ASCII letter or digit (<see cref="WriteList"/>); and another workbook's name
-/// (<see cref="FormulaContext"/>). Session K2's fidelity probe settles them.
+/// (<see cref="FormulaPlace.Shared"/>): session K2 found that Excel 365 shares no formula with a 3-D reference, which
+/// covers the <c>PtgRef3d</c> and <c>PtgArea3d</c>, and no file shows the others there; a structured reference with an
+/// invalid reference's or another workbook's flag, or with a space inside the brackets around a lone row specifier or the
+/// table's data alone (<see cref="WriteList"/>, whose other forms K2's fidelity probe shows or composes, the user's
+/// decision of 2026-12-01); and another workbook's name (<see cref="FormulaContext"/>).
 /// </para>
 /// </remarks>
 internal sealed class FormulaDecompiler
@@ -615,7 +621,7 @@ internal sealed class FormulaDecompiler
 				}
 				else if (attribute is not (0x01 or 0x02 or 0x08 or 0x10 or 0x20 or 0x40 or 0x41) && !(biff12 && attribute == 0x80))
 				{
-					// [MS-XLSB]'s PtgAttrIfError (0x80), IFERROR's mark as PtgAttrIf is IF's, is BIFF12's alone [from memory].
+					// [MS-XLSB]'s PtgAttrIfError (0x80), IFERROR's mark as PtgAttrIf is IF's, is BIFF12's alone (session K2's catalog.xlsb).
 					throw Fault(tokens, at, $"is of type 0x{attribute:X2}, which isn't one of {Specification}");
 				}
 
@@ -1113,7 +1119,10 @@ internal sealed class FormulaDecompiler
 				RefuseRelativeInShared(tokens, at, at + 3 + ((ptg & 0x1F) == 0x1A ? RowSize : 2 * RowSize), (ptg & 0x1F) == 0x1A ? 1 : 2, place);
 				if (!WriteSheets(tokens, at))
 				{
+					// A deleted sheet's: #REF! alone, as Excel's .xlsx holds it (the fidelity probe's Errors!D3 and D4).
 					Write("#REF!"u8);
+
+					break;
 				}
 
 				if ((ptg & 0x1F) == 0x1A)
@@ -1214,8 +1223,8 @@ internal sealed class FormulaDecompiler
 
 	/// <summary>
 	/// Writes a block's reference: <c>A1:B2</c>, or whole rows (<c>1:1</c>) when it covers every column and its columns are
-	/// alike in being relative, or whole columns (<c>K:K</c>) when it covers every row and its rows are alike, as
-	/// <see cref="NameFormula"/> renders a name's.
+	/// alike in being relative, or whole columns (<c>K:K</c>) when it covers every row and its rows are alike, as decision
+	/// 23's renderer of names judged them.
 	/// </summary>
 	/// <param name="tokens">The tokens.</param>
 	/// <param name="token">The token's offset, for errors.</param>
@@ -1554,42 +1563,76 @@ internal sealed class FormulaDecompiler
 	}
 
 	/// <summary>
-	/// Writes a <c>PtgList</c> (BIFF12), a structured reference, in the long form an <c>.xlsx</c> holds, and only in the forms
-	/// Excel's own files show (text.xlsx, typed.xlsx and messy.xlsx beside their <c>.xlsb</c> twins): a column
-	/// (<c>Orders[Qty]</c>), a range of columns (<c>Orders[[Qty]:[Price]]</c>), <c>#All</c> or <c>#Headers</c> alone
-	/// (<c>Orders[#All]</c>), and <c>#This Row</c> with a column (<c>Orders[[#This Row],[Qty]]</c>), of columns whose names
-	/// are ASCII letters and digits.
+	/// Writes a <c>PtgList</c> (BIFF12), a structured reference, in the long form an <c>.xlsx</c> holds, as Excel's files show
+	/// it (text.xlsx, typed.xlsx and messy.xlsx beside their <c>.xlsb</c> twins, and session K2's fidelity probe,
+	/// <c>fidelity.xlsx</c> beside <c>fidelity.xlsb</c>): the table's data alone (<c>T[]</c>); one item alone in the outer
+	/// brackets, a column (<c>T[Qty]</c>) or a row specifier (<c>T[#Data]</c>, <c>T[#This Row]</c>); else each item in its
+	/// own brackets, separated by commas, the specifiers first, a range of columns <c>[Qty]:[Price]</c>
+	/// (<c>T[[#Headers],[#Data]]</c>, <c>T[[#This Row],[Qty]:[Price]]</c>).
 	/// </summary>
 	/// <remarks>
-	/// The flags word: bits 0-1 the columns (none, one, a range) and bits 2-6 the rows (<c>#All</c>, <c>#Headers</c>,
-	/// <c>#Data</c>, <c>#Totals</c>, <c>#This Row</c>), as Excel's samples show them; bits 9-11, which Excel sets in
-	/// <c>#This Row</c>'s form (9 and 10), the token's class, which writes nothing. Every other form is refused, naming it,
-	/// rather than given a text no file confirms (step 15a's review): <c>#Data</c>, <c>#Totals</c>, rows with other rows or
-	/// other columns, the table's data alone, bits 7 and 8 (spaces, from memory), 12 (an invalid reference, from memory),
-	/// 13 (another workbook's table, from memory), 14 and 15, and a column whose name has another character, whose escape
-	/// and brackets aren't known. Session K2's fidelity probe settles them (recommendation 31).
+	/// <para>
+	/// The flags word, as [MS-XLSB]'s <c>PtgList</c> lays it out [from memory] and <c>fidelity.xlsb</c> shows it: bits 0-1
+	/// the columns (none, one, a range); bits 2-6 the rows, one of eight kinds, each in the file (none, <c>#All</c>,
+	/// <c>#Headers</c>, <c>#Data</c>, <c>#Headers</c> and <c>#Data</c>, <c>#Totals</c>, <c>#Data</c> and <c>#Totals</c>,
+	/// <c>#This Row</c>: P1, P9, P7, P3, P11, P5, P12 and Q3); bit 7 a space inside the outer brackets (<c>T[ Qty ]</c>,
+	/// P14) and bit 8 one after each comma (<c>T[[#Data], [Qty]]</c>, P15), both together as <c>T[ [#Data], [Qty] ]</c>
+	/// (P16); bits 9-11, which Excel sets in <c>#This Row</c>'s form (9 and 10) and which write nothing, the token's class
+	/// [from 15a's reading; LibreOffice's import names 0x0200 and 0x0400 a row's and a cell's flags, from memory].
+	/// </para>
+	/// <para>
+	/// A column's name is written as Excel's file writes it: <c>'</c> before each <c>'</c>, <c>[</c>, <c>]</c> and
+	/// <c>#</c> (<c>T[it''s]</c>, <c>T[a'[b']]</c>, <c>T['#x]</c>, P22 to P24), every other character as it is
+	/// (<c>T[Margin %]</c>, <c>T[a@b]</c>, a line feed, <c>T[Caf&#xE9;]</c>, characters past the BMP, P17 to P27).
+	/// </para>
+	/// <para>
+	/// <b>Inferred</b> (the user's decision of 2026-12-01: rendered where backed): a <c>#</c> past a name's first character,
+	/// escaped as the first one is (P24) and as the grammar of [MS-XLSX]'s structure references escapes it wherever it is
+	/// [from memory]; two row specifiers with a column or a range (<c>T[[#Headers],[#Data],[Qty]]</c>), and one row kind
+	/// with a range (<c>T[[#All],[Qty]:[Price]]</c>), composed as P11, P12, P4 and Q4 lay out their parts and as the grammar
+	/// [from memory] puts a keyword list before a column range; bit 7 on forms of two or more items and on a range, and bit 8
+	/// on any form with a comma, as P14 to P16 lay them out and as the grammar's spaced brackets and commas [from memory]
+	/// allow; bit 8 on a form without a comma, which writes nothing; and characters the probe doesn't hold, such as a
+	/// carriage return, a tab, other controls and spaces at a name's ends, written as they are, as P25's line feed is.
+	/// </para>
+	/// <para>
+	/// <b>Refused</b>, naming the form, as forms no file of Excel's shows: bits 12 (an invalid reference) and 13 (another
+	/// workbook's table), 14 and 15; rows or columns outside the eight kinds; and bit 7 around a lone row specifier
+	/// (<c>T[ #Data ]</c>, where the grammar [from memory] and P14's analog disagree) or the table's data alone
+	/// (<c>T[  ]</c>, which no grammar form has), the user's decision of 2026-12-01. A column whose name holds a lone
+	/// surrogate is refused too, a guard only: a file's names are decoded with U+FFFD in its place, so only a context made by
+	/// hand holds one.
+	/// </para>
 	/// </remarks>
 	/// <param name="tokens">The tokens.</param>
 	/// <param name="at">The token's offset.</param>
-	/// <exception cref="FormulaFault">The form isn't one Excel's files show, the table isn't the workbook's, or a column is past it or has a character no sample shows.</exception>
+	/// <exception cref="FormulaFault">The form isn't one the file or its composition shows, the table isn't the workbook's, or a column is past it or has a lone surrogate.</exception>
 	private void WriteList(ReadOnlySpan<byte> tokens, int at)
 	{
 		var flags = UInt16(tokens, at + 4);
 		var id = UInt32(tokens, at + 6);
 		var firstColumn = UInt16(tokens, at + 10);
 		var lastColumnOf = UInt16(tokens, at + 12);
-		var unconfirmed = flags & 0xF180;
+		var unconfirmed = flags & 0xF000;
 		if (unconfirmed != 0)
 		{
-			throw Fault(tokens, at, $"has flags 0x{flags:X4}, whose bits 0x{unconfirmed:X4} (spaces, an invalid reference, another workbook's table) no file of Excel's shows, and isn't rendered");
+			throw Fault(tokens, at, $"has flags 0x{flags:X4}, whose bits 0x{unconfirmed:X4} (an invalid reference, another workbook's table) no file of Excel's shows, and isn't rendered");
 		}
 
 		var columns = flags & 3;
 		var rows = (flags >> 2) & 0x1F;
-		var known = (rows == 0 && columns is 1 or 2) || (rows is 1 or 2 && columns == 0) || (rows == 0x10 && columns == 1);
-		if (!known)
+		if (columns == 3 || rows is not (0x00 or 0x01 or 0x02 or 0x04 or 0x06 or 0x08 or 0x0C or 0x10))
 		{
-			throw Fault(tokens, at, $"is a structured reference of rows 0x{rows:X2} and columns of kind {columns}, a form no file of Excel's shows, and isn't rendered");
+			throw Fault(tokens, at, $"is a structured reference of rows 0x{rows:X2} and columns of kind {columns}, which [MS-XLSB] doesn't define, and isn't rendered");
+		}
+
+		var specifiers = rows is 0x06 or 0x0C ? 2 : rows == 0 ? 0 : 1;
+		if ((flags & 0x0080) != 0 && columns == 0 && specifiers < 2)
+		{
+			// A space inside the brackets around one specifier or none: no file shows where it goes (the user's decision).
+			var form = specifiers == 0 ? "the table's data alone" : "a lone row specifier";
+
+			throw Fault(tokens, at, $"has flags 0x{flags:X4}, whose space inside the brackets (0x0080) around {form} no file of Excel's shows, and isn't rendered");
 		}
 
 		var table = context.FindTable(id) ?? throw Fault(tokens, at, $"names table {id}, which the workbook doesn't have");
@@ -1613,53 +1656,121 @@ internal sealed class FormulaDecompiler
 			CheckColumn(tokens, at, table, lastColumnOf);
 		}
 
+		var outerSpace = (flags & 0x0080) != 0;
+		var commaSpace = (flags & 0x0100) != 0;
 		Write(table.Name);
-		switch (rows)
+		Write((byte)'[');
+		if (outerSpace)
 		{
-			case 1:
-				Write("[#All]"u8);
+			Write((byte)' ');
+		}
 
-				return;
-			case 2:
-				Write("[#Headers]"u8);
-
-				return;
-			case 0x10:
-				Write("[[#This Row],["u8);
+		if (specifiers + (columns == 0 ? 0 : 1) == 1 && columns != 2)
+		{
+			// One item alone: a column, or a row specifier.
+			if (columns == 1)
+			{
 				Write(table.Columns[firstColumn]);
-				Write("]]"u8);
-
-				return;
+			}
+			else
+			{
+				WriteSpecifier(rows);
+			}
 		}
-
-		if (columns == 1)
+		else
 		{
-			Write((byte)'[');
-			Write(table.Columns[firstColumn]);
-			Write((byte)']');
+			var first = true;
+			if (rows is 0x06 or 0x0C)
+			{
+				WriteItem(rows == 0x06 ? 0x02 : 0x04, ref first, commaSpace);
+				WriteItem(rows == 0x06 ? 0x04 : 0x08, ref first, commaSpace);
+			}
+			else if (rows != 0)
+			{
+				WriteItem(rows, ref first, commaSpace);
+			}
 
-			return;
+			if (columns > 0)
+			{
+				if (!first)
+				{
+					WriteComma(commaSpace);
+				}
+
+				Write((byte)'[');
+				Write(table.Columns[firstColumn]);
+				Write((byte)']');
+				if (columns == 2)
+				{
+					Write(":["u8);
+					Write(table.Columns[lastColumnOf]);
+					Write((byte)']');
+				}
+			}
 		}
 
-		Write("[["u8);
-		Write(table.Columns[firstColumn]);
-		Write("]:["u8);
-		Write(table.Columns[lastColumnOf]);
-		Write("]]"u8);
+		if (outerSpace)
+		{
+			Write((byte)' ');
+		}
+
+		Write((byte)']');
 	}
 
-	/// <summary>Checks that a column's name is one a structured reference of Excel's shows: ASCII letters and digits.</summary>
+	/// <summary>Writes a row specifier in its brackets, after a comma when an item came before it.</summary>
+	/// <param name="rows">The specifier: one of <c>PtgList</c>'s single row kinds.</param>
+	/// <param name="first">Whether no item came before it; cleared.</param>
+	/// <param name="commaSpace">Whether a space follows each comma.</param>
+	private void WriteItem(int rows, ref bool first, bool commaSpace)
+	{
+		if (!first)
+		{
+			WriteComma(commaSpace);
+		}
+
+		first = false;
+		Write((byte)'[');
+		WriteSpecifier(rows);
+		Write((byte)']');
+	}
+
+	/// <summary>Writes the comma between a structured reference's items, and its space when the flags ask for one.</summary>
+	/// <param name="commaSpace">Whether a space follows the comma.</param>
+	private void WriteComma(bool commaSpace)
+	{
+		Write((byte)',');
+		if (commaSpace)
+		{
+			Write((byte)' ');
+		}
+	}
+
+	/// <summary>Writes a row specifier's text, as an <c>.xlsx</c> holds it.</summary>
+	/// <param name="rows">The specifier: 0x01, 0x02, 0x04, 0x08 or 0x10.</param>
+	private void WriteSpecifier(int rows) => Write(rows switch
+	{
+		0x01 => "#All"u8,
+		0x02 => "#Headers"u8,
+		0x04 => "#Data"u8,
+		0x08 => "#Totals"u8,
+		_ => "#This Row"u8,
+	});
+
+	/// <summary>
+	/// Checks that a column's name can be written: that it holds no lone surrogate, which UTF-8 can't write. A guard: a file's
+	/// names are decoded with U+FFFD in a lone surrogate's place (<c>Biff12Text</c>), so only a context made by hand holds one.
+	/// </summary>
 	/// <param name="tokens">The tokens.</param>
 	/// <param name="at">The <c>PtgList</c>'s offset.</param>
 	/// <param name="table">The table.</param>
 	/// <param name="column">The column's index.</param>
-	/// <exception cref="FormulaFault">The name has another character, whose escape and brackets aren't known.</exception>
+	/// <exception cref="FormulaFault">The name holds a lone surrogate.</exception>
 	private void CheckColumn(ReadOnlySpan<byte> tokens, int at, FormulaContext.Table table, int column)
 	{
-		var unsure = table.Unsure[column];
-		if (unsure != '\0')
+		var lone = table.LoneSurrogates[column];
+		if (lone != '\0')
 		{
-			throw Fault(tokens, at, $"names column {column}, whose name has U+{(int)unsure:X4}, a character no structured reference of Excel's shows, and isn't rendered");
+			throw Fault(tokens, at, $"names column {column}, whose name holds a lone surrogate, U+{(int)lone:X4}, which no text can hold, and isn't rendered");
 		}
 	}
 

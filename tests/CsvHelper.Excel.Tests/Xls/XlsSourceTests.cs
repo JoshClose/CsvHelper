@@ -7,8 +7,9 @@ namespace CsvHelper.Excel.Tests.Xls;
 
 /// <summary>
 /// The source of an <c>.xls</c> (Phase 10's steps 12 and 13): its open over a compound file's <c>Workbook</c> stream, the
-/// shared strings read at each load through a stream of their own, formulas as text refused at the open (recommendation
-/// 36), the sheets' scanner, merged ranges and dimension each through a stream of its own, and the decryptor's hook through
+/// shared strings read at each load through a stream of their own, formulas as text read from the open (step 15b, where
+/// recommendation 36 refused them before), the sheets' scanner, merged ranges and dimension each through a stream of its
+/// own, and the decryptor's hook through
 /// the source (recommendation 3), with the tests' own decryptor, a new one for each stream.
 /// </summary>
 public class XlsSourceTests
@@ -40,12 +41,15 @@ public class XlsSourceTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task RefusesFormulasAsTextAtTheOpen(bool async)
+	public async Task OpensWithFormulasAsText(bool async)
 	{
-		var file = XlsBook.Compound(XlsBook.Stream(XlsGlobals.Of("Data"), XlsBook.EmptySheet()));
+		// Step 15b: the open reads formulas as text, its context made from every BoundSheet8, name and extern sheet.
+		var file = XlsBook.Compound(XlsBook.Stream(XlsGlobals.Of("Data", "More"), XlsBook.EmptySheet(), XlsBook.EmptySheet()));
 
-		var e = await Assert.ThrowsAsync<NotSupportedException>(() => XlsBook.OpenAsync(file, async, new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText }));
-		Assert.Equal(XlsSource.FormulaTextNotRead, e.Message);
+		using var source = await XlsBook.OpenAsync(file, async, new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText });
+		Assert.Equal(FormulaLayout.Biff8, source.Workbook.Formulas.Layout);
+		Assert.Equal(2, source.Workbook.Formulas.SheetCount);
+		Assert.Equal(1, source.Workbook.BoundIndexOf(source.Sheets[1]));
 	}
 
 	[Theory]

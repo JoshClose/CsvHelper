@@ -23,11 +23,10 @@ namespace CsvHelper.Excel;
 /// <c>FilePass</c> after it when it is encrypted), then Excel 5.0/95 (a <c>Book</c> stream, or a <c>Workbook</c> of BIFF5);
 /// with none of them, it is no workbook. An encrypted package is decrypted with the options' password
 /// (<see cref="EncryptedPackage"/>) and read as any package, so its format is what it holds, an <c>.xlsb</c>'s too (Phase
-/// 10's step 14). An <c>.xls</c> opens its source (<see cref="XlsSource"/>, Phase 10's step 13), with the open's options,
-/// which refuse formulas as text (recommendation 36); an encrypted one's <c>FilePass</c> is read here and unlocked with the
-/// options' password first (<see cref="XlsEncryption.Unlock"/>, step 14), and the source owns the decryptor it gives. Rights
-/// management, Excel 5.0/95 and an <c>.xls</c>'s XOR obfuscation throw <see cref="NotSupportedException"/> saying what the
-/// file is.
+/// 10's step 14). An <c>.xls</c> opens its source (<see cref="XlsSource"/>, Phase 10's step 13), with the open's options;
+/// an encrypted one's <c>FilePass</c> is read here and unlocked with the options' password first
+/// (<see cref="XlsEncryption.Unlock"/>, step 14), and the source owns the decryptor it gives. Rights management, Excel
+/// 5.0/95 and an <c>.xls</c>'s XOR obfuscation throw <see cref="NotSupportedException"/> saying what the file is.
 /// </para>
 /// <para>
 /// The source owns its input: disposing it disposes the package, and the stream it reads unless that is the caller's,
@@ -112,8 +111,7 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// <exception cref="NotSupportedException">
 	/// The workbook is an Excel 5.0/95 workbook, protected by rights management, or encrypted in a way that isn't decrypted
 	/// here (an <c>.xls</c>'s XOR obfuscation, <see cref="XlsEncryption.XorNotDecrypted"/>, among them); or the system's
-	/// cryptography policy refuses an algorithm; or it is an <c>.xlsb</c> or an <c>.xls</c> and the options read formulas as
-	/// text (<see cref="XlsbSource.FormulaTextNotRead"/>, <see cref="XlsSource.FormulaTextNotRead"/>).
+	/// cryptography policy refuses an algorithm.
 	/// </exception>
 	public static async ValueTask<WorkbookSource> OpenAsync(WorkbookInput input, ExcelReaderOptions options, bool async, CancellationToken cancellationToken)
 	{
@@ -141,19 +139,17 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// <summary>
 	/// Opens the source of a zip package's workbook, by the format its main part tells (<see cref="WorkbookPart.FindMainAsync"/>):
 	/// an <c>.xlsx</c>'s, which reads its workbook part, or an <c>.xlsb</c>'s (<see cref="XlsbSource.LoadAsync"/>), with the
-	/// open's options, which refuse formulas as text for an <c>.xlsb</c> (recommendation 36). A decrypted package opens here
-	/// too (Phase 10's step 14), so an encrypted <c>.xlsb</c> reads as a plain one does. The caller disposes the package when
-	/// this fails.
+	/// open's options. A decrypted package opens here too (Phase 10's step 14), so an encrypted <c>.xlsb</c> reads as a plain
+	/// one does. The caller disposes the package when this fails.
 	/// </summary>
 	/// <param name="archive">The package, which the source owns once it is made.</param>
-	/// <param name="options">The workbook's options: its limits, and what an <c>.xlsb</c>'s formulas read as.</param>
+	/// <param name="options">The workbook's options: its limits.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
 	/// <returns>A task whose result is the source.</returns>
 	/// <exception cref="InvalidDataException">
 	/// The package has no workbook part or is not a spreadsheet, or a part can't be read or passes a limit.
 	/// </exception>
-	/// <exception cref="NotSupportedException">The workbook is an <c>.xlsb</c>, and the options read formulas as text.</exception>
 	public static async ValueTask<WorkbookSource> OpenPackageAsync(PackageArchive archive, ExcelReaderOptions options, bool async, CancellationToken cancellationToken)
 	{
 		var limits = options.Limits;
@@ -246,9 +242,7 @@ internal abstract class WorkbookSource : IDisposable, IAsyncDisposable
 	/// <exception cref="ExcelPasswordException">The workbook is encrypted, and no password tried opens it.</exception>
 	/// <exception cref="NotSupportedException">
 	/// The workbook is an Excel 5.0/95 workbook, protected by rights management, or encrypted in a way that isn't decrypted
-	/// here (an <c>.xls</c>'s XOR obfuscation among them); or the system's cryptography policy refuses an algorithm; or it is
-	/// an <c>.xlsb</c> or an <c>.xls</c> and the options read formulas as text, which an encrypted one's password comes before
-	/// (recommendation 22).
+	/// here (an <c>.xls</c>'s XOR obfuscation among them); or the system's cryptography policy refuses an algorithm.
 	/// </exception>
 	private static async ValueTask<WorkbookSource> OpenCompoundAsync(WorkbookInput input, ExcelReaderOptions options, bool async, CancellationToken cancellationToken)
 	{

@@ -3,14 +3,15 @@ using CsvHelper.Excel.Tests.Biff;
 namespace CsvHelper.Excel.Tests.Formula;
 
 /// <summary>
-/// What the decompiler takes from a workbook (<see cref="FormulaContext"/>), and that it renders one-token names as decision
-/// 23's renderer (<see cref="NameFormula"/>) does, wherever that renderer gives a text, in both layouts, so that step 15b can
-/// move names onto it.
+/// What the decompiler takes from a workbook (<see cref="FormulaContext"/>): sheets and ranges of sheets by one rule, names
+/// and their scopes, a name of the workbook's own through its own book (step 15b), the add-ins' names and the tables. Step
+/// 15a's differential against decision 23's renderer of one-token names went with that renderer at step 15b, which moved
+/// names onto the decompiler; its cases stand in <c>NameFormulaTests</c> and <c>NameFormula8Tests</c>.
 /// </summary>
 public class FormulaContextTests
 {
 	[Fact]
-	public void QuotesSheetsAndRangesOfSheetsAsNameFormulaDoes()
+	public void QuotesSheetsAndRangesOfSheets()
 	{
 		var context = TestContext.Of(FormulaLayout.Biff12);
 		Assert.Equal("Text", Text(context, 6, out _).Split(':')[0]);
@@ -29,7 +30,7 @@ public class FormulaContextTests
 	[Fact]
 	public void WritesSheetsAndRangesOfSheetsByOneRule()
 	{
-		// FormulaSheets, the one rule the follow-up can point NameFormula at.
+		// FormulaSheets, the one rule for cells' formulas and names' alike.
 		Assert.Equal("Data", FormulaSheets.Text("Data", "Data"));
 		Assert.Equal("'Q1 Orders'", FormulaSheets.Text("Q1 Orders", "Q1 Orders"));
 		Assert.Equal("Text:Data", FormulaSheets.Text("Text", "Data"));
@@ -43,7 +44,7 @@ public class FormulaContextTests
 	public void QuotesARangeOfSheetsWithQuotesInEitherName()
 	{
 		// text.xlsx's B35, SUM(Data:'Other Sheet'!A1), is no range of sheets: it is a name, Data, and a 3-D reference, joined by
-		// PtgRange (the heavy check's dump), so that Excel's file is no sample of a range's quotes; NameFormula's rule stands.
+		// PtgRange (the heavy check's dump), so that Excel's file is no sample of a range's quotes; probe A's ranges show the rule.
 		var context = new FormulaContext(FormulaLayout.Biff12, ["it's", "Plain", "Q1 x"], [], new([new(ExternBookKind.Self)], [new(0, 0, 1), new(0, 1, 2), new(0, 1, 1)]));
 		Assert.Equal("'it''s:Plain'", Text(context, 0, out _));
 		Assert.Equal("'Plain:Q1 x'", Text(context, 1, out _));
@@ -83,96 +84,33 @@ public class FormulaContextTests
 
 	[Theory]
 	[MemberData(nameof(TestContext.Layouts), MemberType = typeof(TestContext))]
-	public void RendersOneTokenNamesAsNameFormulaDoes(bool biff12)
+	public void RendersANameThroughTheWorkbooksOwnBookWithItsSheet(bool biff12)
 	{
-		// Random 3-D references (every extern sheet, rows and columns at and past the grid, relative or not), their #REF!
-		// forms, and constants: wherever NameFormula has a text, the decompiler's is the same.
+		// Session K1's probe A: Excel writes a reference to another sheet's own name as a PtgNameX through the workbook's own
+		// book (extern sheet 0 here, the book Self), whose index is the name's among the workbook's, in both formats, and its
+		// .xlsx holds Sheet! and the name. Its text is the name's: a built-in's with _xlnm.
 		var layout = biff12 ? FormulaLayout.Biff12 : FormulaLayout.Biff8;
-		var externs = TestContext.Externs(layout);
-		var decompiler = new FormulaDecompiler(new FormulaContext(layout, TestContext.Sheets, [], externs));
-		var random = new Random(biff12 ? 15012 : 15008);
-		var compared = 0;
-		for (var i = 0; i < 20000; i++)
-		{
-			var formula = new FormulaBuilder(layout);
-			var ixti = random.Next(externs.Sheets.Count);
-			var rowRelative = random.Next(2) == 0;
-			var columnRelative = random.Next(2) == 0;
-			var lastRow = biff12 ? 1048575 : 65535;
-			var lastColumn = biff12 ? 16383 : 255;
-			long Row() => random.Next(4) switch
-			{
-				0 => 0,
-				1 => lastRow,
-				2 => biff12 ? 0xFFFFFFFFL : 0xFFFF,
-				_ => random.Next(lastRow + 1),
-			};
+		FormulaName[] names = [new("Rate"), new("Local", 1), new("_xlnm.Print_Area", 3), new("Far", 9)];
+		var context = new FormulaContext(layout, TestContext.Sheets, names, TestContext.Externs(layout));
+		Assert.True(context.TryGetExternName(0, 2, out var text, out _));
+		Assert.Equal("Data!Local", System.Text.Encoding.UTF8.GetString(text.ToArray()));
+		Assert.True(context.TryGetExternName(5, 3, out text, out _));
+		Assert.Equal("'Q1 Orders'!_xlnm.Print_Area", System.Text.Encoding.UTF8.GetString(text.ToArray()));
+		Assert.Equal("ROWS('Q1 Orders'!_xlnm.Print_Area)", new FormulaDecompiler(context).Render(new FormulaBuilder(layout).NameX(0, 3).Func(76).Tokens, [], FormulaPlace.Cell(1, 0, 6)));
 
-			int Word(bool row, bool column) => (random.Next(4) switch
-			{
-				0 => 0,
-				1 => lastColumn,
-				2 => random.Next(0x4000),
-				_ => random.Next(lastColumn + 1),
-			}) | (column ? 0x4000 : 0) | (row ? 0x8000 : 0);
-			switch (random.Next(6))
-			{
-				case 0:
-					formula.Raw((byte)(0x3A + (0x20 * random.Next(3)))).Raw(FormulaBuilder.UInt16(ixti)).Raw(RowBytes(layout, Row())).Raw(FormulaBuilder.UInt16(Word(rowRelative, columnRelative)));
+		// A name of the workbook through its own book, which no file shows; a sheet past the workbook's; an index past the names.
+		Assert.False(context.TryGetExternName(0, 1, out _, out var problem));
+		Assert.Equal("names name 1, the workbook's, through extern sheet 0, the workbook's own book, a form no file shows, and isn't rendered", problem);
+		Assert.False(context.TryGetExternName(0, 4, out _, out problem));
+		Assert.Equal("names name 4 through extern sheet 0, whose sheet, 9, is past the workbook's 5", problem);
+		Assert.False(context.TryGetExternName(0, 5, out _, out problem));
+		Assert.Equal("names name 5 of the workbook through extern sheet 0, past the workbook's 4", problem);
+		Assert.False(context.TryGetExternName(0, 0, out _, out problem));
+		Assert.Equal("names name 0 of the workbook through extern sheet 0, past the workbook's 4", problem);
 
-					break;
-				case 1:
-				case 2:
-					var first = random.Next(2) == 0;
-					formula.Raw((byte)(0x3B + (0x20 * random.Next(3)))).Raw(FormulaBuilder.UInt16(ixti)).Raw(RowBytes(layout, first ? 0 : Row())).Raw(RowBytes(layout, random.Next(2) == 0 ? lastRow : Row()))
-						.Raw(FormulaBuilder.UInt16(random.Next(2) == 0 ? (columnRelative ? 0x4000 : 0) | (rowRelative ? 0x8000 : 0) : Word(rowRelative, columnRelative)))
-						.Raw(FormulaBuilder.UInt16(random.Next(2) == 0 ? lastColumn | (columnRelative ? 0x4000 : 0) | (rowRelative ? 0x8000 : 0) : Word(rowRelative, columnRelative)));
-
-					break;
-				case 3:
-					formula.RefErr3d(ixti, area: random.Next(2) == 0);
-
-					break;
-				case 4:
-					formula.Num(random.Next(2) == 0 ? random.Next(-100000, 100000) / 7.0 : random.NextDouble() * Math.Pow(10, random.Next(-30, 30)));
-
-					break;
-				default:
-					switch (random.Next(4))
-					{
-						case 0:
-							formula.Int(random.Next(65536));
-
-							break;
-						case 1:
-							formula.Bool(random.Next(2));
-
-							break;
-						case 2:
-							formula.Err(new byte[] { 0x00, 0x07, 0x0F, 0x17, 0x1D, 0x24, 0x2A, 0x2B }[random.Next(8)]);
-
-							break;
-						default:
-							formula.Str(new string((char)random.Next(0x20, 0x7F), random.Next(0, 5)) + "\"x");
-
-							break;
-					}
-
-					break;
-			}
-
-			var tokens = formula.Tokens;
-			var expected = biff12 ? NameFormula.TryRender(tokens, externs, TestContext.Sheets) : NameFormula.TryRenderBiff8(tokens, externs, TestContext.Sheets);
-			if (expected is null)
-			{
-				continue;
-			}
-
-			compared++;
-			Assert.Equal(expected, decompiler.Render(tokens, [], FormulaPlace.Name(-1)));
-		}
-
-		Assert.True(compared > 10000, compared.ToString());
+		// The workbook as a link to itself (BrtSupSame, extern sheet 12) names none.
+		Assert.False(context.TryGetExternName(12, 1, out _, out problem));
+		Assert.Equal("names a name through the workbook's link to itself, which isn't rendered", problem);
 	}
 
 	/// <summary>An extern sheet's text, as UTF-8 decoded.</summary>
@@ -186,10 +124,4 @@ public class FormulaContextTests
 
 		return System.Text.Encoding.UTF8.GetString(text.ToArray());
 	}
-
-	/// <summary>A row field of a layout.</summary>
-	/// <param name="layout">The layout.</param>
-	/// <param name="row">The row.</param>
-	/// <returns>The bytes.</returns>
-	private static byte[] RowBytes(FormulaLayout layout, long row) => layout == FormulaLayout.Biff12 ? FormulaBuilder.UInt32(row) : FormulaBuilder.UInt16((int)row);
 }

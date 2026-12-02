@@ -6,9 +6,9 @@ namespace CsvHelper.Excel.Tests.Xlsb;
 
 /// <summary>
 /// The workbook part of an <c>.xlsb</c> (Phase 10's step 10): Excel's files in the corpus against their <c>.xlsx</c> twins
-/// (the sheets with their states and kinds, the 1904 date system, the defined names as decision 24 lists them and decision
-/// 23 renders them, and each worksheet's tables, step 11's), the tables kept for the decompiler, and synthetic workbooks
-/// for what Excel's files don't hold.
+/// (the sheets with their states and kinds, the 1904 date system, the defined names as decision 24 lists them and the
+/// decompiler renders them since step 15b, and each worksheet's tables, step 11's, by id since step 15b), the tables kept
+/// for the decompiler, and synthetic workbooks for what Excel's files don't hold.
 /// </summary>
 public class XlsbWorkbookTests
 {
@@ -26,13 +26,12 @@ public class XlsbWorkbookTests
 		{ "excel/hidden.xlsb", "excel/hidden.xlsx" },
 		{ "excel/builtin-names.xlsb", "excel/builtin-names.xlsx" },
 		{ "excel/builtin-texts.xlsb", "excel/builtin-texts.xlsx" },
+		{ "excel/catalog.xlsb", "excel/catalog.xlsx" },
+		{ "excel/fidelity.xlsb", "excel/fidelity.xlsx" },
 	};
 
 	/// <summary>Probe A's patched <c>.xlsb</c>: Excel's <c>builtin-names.xlsb</c> with the 14 texts added, flagged, after Excel's names.</summary>
 	private const string PatchedCopy = "excel/builtin-texts.xlsb";
-
-	/// <summary>The names of <c>messy</c>'s that aren't one 3-D reference or constant: their text waits for the decompiler.</summary>
-	private static readonly HashSet<string> NotRendered = ["Dynamic", "Formula", "TableRef", "Union"];
 
 	[Theory]
 	[MemberData(nameof(Twins))]
@@ -53,7 +52,8 @@ public class XlsbWorkbookTests
 				Assert.EndsWith(".bin", sheet.PartName);
 
 				// Its tables as the twin's: each one's name, cells, header and totals rows, and columns (a caption's raw line
-				// feed the .xlsx's decoded _x000a_), in the order of their relationships, which Excel writes in another order.
+				// feed the .xlsx's decoded _x000a_), compared sorted: the .xlsb lists them by id (step 15b), the .xlsx reader
+				// in the order of the part's relationships.
 				var tables = expected.Sheets[sheet.Index].Tables;
 				Assert.Equal(
 					tables.Select(Describe).OrderBy(t => t, StringComparer.Ordinal),
@@ -61,9 +61,10 @@ public class XlsbWorkbookTests
 				Assert.All(sheet.Tables, t => Assert.EndsWith(".bin", t.PartName));
 			}
 
-			// Names as the twin lists them, each with its text, or none until the decompiler, as probe A's Data's print titles,
-			// a union; the patched copy's by name and scope, since the tool added its names after Excel's.
-			var names = expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, NotRendered.Contains(n.Name) || IsProbeUnion(file, n) ? "" : n.Text));
+			// Names as the twin lists them, each with its text, decompiled since step 15b (probe A's Data's print titles, a
+			// union, and messy's union, OFFSET, SUM and table reference among them); the patched copy's by name and scope, since
+			// the tool added its names after Excel's.
+			var names = expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text));
 			var ours = source.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text));
 			Assert.Equal(
 				file == PatchedCopy ? names.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.LocalSheetId ?? -1) : names,
@@ -76,13 +77,6 @@ public class XlsbWorkbookTests
 	/// <returns>Its name, cells, header and totals rows, and columns.</returns>
 	internal static string Describe(TablePart table) =>
 		$"{table.Name} {table.Range} {table.HeaderRowCount} {table.TotalsRowCount} {CellValue.Show(string.Join("|", table.Columns))}";
-
-	/// <summary>Whether a twin's name is probe A's <c>Data</c>'s print titles, a union, which has no text until the decompiler.</summary>
-	/// <param name="file">The <c>.xlsb</c>.</param>
-	/// <param name="name">The twin's name.</param>
-	/// <returns>Whether it is.</returns>
-	private static bool IsProbeUnion(string file, WorkbookName name) =>
-		file.StartsWith("excel/builtin-", StringComparison.Ordinal) && name.Name == "_xlnm.Print_Titles" && name.LocalSheetId == 0;
 
 	[Fact]
 	public async Task ReadsBinaryXlsb()
@@ -166,8 +160,8 @@ public class XlsbWorkbookTests
 				"Constant workbook shown =42",
 				"Data workbook shown =Report!$B$4:$G$15",
 				"Deleted workbook shown =#REF!",
-				"Dynamic workbook shown =",
-				"Formula workbook shown =",
+				"Dynamic workbook shown =OFFSET(Report!$B$5,0,0,3,1)",
+				"Formula workbook shown =SUM(Report!$E$5:$E$14)",
 				"Local 0 shown =Report!$B$5:$B$7",
 				"Local 2 shown =Tables!$A$1:$C$4",
 				"_xlnm.Print_Area 0 shown =Report!$B$1:$G$15",
@@ -175,9 +169,9 @@ public class XlsbWorkbookTests
 				"Relative workbook shown =Report!B5",
 				"Rows workbook shown =Report!$4:$15",
 				"Secret workbook hidden =Report!$B$2",
-				"TableRef workbook shown =",
+				"TableRef workbook shown =Sales[Qty]",
 				"ThreeD workbook shown =Tables:Filtered!$A$1",
-				"Union workbook shown =",
+				"Union workbook shown =Report!$B$5,Report!$B$8",
 			],
 			messy.DefinedNames.Select(Describe));
 	}

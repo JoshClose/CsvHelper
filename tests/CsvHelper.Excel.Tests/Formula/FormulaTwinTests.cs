@@ -8,20 +8,27 @@ namespace CsvHelper.Excel.Tests.Formula;
 
 /// <summary>
 /// The decompiler over Excel's own bytes (step 15a's review, risk 4): every formula of the corpus's Excel <c>.xlsb</c> and
-/// <c>.xls</c> files, read from its records by this test's own minimal walk (the scanners give no tokens until step 15b),
-/// rendered with the workbook's context, and compared with its <c>.xlsx</c> twin's stored text, read through
-/// <c>FormulaText</c>. A shared group renders at each of its cells as a shared formula, an array group at its anchor; an
-/// array's other cells and a data table's read values, as the <c>.xlsx</c>'s do. An <c>.xls</c>'s listed differences
-/// (recommendation 36: structured references held as ranges, <c>LET</c> and <c>LAMBDA</c> held as <c>#VALUE!</c>) are
-/// pinned as the file holds them.
+/// <c>.xls</c> files, read from its records by this test's own minimal walk, apart from the scanners (which read them since
+/// step 15b), rendered with the workbook's context as its open makes it (<see cref="XlsbWorkbook.Formulas"/>,
+/// <see cref="XlsWorkbook.Formulas"/>; the <c>.xlsb</c> tables' ids checked against this test's own read of the table
+/// parts), and compared with its <c>.xlsx</c> twin's stored text, read through <c>FormulaText</c>. A shared group renders at
+/// each of its cells as a shared formula, an array group at its anchor; an array's other cells and a data table's read
+/// values, as the <c>.xlsx</c>'s do. An <c>.xls</c>'s listed differences (recommendation 36: structured references held as
+/// ranges, <c>LET</c> and <c>LAMBDA</c> held as <c>#VALUE!</c>, probe A's relative names wrapping at its grid) are pinned as
+/// the file holds them. Probe A (session K1's <c>builtin-names</c>) joined at step 15b: its formulas name built-ins, and
+/// another sheet's own names through the workbook's own book.
 /// </summary>
 public class FormulaTwinTests
 {
 	/// <summary>The corpus's Excel workbooks with formulas, each saved as <c>.xlsx</c>, <c>.xlsb</c> and <c>.xls</c>.</summary>
-	public static IEnumerable<object[]> Workbooks => new[] { "text", "fill", "typed", "typed-1904", "messy", "errors" }.Select(w => new object[] { w });
+	public static IEnumerable<object[]> Workbooks => new[] { "text", "fill", "typed", "typed-1904", "messy", "errors", "builtin-names", "fidelity" }.Select(w => new object[] { w });
 
-	/// <summary>The <c>.xls</c> formulas whose text the file holds otherwise than its twin: each cell, and the file's text.</summary>
-	private static readonly Dictionary<string, string> XlsDifferences = new()
+	/// <summary>
+	/// The <c>.xls</c> formulas whose text the file holds otherwise than its twin: each cell (<c>workbook!Sheet!A1</c>), and
+	/// the file's text; the corpus's twin theories list them too (<c>XlsCorpusTests</c>), and the catalog's theory its own
+	/// (<see cref="FormulaCatalogTests"/>).
+	/// </summary>
+	internal static readonly Dictionary<string, string> XlsDifferences = new()
 	{
 		["text!Text!B25"] = "#VALUE!",
 		["text!Text!B26"] = "#VALUE!",
@@ -44,6 +51,60 @@ public class FormulaTwinTests
 		["messy!Tables!B5"] = "SUBTOTAL(109,B2:B4)",
 		["messy!name TableRef"] = "Tables!$B$2:$B$4",
 		["errors!Errors!E4"] = "#VALUE!",
+		["builtin-names!name Rel_Column"] = "Data!IV:IV",
+		["builtin-names!name Rel_Left"] = "Data!IV1",
+		["builtin-names!name Rel_Row"] = "Data!65536:65536",
+		["builtin-names!name Rel_Up"] = "Data!A65536",
+		["builtin-names!name Rel_UpLeft"] = "Data!IV65536",
+
+		// Session K2's catalog: the calls Excel can't save in an .xls, held as #VALUE! (PtgErr 0x0F): LET, LAMBDA (two), MAP,
+		// REDUCE, SCAN, MAKEARRAY, BYROW, BYCOL, GROUPBY and PIVOTBY (step 15b; FormulaCatalogTests reads these).
+		["catalog!Future!C127"] = "#VALUE!",
+		["catalog!Future!C128"] = "#VALUE!",
+		["catalog!Future!C136"] = "#VALUE!",
+		["catalog!Future!C139"] = "#VALUE!",
+		["catalog!Future!C140"] = "#VALUE!",
+		["catalog!Future!C141"] = "#VALUE!",
+		["catalog!Future!C142"] = "#VALUE!",
+		["catalog!Future!C143"] = "#VALUE!",
+		["catalog!Future!C145"] = "#VALUE!",
+		["catalog!Future!C147"] = "#VALUE!",
+		["catalog!Future!C151"] = "#VALUE!",
+
+		// Session K2's fidelity probe: an .xls holds no structured reference, each a reference to the table's cells.
+		["fidelity!Lists!P1"] = "ROWS(Lists!$A$2:$M$4)",
+		["fidelity!Lists!P2"] = "ROWS(Lists!$A$2:$M$4)",
+		["fidelity!Lists!Q2"] = "Lists!$A2",
+		["fidelity!Lists!P3"] = "ROWS(Lists!$A$2:$M$4)",
+		["fidelity!Lists!Q3"] = "SUM(Lists!$A3:$M3)",
+		["fidelity!Lists!P4"] = "SUM(Lists!$A$2:$A$4)",
+		["fidelity!Lists!Q4"] = "SUM(Lists!$A4:$B4)",
+		["fidelity!Lists!M5"] = "SUBTOTAL(109,M2:M4)",
+		["fidelity!Lists!P5"] = "SUM(Lists!$A$5:$M$5)",
+		["fidelity!Lists!P6"] = "SUM(Lists!$A$5)",
+		["fidelity!Lists!P7"] = "ROWS(Lists!$A$1:$M$1)",
+		["fidelity!Lists!P8"] = "COUNTA(Lists!$A$1)",
+		["fidelity!Lists!P9"] = "ROWS(Lists!$A$1:$M$5)",
+		["fidelity!Lists!P10"] = "ROWS(Lists!$A$1:$A$5)",
+		["fidelity!Lists!P11"] = "ROWS(Lists!$A$1:$M$4)",
+		["fidelity!Lists!P12"] = "ROWS(Lists!$A$2:$M$5)",
+		["fidelity!Lists!P13"] = "SUM(Lists!$A$2:$B$4)",
+		["fidelity!Lists!P14"] = "SUM(Lists!$A$2:$A$4)",
+		["fidelity!Lists!P15"] = "SUM(Lists!$A$2:$A$4)",
+		["fidelity!Lists!P16"] = "SUM(Lists!$A$2:$A$4)",
+		["fidelity!Lists!P17"] = "SUM(Lists!$C$2:$C$4)",
+		["fidelity!Lists!P18"] = "SUM(Lists!$D$2:$D$4)",
+		["fidelity!Lists!P19"] = "SUM(Lists!$E$2:$E$4)",
+		["fidelity!Lists!P20"] = "SUM(Lists!$F$2:$F$4)",
+		["fidelity!Lists!P21"] = "SUM(Lists!$G$2:$G$4)",
+		["fidelity!Lists!P22"] = "SUM(Lists!$H$2:$H$4)",
+		["fidelity!Lists!P23"] = "SUM(Lists!$I$2:$I$4)",
+		["fidelity!Lists!P24"] = "SUM(Lists!$J$2:$J$4)",
+		["fidelity!Lists!P25"] = "SUM(Lists!$K$2:$K$4)",
+		["fidelity!Lists!P26"] = "SUM(Lists!$L$2:$L$4)",
+		["fidelity!Lists!P27"] = "SUM(Lists!$M$2:$M$4)",
+		["fidelity!Other!A1"] = "SUM(Lists!$A$2:$A$4)",
+		["fidelity!Other!A2"] = "ROWS(Lists!$A$1:$M$5)",
 	};
 
 	[Theory]
@@ -53,14 +114,13 @@ public class FormulaTwinTests
 		var file = $"excel/{workbook}.xlsb";
 		using var source = await XlsbPackage.OpenFileAsync(file, false);
 		using var zip = new ZipArchive(new MemoryStream(File.ReadAllBytes(CorpusFiles.PathOf(file))));
-		var tables = new List<FormulaTable>();
 		foreach (var table in source.Sheets.SelectMany(s => s.Tables))
 		{
-			tables.Add(new FormulaTable(TableId(zip, table.Name), table.Name, table.Columns));
+			// The open's context reaches each table by the id this test reads from its part.
+			Assert.Equal(table.Name, System.Text.Encoding.UTF8.GetString(source.Workbook.Formulas.FindTable(TableId(zip, table.Name))!.Name));
 		}
 
-		var names = source.Workbook.Names.Select(n => new FormulaName(n.Name, Scope(n.Scope))).ToList();
-		var decompiler = new FormulaDecompiler(new FormulaContext(FormulaLayout.Biff12, source.Workbook.SheetNames, names, source.Workbook.Externs, tables));
+		var decompiler = new FormulaDecompiler(source.Workbook.Formulas);
 		var twin = CorpusFiles.Read($"excel/{workbook}.xlsx", out _, ExcelFormulas.FormulaText);
 		var rendered = 0;
 		foreach (var sheet in source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet && s.PartName is not null))
@@ -108,7 +168,11 @@ public class FormulaTwinTests
 		}
 
 		Assert.True(rendered >= 10, rendered.ToString());
-		CompareNames(workbook, source.Workbook.Names.Select(n => (n.Name, Scope(n.Scope), decompiler.Render(n.Formula, n.Extra, FormulaPlace.Name(Scope(n.Scope))))), source.Workbook.SheetNames, false);
+		CompareNames(
+			workbook,
+			source.Workbook.Names.Select(n => ((n.Flags & Biff12Name.BuiltInFlag) != 0 ? BuiltInNames.FromBiff12(n.Name) : n.Name, Scope(n.Scope), decompiler.Render(n.Formula, n.Extra, FormulaPlace.Name(Scope(n.Scope))))),
+			source.Workbook.SheetNames,
+			false);
 	}
 
 	[Theory]
@@ -117,8 +181,7 @@ public class FormulaTwinTests
 	{
 		var file = $"excel/{workbook}.xls";
 		using var source = await XlsBook.OpenFileAsync(file, false);
-		var names = source.Workbook.Names.Select(n => new FormulaName(n.Name, n.Scope - 1)).ToList();
-		var decompiler = new FormulaDecompiler(new FormulaContext(FormulaLayout.Biff8, source.Workbook.SheetNames, names, source.Workbook.Externs));
+		var decompiler = new FormulaDecompiler(source.Workbook.Formulas);
 		var twin = CorpusFiles.Read($"excel/{workbook}.xlsx", out _, ExcelFormulas.FormulaText);
 		var substreams = source.Sheets.Where(s => s.StreamOffset >= 0).ToDictionary(s => s.StreamOffset, s => s.Name);
 		var records = XlsBook.Records(await XlsBook.WorkbookStreamAsync(file)).ToList();
@@ -203,7 +266,7 @@ public class FormulaTwinTests
 	/// <param name="row">The 0-based row.</param>
 	/// <param name="column">The 0-based column.</param>
 	/// <returns>The formula's text.</returns>
-	private static string Twin(SheetCells twin, string sheet, int row, int column)
+	internal static string Twin(SheetCells twin, string sheet, int row, int column)
 	{
 		var text = twin[sheet][(row + 1, column)].Text;
 		Assert.StartsWith("=", text);
@@ -211,28 +274,42 @@ public class FormulaTwinTests
 		return text.Substring(1);
 	}
 
-	/// <summary>Compares the names whose formulas render with the twin's defined names of the same name and scope.</summary>
+	/// <summary>
+	/// Compares the names whose formulas render with the twin's defined name of the same name and scope, each name as the
+	/// <c>.xlsx</c> holds it (a built-in's with <c>_xlnm.</c>), so that a built-in and a plain name of its text are two names
+	/// (the <c>_xlnm.</c> follow-up's review, R4) whose texts can't swap unseen (step 15b's review, nit 3).
+	/// </summary>
 	/// <param name="workbook">The workbook.</param>
-	/// <param name="names">Each name, its scope and its rendering.</param>
+	/// <param name="names">Each name as the <c>.xlsx</c> holds it, its scope and its rendering.</param>
 	/// <param name="sheets">The workbook's sheets.</param>
 	/// <param name="xls">Whether the names are an <c>.xls</c>'s, whose listed differences hold.</param>
 	private static void CompareNames(string workbook, IEnumerable<(string Name, int Scope, string? Text)> names, IReadOnlyList<string> sheets, bool xls)
 	{
 		using var twin = CorpusFiles.OpenSource($"excel/{workbook}.xlsx");
-		var defined = twin.DefinedNames.ToDictionary(n => (Plain(n.Name), n.LocalSheetId is { } id ? twin.Sheets[id].Name : null), n => n.Text);
+		// By the name as the .xlsx holds it, a built-in's with _xlnm., so that a built-in and a plain name of one text can't
+		// swap texts unseen (step 15b's review, nit 3); two of one name and scope throw.
+		var defined = twin.DefinedNames.ToDictionary(n => (n.Name, n.LocalSheetId is { } id ? twin.Sheets[id].Name : null), n => n.Text);
+		var compared = 0;
 		foreach (var (name, scope, text) in names)
 		{
-			if (defined.TryGetValue((Plain(name), scope < 0 ? null : sheets[scope]), out var expected))
+			if (!defined.TryGetValue((name, scope < 0 ? null : sheets[scope]), out var expected))
 			{
-				Assert.Equal(xls && XlsDifferences.TryGetValue($"{workbook}!name {name}", out var listed) ? listed : expected, text);
+				continue;
+			}
+
+			compared++;
+			if (xls && XlsDifferences.TryGetValue($"{workbook}!name {name}", out var listed))
+			{
+				Assert.Equal(listed, text);
+			}
+			else
+			{
+				Assert.Equal(expected, text);
 			}
 		}
-	}
 
-	/// <summary>A name without the built-in names' <c>_xlnm.</c>.</summary>
-	/// <param name="name">The name.</param>
-	/// <returns>The plain name.</returns>
-	private static string Plain(string name) => name.StartsWith("_xlnm.", StringComparison.Ordinal) ? name.Substring(6) : name;
+		Assert.True(compared > 0 || twin.DefinedNames.Count == 0, workbook);
+	}
 
 	/// <summary>A BIFF12 name's scope as a sheet's index, or -1 for the workbook's.</summary>
 	/// <param name="scope">The stored scope.</param>
@@ -243,13 +320,13 @@ public class FormulaTwinTests
 	/// <param name="sheets">The sheets.</param>
 	/// <param name="name">The sheet's name.</param>
 	/// <returns>The index.</returns>
-	private static int IndexOf(IReadOnlyList<string> sheets, string name) => sheets.ToList().IndexOf(name);
+	internal static int IndexOf(IReadOnlyList<string> sheets, string name) => sheets.ToList().IndexOf(name);
 
 	/// <summary>A table's id (<c>BrtBeginList.idList</c>, body offset 20), found by its display name in the package's table parts.</summary>
 	/// <param name="zip">The package.</param>
 	/// <param name="name">The table's display name.</param>
 	/// <returns>The id.</returns>
-	private static uint TableId(ZipArchive zip, string name)
+	internal static uint TableId(ZipArchive zip, string name)
 	{
 		foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith("xl/tables/", StringComparison.Ordinal)))
 		{
@@ -274,7 +351,7 @@ public class FormulaTwinTests
 	/// <param name="zip">The package.</param>
 	/// <param name="part">The part's name.</param>
 	/// <returns>The bytes.</returns>
-	private static byte[] Read(ZipArchive zip, string part)
+	internal static byte[] Read(ZipArchive zip, string part)
 	{
 		using var stream = zip.GetEntry(part.TrimStart('/'))!.Open();
 		using var memory = new MemoryStream();
@@ -286,7 +363,7 @@ public class FormulaTwinTests
 	/// <summary>A BIFF12 part's records: a type of 1 or 2 bytes, a size of 1 to 4, then the body.</summary>
 	/// <param name="part">The part's bytes.</param>
 	/// <returns>Each record's type and body.</returns>
-	private static IEnumerable<(int Type, byte[] Body)> Records12(byte[] part)
+	internal static IEnumerable<(int Type, byte[] Body)> Records12(byte[] part)
 	{
 		var at = 0;
 		while (at < part.Length)

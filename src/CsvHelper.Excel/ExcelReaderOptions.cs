@@ -191,7 +191,8 @@ public sealed record ExcelReaderOptions
 	/// strings; an <c>.xls</c>'s sheets, formats and names, and its shared strings), the largest single token or cell of a
 	/// sheet, which is streamed (of an <c>.xlsb</c>'s or an <c>.xls</c>'s sheet, the largest record held, an <c>.xls</c>
 	/// formula's string with its <c>Continue</c> records), and the most a sheet's shared formulas may take when formulas read as text
-	/// (<see cref="ExcelFormulas.FormulaText"/>). 256 MiB by default.
+	/// (<see cref="ExcelFormulas.FormulaText"/>; an <c>.xlsb</c>'s or an <c>.xls</c>'s shared and array formulas, as their tokens).
+	/// 256 MiB by default.
 	/// </summary>
 	public long MaxPartSize { get; init; } = 256L * 1024 * 1024;
 

@@ -12,7 +12,7 @@ namespace CsvHelper.Excel.Tests.Xls;
 /// ranges and hidden rows and columns; the cells Excel shows with the switches; and Excel's CSV export. Excel's own are read
 /// as their <c>.xlsx</c> twins, cell for cell; the display set's <c>.xls</c> copies show Excel's text; and the public entry
 /// points read an <c>.xls</c>, its grid's bounds (recommendation 38), its lack of tables (decision 37), formulas as text
-/// refused (recommendation 36), <c>ParallelEnumerate</c> and <c>PoolStrings</c> (recommendation 37), and two readers in turn.
+/// (step 15b), <c>ParallelEnumerate</c> and <c>PoolStrings</c> (recommendation 37), and two readers in turn.
 /// The encrypted <c>.xls</c> Excel answered about are read against those answers too, through the corpus's own layers with
 /// their passwords (step 14, the plan's recommendation 18): their cells, merged ranges and hidden rows and columns; the
 /// theories through the public API take them in step 17.
@@ -35,7 +35,16 @@ public class XlsCorpusTests(ITestOutputHelper output)
 	/// <summary>The sheets whose stated dimension differs between an <c>.xls</c> and its <c>.xlsx</c> twin, and why.</summary>
 	private static readonly (string File, string Sheet, string Reason)[] DimensionDifferences = [];
 
-	/// <summary>The cells where Excel reads an <c>.xls</c> otherwise than CsvHelper.Excel, and why.</summary>
+	/// <summary>Why Excel shows a formula another writer saved with <c>@</c>s: as a formula without Excel's dynamic-array flag.</summary>
+	private const string ImplicitIntersection = "Excel shows @, implicit intersection, in a formula another writer saved without Excel's dynamic-array flag (and @@ before POI's add-in XLOOKUP), which the file doesn't hold";
+
+	/// <summary>Why Excel shows the field value function otherwise than the file holds it.</summary>
+	private const string FieldValue = "Excel shows the field value function the file holds, _FV(K1,\"Price\"), as K1.Price";
+
+	/// <summary>
+	/// The cells where Excel reads an <c>.xls</c> otherwise than CsvHelper.Excel, and why: a formula's difference whole, as
+	/// found, so that no other difference at its cell passes (<see cref="ExcelAnswersTests.IsListed"/>).
+	/// </summary>
 	internal static readonly (string File, string Cell, string Reason)[] Differences =
 	[
 		("excel/typed.xls", "Dates!B100", ExcelAnswersTests.PastTheLastDay),
@@ -46,11 +55,19 @@ public class XlsCorpusTests(ITestOutputHelper output)
 		("excel/typed-1904.xls", "Dates!B99", ExcelAnswersTests.PastTheLastDay),
 		("excel/typed-1904.xls", "Dates!B100", ExcelAnswersTests.PastTheLastDay),
 		("excel/typed-1904.xls", "Dates!B101", ExcelAnswersTests.NegativeDates),
+		("excel/errors.xls", "Errors!E5: ours =_FV(K1,\"Price\"), Excel =K1.Price", FieldValue),
+		("libreoffice/typed.xls", "Numbers!B45: ours =_xlfn.FILTER(B2:B3,B2:B3>1E+300), Excel =@FILTER(B2:B3,@B2:B3>1E+300)", ImplicitIntersection),
+		("encrypted/libreoffice.xls", "Numbers!B45: ours =_xlfn.FILTER(B2:B3,B2:B3>1E+300), Excel =@FILTER(B2:B3,@B2:B3>1E+300)", ImplicitIntersection),
+		("poi/typed.xls", "Numbers!B43: ours =B2:B3 C2:C3, Excel =@B2:B3 @C2:C3", ImplicitIntersection),
+		("poi/typed.xls", "Formulas!I14: ours =XLOOKUP(3,A1:A5,B1:B5), Excel =@@XLOOKUP(3,@A1:A5,@B1:B5)", ImplicitIntersection),
+		("excel/fidelity.xls", "Errors!D3: ours =#REF!*2, Excel =#REF!A1*2", ExcelAnswersTests.DeletedSheet),
+		("excel/fidelity.xls", "Errors!D4: ours =SUM(#REF!), Excel =SUM(#REF!A1:B2)", ExcelAnswersTests.DeletedSheet),
 	];
 
 	/// <summary>The tables Excel lists in the <c>.xls</c> files that have them, which CsvHelper.Excel doesn't (decision 37).</summary>
 	private static readonly Dictionary<string, string[]> ExcelTables = new()
 	{
+		["excel/fidelity.xls"] = ["T"],
 		["excel/messy.xls"] = ["Sales", "NoHeader", "Wrapped", "Away"],
 		["excel/text.xls"] = ["Orders"],
 		["excel/typed.xls"] = ["Orders"],
@@ -71,7 +88,7 @@ public class XlsCorpusTests(ITestOutputHelper output)
 
 	[Theory]
 	[MemberData(nameof(FilesWithEncrypted))]
-	public void ReadsEveryCellAsExcelDoes(string file) => ExcelAnswersTests.AssertReadsAsExcelDoes(file, fastCells: true, readsFormulas: false, Differences);
+	public void ReadsEveryCellAsExcelDoes(string file) => ExcelAnswersTests.AssertReadsAsExcelDoes(file, fastCells: true, readsFormulas: true, Differences);
 
 	[Theory]
 	[MemberData(nameof(Twins))]
@@ -101,6 +118,25 @@ public class XlsCorpusTests(ITestOutputHelper output)
 		}
 
 		Assert.Equal(expected, CorpusFiles.Structures(file).Select(Describe));
+	}
+
+	[Theory]
+	[MemberData(nameof(Twins))]
+	public void ReadsFormulasAsItsXlsxTwinButTheListedDifferences(string file, string twin)
+	{
+		// Step 15b (recommendation 36): every formula's text is its .xlsx twin's, but where the .xls holds it otherwise
+		// (FormulaTwinTests.XlsDifferences: LET and LAMBDA as #VALUE!, structured references as ranges), the file's truth.
+		var workbook = Path.GetFileNameWithoutExtension(twin);
+		var expected = Xlsb.XlsbCorpusTests.FormulaCells(twin).Select(c =>
+		{
+			var cell = c.Substring(0, c.IndexOf(' '));
+			var key = $"{workbook}!{cell}";
+
+			return file.StartsWith("excel/", StringComparison.Ordinal) && Formula.FormulaTwinTests.XlsDifferences.TryGetValue(key, out var listed) ? $"{cell} ={listed}" : c;
+		});
+		var ours = Xlsb.XlsbCorpusTests.FormulaCells(file);
+		Assert.Equal(expected, ours);
+		Assert.True(ours.Count > 0 || file is "excel/basic.xls" or "excel/hidden.xls" or "excel/hidden-norow.xls" or "excel/dialog.xls", file);
 	}
 
 	[Theory]
@@ -287,16 +323,28 @@ public class XlsCorpusTests(ITestOutputHelper output)
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task RefusesFormulasAsTextNamingTheFormat(bool async)
+	public async Task ReadsFormulasAsTextThroughTheWorkbook(bool async)
 	{
-		var path = CorpusFiles.PathOf("excel/typed.xls");
-		var text = new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText };
-		var open = await Assert.ThrowsAsync<NotSupportedException>(async () => _ = async ? await ExcelWorkbook.OpenAsync(path, text) : ExcelWorkbook.Open(path, text));
-		Assert.Equal(XlsSource.FormulaTextNotRead, open.Message);
+		// Step 15b, where recommendation 36 refused them before: fill.xls's shared, array and data-table formulas read as its
+		// .xlsx twin's do, through a workbook opened with formulas as text and through a reader asking for them.
+		var path = CorpusFiles.PathOf("excel/fill.xls");
+		var text = new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText, Csv = new() { HasHeader = false } };
+		using var twin = ExcelWorkbook.Open(CorpusFiles.PathOf("excel/fill.xlsx"));
+		using var twinReader = await twin.OpenReaderAsync(async, "Fill", text);
+		var expected = await twinReader.ReadAllAsync(async);
+		Assert.Contains(expected, r => r.Contains("|=A1*2|=$A$1+A1|=A1+B1|", StringComparison.Ordinal));
+
+		using (var opened = async ? await ExcelWorkbook.OpenAsync(path, text) : ExcelWorkbook.Open(path, text))
+		{
+			using var reader = await opened.OpenReaderAsync(async, "Fill");
+			Assert.Equal(expected, await reader.ReadAllAsync(async));
+		}
 
 		using var workbook = async ? await ExcelWorkbook.OpenAsync(path) : ExcelWorkbook.Open(path);
-		var reader = await Assert.ThrowsAsync<NotSupportedException>(() => workbook.OpenReaderAsync(async, text));
-		Assert.Equal(XlsSource.FormulaTextNotRead, reader.Message);
+		using (var reader = await workbook.OpenReaderAsync(async, "Fill", text))
+		{
+			Assert.Equal(expected, await reader.ReadAllAsync(async));
+		}
 	}
 
 	[Theory]

@@ -52,8 +52,29 @@ namespace CsvHelper.Excel;
 /// <c>Array</c>, <c>Table</c> or <c>ShrFmla</c> and its <c>Continue</c>s ([MS-XLS]'s <c>Formula [Array / Table / ShrFmla]
 /// [String *Continue]</c>), its own <c>Continue</c>s read with it; a <c>String</c> missing where one is due, or a second of
 /// those records, is the cell's error, and so is damage to the <c>String</c>. The <c>String</c> is looked for before the
-/// cell is placed, outside the area too, where its absence is no error. A number saved for a text result (LibreOffice's 0) reads as stored. Formulas as text wait for the decompiler, step
-/// 15, and the source refuses them first (recommendation 36).
+/// cell is placed, outside the area too, where its absence is no error. A number saved for a text result (LibreOffice's 0)
+/// reads as stored.
+/// </para>
+/// <para>
+/// <b>Formulas as text</b> (<see cref="ExcelFormulas.FormulaText"/>, Phase 10's step 15b, recommendation 33): a
+/// <c>Formula</c> that is a field reads as an <c>.xlsx</c>'s cell does, a text field of <c>=</c> and the formula's text,
+/// unstyled, its tokens (after its saved value, <c>grbit</c> and <c>chn</c>) rendered by the decompiler
+/// (<see cref="FormulaDecompiler"/>) at the cell, its <c>String</c> passed over; a token it refuses is the cell's
+/// <see cref="CsvFormatException"/>, naming the token (decision 22). Sharing comes from the tokens: a <c>PtgExp</c> alone
+/// points at its group's anchor, the first cell of its group record's block, whose <c>ShrFmla</c>, <c>Array</c> or
+/// <c>Table</c> follows the anchor's own <c>Formula</c> (a <c>Table</c>'s a <c>PtgTbl</c>, as Excel's <c>fill.xls</c> has
+/// it); the scanner holds the groups by anchor (<see cref="FormulaGroups"/>), filled from those records in every row
+/// whatever its fate, within the reader's part size limit. At an anchor, whose group no record before it gave, the scan
+/// looks at the record after it first, as it looks for a string's <c>String</c>, and goes back; damage in that record is
+/// the sheet's, as the scan's. A shared formula's cell,
+/// the anchor too, reads the group's tokens moved to it (<see cref="FormulaPlace.Shared"/>); an array formula's anchor
+/// reads its tokens; an array formula's other cells, a data table's (<c>PtgTbl</c>) and a cell of a <c>Table</c>'s group
+/// read their saved values, as an <c>.xlsx</c>'s do. An anchor whose group's record doesn't follow it, or whose block
+/// begins elsewhere (named), and a cell whose group no record before it gave, are the cell's errors. A group's formula is
+/// its record's alone, without <c>Continue</c>s, which Excel's never have [inferred]: one cut there fails at a cell that
+/// renders it, naming the token. Each text's bytes beyond the records it comes from (the <c>Formula</c>'s, and an anchor's
+/// group record) are charged toward the workbook's uncompressed size, or its tokens' and extra data's when they are more
+/// (<see cref="FormulaCharge"/>).
 /// </para>
 /// <para>
 /// <b>Hidden rows and columns</b> (decision 34): a row by its <c>Row</c> record, as above; the rows the sheet lacks when its
@@ -136,6 +157,10 @@ internal sealed class XlsSheetScanner : ISheetScanner
 	private long rowRecordNumber;
 	// The column of the cell being decoded, for errors; -1 outside one.
 	private int cellColumn = -1;
+	// When formulas read as text: the decompiler, the groups by anchor, and the sheet's index among the workbook's; else null.
+	private readonly FormulaDecompiler? decompiler;
+	private readonly FormulaGroups? groups;
+	private readonly int formulaSheet;
 
 	/// <summary>Creates the scanner of an <c>.xls</c> worksheet.</summary>
 	/// <param name="records">The <c>Workbook</c> stream's records, at the sheet's <c>BOF</c>; the scanner owns them, and their stream.</param>
@@ -154,11 +179,16 @@ internal sealed class XlsSheetScanner : ISheetScanner
 	/// <param name="skipHiddenColumns">Whether hidden columns are no fields.</param>
 	/// <param name="mergedCells">The sheet's merged ranges, to fill their cells with; <see langword="null"/> to fill none.</param>
 	/// <param name="formatter">The formatter of the cells' styles under <see cref="ExcelText.Formatted"/>; <see langword="null"/> under <see cref="ExcelText.Raw"/>.</param>
+	/// <param name="formulas">
+	/// What formulas read as text with (<see cref="ExcelFormulas.FormulaText"/>): the workbook's context, BIFF8's, the sheet's
+	/// index and the groups' limit; <see langword="null"/> to read their saved values.
+	/// </param>
 	/// <exception cref="ArgumentNullException"><paramref name="records"/>, <paramref name="sheetName"/>, <paramref name="strings"/> or <paramref name="styles"/> is <see langword="null"/>.</exception>
+	/// <exception cref="ArgumentException"><paramref name="formulas"/>' context is not BIFF8's.</exception>
 	public XlsSheetScanner(
 		Biff8Records records, string sheetName, SharedStrings strings, StyleTable styles, bool skipEmptyRows, LimitedReadStream? budget, XlsBudget? streamBudget = null,
 		ExcelErrorCells errorCells = ExcelErrorCells.Text, SheetLayout? layout = null, bool skipHiddenRows = false, bool skipHiddenColumns = false, MergedCells? mergedCells = null,
-		CellFormatter? formatter = null)
+		CellFormatter? formatter = null, SheetFormulas? formulas = null)
 	{
 		ArgumentNullException.ThrowIfNull(records);
 		ArgumentNullException.ThrowIfNull(sheetName);
@@ -175,6 +205,18 @@ internal sealed class XlsSheetScanner : ISheetScanner
 		if (skipHiddenColumns)
 		{
 			covered = new ulong[GridColumns / 64];
+		}
+
+		if (formulas is not null)
+		{
+			if (formulas.Context.Layout != FormulaLayout.Biff8)
+			{
+				throw new ArgumentException("An .xls's formulas are BIFF8's: the context is of another layout.", nameof(formulas));
+			}
+
+			decompiler = new FormulaDecompiler(formulas.Context);
+			groups = new FormulaGroups(records.Name, formulas.MaxSize);
+			formulaSheet = formulas.Sheet;
 		}
 	}
 
@@ -346,6 +388,17 @@ internal sealed class XlsSheetScanner : ISheetScanner
 		Biff8Type.MultipleRk => "a MulRk",
 		_ => "a MulBlank",
 	};
+
+	/// <summary>Whether a record is a formulas' group's: <c>ShrFmla</c>, <c>Array</c> or <c>Table</c>.</summary>
+	/// <param name="type">The record's type.</param>
+	/// <returns>Whether it is.</returns>
+	private static bool IsGroup(int type) => type is Biff8Type.SharedFormula or Biff8Type.Array or Biff8Type.Table;
+
+	/// <summary>A cell's reference, such as <c>D1</c>, for errors.</summary>
+	/// <param name="row">The 0-based row.</param>
+	/// <param name="column">The 0-based column.</param>
+	/// <returns>The reference.</returns>
+	private static string Reference(int row, int column) => CellReference.ColumnName(column) + (row + 1).ToString(CultureInfo.InvariantCulture);
 
 	/// <summary>Whether a double is a number: not a NaN or an infinity.</summary>
 	/// <param name="value">The value.</param>
@@ -617,6 +670,11 @@ internal sealed class XlsSheetScanner : ISheetScanner
 				case Biff8Type.DefaultWidth when place == Place.Before && readsColumns:
 					ReadWidth(body);
 					widthKnown = true;
+
+					break;
+				case Biff8Type.SharedFormula or Biff8Type.Array or Biff8Type.Table when groups is not null && place is Place.InRow or Place.Skipping:
+					// In every row whatever its fate; an anchor's look ahead has held it already, which the store keeps.
+					ReadGroup(type, body);
 
 					break;
 			}
@@ -954,7 +1012,7 @@ internal sealed class XlsSheetScanner : ISheetScanner
 
 				return Step.Done;
 			case Biff8Type.Formula:
-				return ReadFormula(target, body);
+				return decompiler is null ? ReadFormula(target, body) : ReadFormulaText(target, body);
 		}
 
 		var column = cell.ReadUInt16("column (col)");
@@ -1131,8 +1189,29 @@ internal sealed class XlsSheetScanner : ISheetScanner
 		var column = formula.ReadUInt16("column (col)");
 		var style = formula.ReadUInt16("format (ixfe)");
 		var value = formula.ReadBytes(8, "saved value (val)");
-		var length = records.RecordSize;
-		var formulaOffset = records.Offset;
+
+		return ReadFormulaValue(target, column, style, value, records.Offset, records.RecordSize);
+	}
+
+	/// <summary>
+	/// Reads a <c>Formula</c>'s saved value, once its fields are read: <see cref="ReadFormula"/>'s, and a cell's whose value
+	/// reads when formulas read as text (an array formula's other cell, a data table's). The scan is after the
+	/// <c>Formula</c>, or after an anchor's look at its group's record, which then goes back to that record: a string's
+	/// <c>String</c> is looked for from there, past the group's record.
+	/// </summary>
+	/// <typeparam name="TTarget">The target's type.</typeparam>
+	/// <param name="target">Takes the records.</param>
+	/// <param name="column">The cell's column.</param>
+	/// <param name="style">The cell's format.</param>
+	/// <param name="value">The saved value (<c>val</c>), 8 bytes.</param>
+	/// <param name="formulaOffset">The <c>Formula</c>'s offset, which a refill comes back to.</param>
+	/// <param name="length">The <c>Formula</c>'s bytes.</param>
+	/// <returns><see cref="Step.Done"/> to go on; <see cref="Step.More"/> when the string's records aren't whole in the window yet.</returns>
+	/// <exception cref="CsvFormatException">The saved value isn't one Excel writes, or its string is missing.</exception>
+	/// <exception cref="InvalidDataException">A field is past the records, or a limit is passed.</exception>
+	private Step ReadFormulaValue<TTarget>(TTarget target, int column, int style, ReadOnlySpan<byte> value, long formulaOffset, int length)
+		where TTarget : struct, IRecordTarget
+	{
 		if (BinaryPrimitives.ReadUInt16LittleEndian(value.Slice(6)) != 0xFFFF)
 		{
 			if (StartCell(target, column, formulaOffset))
@@ -1422,5 +1501,236 @@ internal sealed class XlsSheetScanner : ISheetScanner
 		var span = rows.FieldSpan(target, highByte ? characters.Length / 2 * 3 : characters.Length * 2);
 		var written = highByte ? Biff8Text.FromUtf16(characters, ref held, true, span) : Biff8Text.FromLatin1(characters, ref held, span);
 		rows.Commit(target, written, SheetCellKind.Text, style, length);
+	}
+
+	/// <summary>
+	/// Reads a <c>Formula</c> when formulas read as text: its fields, its formula (after <c>grbit</c> and <c>chn</c>), and,
+	/// at an anchor whose group no record before it gave, the record after it; then its text, its group's, or its saved
+	/// value (<see cref="ReadFormulaValue"/>). Nothing is placed before the looks ahead, so that a refill comes back to it.
+	/// </summary>
+	/// <typeparam name="TTarget">The target's type.</typeparam>
+	/// <param name="target">Takes the records.</param>
+	/// <param name="body">The record's body.</param>
+	/// <returns><see cref="Step.Done"/> to go on; <see cref="Step.More"/> when the record after an anchor, or a value's string, isn't whole in the window yet.</returns>
+	/// <exception cref="CsvFormatException">
+	/// The formula doesn't fit its record, the decompiler refuses it, it is a group's whose record no record before it gave,
+	/// or it is an anchor whose group's record doesn't follow it; or its saved value, read instead, isn't one Excel writes.
+	/// </exception>
+	/// <exception cref="InvalidDataException">A field is past the records, or a limit is passed.</exception>
+	private Step ReadFormulaText<TTarget>(TTarget target, ReadOnlySpan<byte> body)
+		where TTarget : struct, IRecordTarget
+	{
+		var formula = new Biff8Body(body, records, "a Formula");
+		var row = formula.ReadUInt16("row (rw)");
+		var column = formula.ReadUInt16("column (col)");
+		var style = formula.ReadUInt16("format (ixfe)");
+		var value = formula.ReadBytes(8, "saved value (val)");
+		formula.ReadUInt16("flags (grbit)");
+		formula.ReadBytes(4, "reserved (chn)");
+		var formulaOffset = records.Offset;
+		var length = records.RecordSize;
+		var parsed = ParsedFormula.TryRead(formula.ReadBytes(formula.Remaining, "formula"), FormulaLayout.Biff8, out var tokens, out var extra, out _, out var error);
+		var member = false;
+		var found = false;
+		var group = default(FormulaGroup);
+		var anchorRow = 0;
+		var anchorColumn = 0;
+		var lookedType = 0;
+		var lookedRow = 0;
+		var lookedColumn = 0;
+		if (parsed && ParsedFormula.TryReadAnchor(tokens, extra, FormulaLayout.Biff8, out var table, out anchorRow, out anchorColumn))
+		{
+			if (table)
+			{
+				// A data table's cell (PtgTbl): its value, as an .xlsx's.
+				return ReadFormulaValue(target, column, style, value, formulaOffset, length);
+			}
+
+			member = true;
+			found = groups!.TryGet(anchorRow, anchorColumn, out group);
+			if (!found && anchorRow == row && anchorColumn == column)
+			{
+				// The anchor: its group's record is the next one, held now and read again by the scan after the cell.
+				if (LookAtGroup(formulaOffset, out lookedType, out lookedRow, out lookedColumn) == Step.More)
+				{
+					return Step.More;
+				}
+
+				found = groups.TryGet(anchorRow, anchorColumn, out group);
+			}
+
+			if (found && anchorRow == row && anchorColumn == column)
+			{
+				// The anchor's records are its own and its group's, whether the look read the group now or before a refill.
+				length += group.RecordLength;
+			}
+
+			if (found && (group.Kind == FormulaGroupKind.DataTable || (group.Kind == FormulaGroupKind.Array && (anchorRow != row || anchorColumn != column))))
+			{
+				// An array formula's other cell, or a data table's: its value, as an .xlsx's.
+				return ReadFormulaValue(target, column, style, value, formulaOffset, length);
+			}
+		}
+
+		if (!StartCell(target, column, formulaOffset))
+		{
+			return Step.Done;
+		}
+
+		if (!parsed)
+		{
+			throw rows.Error(formulaOffset, error!, cellColumn, rows.Row);
+		}
+
+		if (!member)
+		{
+			AddFormulaText(target, tokens, extra, FormulaPlace.Cell(formulaSheet, row, column), length, formulaOffset);
+		}
+		else if (!found)
+		{
+			var detail = anchorRow != row || anchorColumn != column
+				? $"its formula is the shared or array formula at {Reference(anchorRow, anchorColumn)}, which no record before it gives"
+				: lookedType == 0
+				? "its formula makes it the first cell of a shared or array formula (a PtgExp to itself), and the record after it is no ShrFmla, Array or Table"
+				: $"its formula makes it the first cell of a shared or array formula (a PtgExp to itself), and the {GroupName(lookedType)} after it begins at {Reference(lookedRow, lookedColumn)}";
+
+			throw rows.Error(formulaOffset, detail, cellColumn, rows.Row);
+		}
+		else if (group.Error is not null)
+		{
+			var kind = group.Kind == FormulaGroupKind.Shared ? "shared formula at" : "array formula at";
+
+			throw rows.Error(formulaOffset, $"its formula is the {kind} {Reference(anchorRow, anchorColumn)}, whose record's formula can't be read: {group.Error}", cellColumn, rows.Row);
+		}
+		else
+		{
+			var place = group.Kind == FormulaGroupKind.Shared ? FormulaPlace.Shared(formulaSheet, row, column) : FormulaPlace.Cell(formulaSheet, row, column);
+			AddFormulaText(target, group.Tokens, group.Extra, place, length, formulaOffset);
+		}
+
+		cellColumn = -1;
+
+		return Step.Done;
+	}
+
+	/// <summary>
+	/// Looks at the record after an anchor's <c>Formula</c>, its group's when Excel writes it: holds it when it is a
+	/// <c>ShrFmla</c>, <c>Array</c> or <c>Table</c>, then goes back to it, which the scan reads again after the cell. Damage in
+	/// it is what the scan would make of it (the sheet's, in a group's record: step 15b's review, nit 7), so no cell is named.
+	/// </summary>
+	/// <param name="formulaOffset">The <c>Formula</c>'s offset, which a refill comes back to.</param>
+	/// <param name="groupType">The record's type when it is a group's; else 0.</param>
+	/// <param name="firstRow">The group's block's first row, from 0, when it is one.</param>
+	/// <param name="firstColumn">The group's block's first column, when it is one.</param>
+	/// <returns><see cref="Step.More"/> when the record isn't whole in the window yet; else <see cref="Step.Done"/>.</returns>
+	/// <exception cref="InvalidDataException">The record can't be read, or the groups pass the limit.</exception>
+	private Step LookAtGroup(long formulaOffset, out int groupType, out int firstRow, out int firstColumn)
+	{
+		groupType = 0;
+		firstRow = 0;
+		firstColumn = 0;
+		if (!records.TryRead(out var next, out var body))
+		{
+			if (!records.IsEnd)
+			{
+				records.Seek(formulaOffset);
+
+				return Step.More;
+			}
+
+			return Step.Done;
+		}
+
+		var offset = records.Offset;
+		if (IsGroup(next))
+		{
+			groupType = next;
+			(firstRow, firstColumn) = ReadGroup(next, body);
+		}
+
+		records.Seek(offset);
+
+		return Step.Done;
+	}
+
+	/// <summary>
+	/// Reads a group's record (<c>ShrFmla</c>, <c>Array</c> or <c>Table</c>): its block (<c>RefU</c>), whose first cell is its
+	/// anchor, then a <c>ShrFmla</c>'s reserved byte and use count (<c>cUse</c>) or an <c>Array</c>'s flags and unused bytes,
+	/// and its formula, held by its anchor; a group at an anchor held already is left.
+	/// </summary>
+	/// <param name="type">The record's type.</param>
+	/// <param name="body">The record's body.</param>
+	/// <returns>The block's first cell: its row, from 0, and its column.</returns>
+	/// <exception cref="InvalidDataException">The block is past the record, or the groups pass the limit.</exception>
+	/// <remarks>
+	/// A <c>RefU</c>'s rows are 16 bits and its columns 8, so its block is on the BIFF8 grid (65,536 rows, 256 columns): no
+	/// block is past it, as a <c>BrtShrFmla</c>'s can be.
+	/// </remarks>
+	private (int Row, int Column) ReadGroup(int type, ReadOnlySpan<byte> body)
+	{
+		var (kind, name) = type switch
+		{
+			Biff8Type.SharedFormula => (FormulaGroupKind.Shared, "a ShrFmla"),
+			Biff8Type.Array => (FormulaGroupKind.Array, "an Array"),
+			_ => (FormulaGroupKind.DataTable, "a Table"),
+		};
+		var group = new Biff8Body(body, records, name);
+		var firstRow = group.ReadUInt16("first row (rwFirst)");
+		group.ReadUInt16("last row (rwLast)");
+		var firstColumn = group.ReadByte("first column (colFirst)");
+		group.ReadByte("last column (colLast)");
+		var tokens = default(ReadOnlySpan<byte>);
+		var extra = default(ReadOnlySpan<byte>);
+		string? error = null;
+		if (kind != FormulaGroupKind.DataTable)
+		{
+			group.ReadBytes(kind == FormulaGroupKind.Shared ? 2 : 6, kind == FormulaGroupKind.Shared ? "reserved byte and use count (cUse)" : "flags and unused bytes");
+			if (!ParsedFormula.TryRead(group.ReadBytes(group.Remaining, "formula"), FormulaLayout.Biff8, out tokens, out extra, out _, out error))
+			{
+				tokens = default;
+				extra = default;
+			}
+		}
+
+		groups!.Add(firstRow, firstColumn, kind, tokens, extra, error, records.RecordSize);
+
+		return (firstRow, firstColumn);
+	}
+
+	/// <summary>The name of a group's record, for errors.</summary>
+	/// <param name="type">The record's type: <c>ShrFmla</c>, <c>Array</c> or <c>Table</c>.</param>
+	/// <returns>The name.</returns>
+	private static string GroupName(int type) => type switch
+	{
+		Biff8Type.SharedFormula => "ShrFmla",
+		Biff8Type.Array => "Array",
+		_ => "Table",
+	};
+
+	/// <summary>
+	/// Adds a formula's text, <c>=</c> and the decompiler's rendering, as an unstyled text field, its bytes beyond its records
+	/// charged: the text's, or the tokens' and extra data's when they are more (<see cref="FormulaCharge"/>).
+	/// </summary>
+	/// <typeparam name="TTarget">The target's type.</typeparam>
+	/// <param name="target">Takes the records.</param>
+	/// <param name="tokens">The formula's tokens.</param>
+	/// <param name="extra">Its extra data.</param>
+	/// <param name="place">Where it is rendered.</param>
+	/// <param name="length">The bytes of the records the formula comes from.</param>
+	/// <param name="offset">The offset of the cell's <c>Formula</c>, for errors.</param>
+	/// <exception cref="CsvFormatException">The decompiler refuses the formula, naming the token.</exception>
+	/// <exception cref="InvalidDataException">The text's bytes take the workbook past its uncompressed size.</exception>
+	private void AddFormulaText<TTarget>(TTarget target, ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra, FormulaPlace place, int length, long offset)
+		where TTarget : struct, IRecordTarget
+	{
+		if (!decompiler!.TryRender(tokens, extra, place, out var text))
+		{
+			throw rows.Error(offset, decompiler.Error!, cellColumn, rows.Row);
+		}
+
+		var span = rows.FieldSpan(target, text.Length + 1);
+		span[0] = (byte)'=';
+		text.CopyTo(span.Slice(1));
+		rows.Commit(target, text.Length + 1, SheetCellKind.Text, FormulaCharge.RecordLength(text.Length + 1, tokens.Length + extra.Length, length));
 	}
 }

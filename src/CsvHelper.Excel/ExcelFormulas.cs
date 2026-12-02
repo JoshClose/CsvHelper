@@ -27,8 +27,12 @@ public enum ExcelFormulas
 	/// doesn't show.
 	/// </para>
 	/// <para>
-	/// An <c>.xlsb</c>'s or an <c>.xls</c>'s formulas aren't read as text: a workbook or a reader whose options ask for them over one throws
-	/// <see cref="System.NotSupportedException"/>, and its formulas read as their saved values (<see cref="CachedValue"/>).
+	/// An <c>.xlsb</c>'s and an <c>.xls</c>'s formulas are stored as tokens, which read as the text an <c>.xlsx</c> of the same
+	/// workbook holds, shared and array formulas as above. An <c>.xls</c> holds some formulas otherwise than its <c>.xlsx</c>,
+	/// and they read as the <c>.xls</c> holds them: Excel saves a structured reference there as a range
+	/// (<c>SUM(Data!$D$2:$D$4)</c>), and a newer function it can't save there, such as <c>LET</c> or <c>LAMBDA</c>, as
+	/// <c>#VALUE!</c>. A formula whose tokens can't be read as an <c>.xlsx</c> holds them (a macro sheet's command, a form no
+	/// saved file is known to hold, or damage) throws <see cref="CsvFormatException"/> naming the cell and the token.
 	/// </para>
 	/// </remarks>
 	FormulaText,

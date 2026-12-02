@@ -31,7 +31,25 @@ internal enum SpecKind : byte
 /// <param name="Kind">What it holds.</param>
 /// <param name="Value">Its value as text: a number's, a text, a shared string's index, <c>1</c> or <c>0</c>, an error; empty for none.</param>
 /// <param name="Style">Its style: an index among the workbook's cell formats.</param>
-internal sealed record SpecCell(int Column, SpecKind Kind, string Value, int Style);
+internal sealed record SpecCell(int Column, SpecKind Kind, string Value, int Style)
+{
+	/// <summary>The cell's formula, whose saved value is <see cref="Value"/>, a number's (Phase 10's recommendation 35); <see langword="null"/> for none.</summary>
+	public SpecFormula? Formula { get; init; }
+}
+
+/// <summary>
+/// A cell's formula in a <see cref="SheetSpec"/> (Phase 10's step 15b, recommendation 35), as every format can store it: a
+/// small subset of formulas (whole numbers and cells' references joined by <c>+</c>: <c>PtgInt</c>, <c>PtgRef</c>,
+/// <c>PtgRefN</c> and <c>PtgAdd</c>), alone or as a shared group, so that formulas as text are placed alike in every format.
+/// The <c>.xlsx</c> holds the text (<c>f</c>, a group's <c>t="shared"</c> with its <c>ref</c> and <c>si</c>); BIFF12 and BIFF8
+/// hold the tokens (<see cref="SpecFormulas"/>), a group's member a <c>PtgExp</c> to its anchor, whose group record
+/// (<c>BrtShrFmla</c>, <c>ShrFmla</c>) follows it; the fake format, which reads no formula, holds the saved value.
+/// </summary>
+/// <param name="Text">The formula as an <c>.xlsx</c> holds it, without <c>=</c>; empty for a group's member, which the <c>.xlsx</c> moves from its anchor's.</param>
+/// <param name="Group">The shared group's index (<c>si</c>), or -1 for the cell's own formula.</param>
+/// <param name="Range">The group's block at its anchor (<c>ref</c>), such as <c>D1:D10</c>; <see langword="null"/> for a member and an own formula.</param>
+/// <param name="Anchor">The group's anchor, such as <c>D1</c>, which a member's <c>PtgExp</c> points at; <see langword="null"/> for an own formula.</param>
+internal sealed record SpecFormula(string Text, int Group = -1, string? Range = null, string? Anchor = null);
 
 /// <summary>A row of a <see cref="SheetSpec"/>: its number, its cells in order, and what hides it.</summary>
 /// <param name="Number">The row's number, from 1 (or any, for an error).</param>
@@ -85,6 +103,9 @@ internal sealed record SheetSpec(IReadOnlyList<SpecRow> Rows)
 
 	/// <summary>Whether the default width in characters is 0 (<c>baseColWidth</c>, <c>cchDefColWidth</c>, <c>DefColWidth</c>), which hides nothing.</summary>
 	public bool CharWidthZero { get; init; }
+
+	/// <summary>Whether a cell has a formula (<see cref="SpecCell.Formula"/>): the fake format then holds no reading of formulas as text.</summary>
+	public bool HasFormulas => Rows.Any(r => r.Cells.Any(c => c.Formula is not null));
 
 	/// <summary>
 	/// Whether the fake format writes its rows' start record, as BIFF12 writes <c>BrtBeginSheetData</c> and BIFF8, which has
@@ -238,6 +259,15 @@ internal sealed record SheetSpec(IReadOnlyList<SpecRow> Rows)
 		var reference = cell.Column < CellReference.MaxColumns ? $" r=\"{CellReference.ColumnName(cell.Column)}{row.ToString(CultureInfo.InvariantCulture)}\"" : "";
 		var style = cell.Style == 0 ? "" : $" s=\"{cell.Style.ToString(CultureInfo.InvariantCulture)}\"";
 		var value = Sheets.Escape(cell.Value);
+		if (cell.Formula is { } f)
+		{
+			// The formula, then its saved value, a number's.
+			var formula = f.Group < 0 ? $"<f>{Sheets.Escape(f.Text)}</f>"
+				: f.Range is not null ? $"<f t=\"shared\" ref=\"{f.Range}\" si=\"{f.Group.ToString(CultureInfo.InvariantCulture)}\">{Sheets.Escape(f.Text)}</f>"
+				: $"<f t=\"shared\" si=\"{f.Group.ToString(CultureInfo.InvariantCulture)}\"/>";
+
+			return $"<c{reference}{style}>{formula}<v>{value}</v></c>";
+		}
 
 		return cell.Kind switch
 		{
@@ -370,6 +400,32 @@ internal static class Spec
 	/// <param name="style">The style.</param>
 	/// <returns>The cell.</returns>
 	public static SpecCell E(string reference, string error, int style = 0) => new(ColumnOf(reference), SpecKind.Error, error, style);
+
+	/// <summary>A cell with a formula of its own (<see cref="SpecFormula"/>), its saved value a number.</summary>
+	/// <param name="reference">The cell's reference.</param>
+	/// <param name="text">The formula, without <c>=</c>: whole numbers and references joined by <c>+</c>.</param>
+	/// <param name="value">The saved value's text.</param>
+	/// <param name="style">The style.</param>
+	/// <returns>The cell.</returns>
+	public static SpecCell F(string reference, string text, string value = "0", int style = 0) => N(reference, value, style) with { Formula = new(text) };
+
+	/// <summary>A shared group's anchor: its formula, and the group's block.</summary>
+	/// <param name="reference">The cell's reference.</param>
+	/// <param name="text">The formula, without <c>=</c>, as the anchor holds it.</param>
+	/// <param name="group">The group's index (<c>si</c>).</param>
+	/// <param name="range">The group's block, which starts at the cell.</param>
+	/// <param name="value">The saved value's text.</param>
+	/// <returns>The cell.</returns>
+	public static SpecCell Anchor(string reference, string text, int group, string range, string value = "0") =>
+		N(reference, value) with { Formula = new(text, group, range, reference) };
+
+	/// <summary>A shared group's member, whose formula is its anchor's moved to it.</summary>
+	/// <param name="reference">The cell's reference.</param>
+	/// <param name="group">The group's index (<c>si</c>).</param>
+	/// <param name="anchor">The group's anchor's reference.</param>
+	/// <param name="value">The saved value's text.</param>
+	/// <returns>The cell.</returns>
+	public static SpecCell Member(string reference, int group, string anchor, string value = "0") => N(reference, value) with { Formula = new("", group, null, anchor) };
 
 	/// <summary>A cell without a value.</summary>
 	/// <param name="reference">The cell's reference.</param>

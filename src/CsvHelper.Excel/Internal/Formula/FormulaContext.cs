@@ -104,7 +104,7 @@ internal readonly struct FormulaPlace
 
 	/// <summary>
 	/// Whether the formula is a defined name's: then a relative row or column of any reference is an offset from <c>A1</c>
-	/// that wraps into the grid, as <see cref="NameFormula"/> reads one; in a cell's formula a <c>PtgRef</c>'s or
+	/// that wraps into the grid, as decision 23's renderer read one; in a cell's formula a <c>PtgRef</c>'s or
 	/// <c>PtgArea</c>'s row and column are where they point, relative or not, and must be in the grid.
 	/// </summary>
 	public bool IsName => kind == PlaceKind.Name;
@@ -138,8 +138,8 @@ internal readonly struct FormulaPlace
 
 /// <summary>
 /// The text of a sheet or a range of sheets in a 3-D reference, before its <c>!</c>: the one rule of the decompiler's
-/// context and, once step 15b points it here, of <see cref="NameFormula"/>, which holds the same rule today
-/// (<c>SheetText</c>; the <c>_xlnm.</c> follow-up left it so). A sheet is quoted as <see cref="SheetLocation.Quote"/>
+/// context, for cells' formulas and defined names alike since step 15b, which rendered names through the decompiler and
+/// retired decision 23's renderer, whose rule was the same. A sheet is quoted as <see cref="SheetLocation.Quote"/>
 /// quotes it; a range of sheets whole (<c>'Data:Other Sheet'</c>) when either sheet needs quotes, each <c>'</c>
 /// doubled; another workbook's after its <c>[n]</c>, inside the quotes (<c>'[1]Q1 Orders'</c>).
 /// </summary>
@@ -180,7 +180,10 @@ internal static class FormulaSheets
 /// <para>
 /// <b>Sheets</b> as <see cref="FormulaSheets"/> writes them: a range of sheets whole in quotes
 /// (<c>'Q1 Orders:Q2'!A1</c>) when either sheet needs them. A deleted sheet's
-/// reference is <c>#REF!A1</c> [inferred: Excel shows it so]. Another workbook's sheet (BIFF8, whose <c>SupBook</c> names
+/// reference is <c>#REF!</c> alone, as Excel's <c>.xlsx</c> holds a cell's (session K2's fidelity probe: in both binaries a
+/// <c>PtgRef3d</c> or <c>PtgArea3d</c> through an extern sheet of <c>itabFirst</c> -1, whose cell COM's reading keeps,
+/// <c>#REF!A1</c>); a defined name's is <c>#REF!</c> too [inferred from the cells': no file holds a name through such a
+/// reference, <c>messy</c>'s <c>Deleted</c> being a <c>PtgRefErr3d</c>]. Another workbook's sheet (BIFF8, whose <c>SupBook</c> names
 /// its sheets) is <c>[n]Sheet!A1</c>, <c>n</c> its book's place among the external books, 1-based, quoted whole
 /// (<c>'[1]Q1 Orders'!A1</c>) when its name needs quotes [inferred: how an <c>.xlsx</c> numbers its external links isn't
 /// checked, recommendation 32]. An <c>.xlsb</c>'s other workbooks' sheets are in their external link parts, which the open
@@ -188,13 +191,17 @@ internal static class FormulaSheets
 /// </para>
 /// <para>
 /// <b>Names.</b> A built-in's text is the readers' rule's (<see cref="BuiltInNames"/>: <c>_xlnm.Print_Area</c>). A
-/// sheet's name used on another sheet is <c>Sheet!Name</c> [inferred for a <c>PtgName</c>: probe A shows Excel writing
-/// such a reference, in both formats, as a <c>PtgNameX</c> through the workbook's own book, which is refused until step
-/// 15b]. The field value function's <c>_xlfn._FV</c> is <c>_FV</c>, as Excel's <c>.xlsx</c> writes it. In an
+/// sheet's name used on another sheet is <c>Sheet!Name</c>: through a <c>PtgNameX</c> of the workbook's own book, as probe A
+/// shows Excel writing such a reference in both formats (step 15b, <see cref="TryGetOwnName"/>), and through a
+/// <c>PtgName</c> with another sheet's scope [inferred: no file holds one]. The field value function's <c>_xlfn._FV</c> is <c>_FV</c>, as Excel's <c>.xlsx</c> writes it. In an
 /// <c>.xls</c>, a name <c>_xlfn.</c> and a function of <see cref="FunctionTable"/> (Excel 2007's <c>IFERROR</c>,
-/// <c>SUMIFS</c>, <c>COUNTIFS</c>, <c>AVERAGEIF</c>, <c>AVERAGEIFS</c> and the cube functions, which BIFF8's table
-/// lacks) is written without the prefix, as its <c>.xlsx</c> twin writes the function (recommendation 29) [inferred
-/// until session K2's catalog: LibreOffice's import filter marks the five as stored so in BIFF8]. An add-in's function
+/// <c>SUMIFS</c>, <c>COUNTIFS</c>, <c>AVERAGEIF</c>, <c>AVERAGEIFS</c>, <c>RTD</c>, <c>BAHTTEXT</c> and the Thai and cube
+/// functions, 24 in session K2's catalog, which BIFF8's table lacks) is written without the prefix, as its <c>.xlsx</c>
+/// twin writes the function (recommendation 29; the catalog's <c>.xls</c> confirms it). In both formats, the four future
+/// functions Excel 365's <c>.xlsx</c> writes bare, <c>ECMA.CEILING</c>, <c>ISO.CEILING</c>, <c>NETWORKDAYS.INTL</c> and
+/// <c>WORKDAY.INTL</c>, which both binaries call through <c>_xlfn.</c> names, are written without the prefix too (the
+/// catalog, step 15b; an older Excel's <c>.xlsx</c> may hold the prefix, as XlsxWriter's list writes them [from
+/// memory], which the binaries can't tell). An add-in's function
 /// (<c>PtgNameX</c>) is its name, as POI's files hold <c>XLOOKUP</c> (the design's listed difference; an XLL's
 /// function, which an <c>.xlsx</c> may write <c>_xll.</c>, looks alike). Another workbook's name is refused: its
 /// <c>.xlsx</c> form (<c>[n]!Name</c>, or with its sheet, which the supporting book drops) and a DDE or OLE link's
@@ -208,6 +215,12 @@ internal static class FormulaSheets
 /// </remarks>
 internal sealed class FormulaContext
 {
+	/// <summary>
+	/// The future functions Excel 365's <c>.xlsx</c> writes without <c>_xlfn.</c>, which both binaries call through
+	/// <c>_xlfn.</c> names: session K2's catalog, Excel 365's saves of one call each.
+	/// </summary>
+	internal static readonly string[] BareFutureFunctions = ["ECMA.CEILING", "ISO.CEILING", "NETWORKDAYS.INTL", "WORKDAY.INTL"];
+
 	/// <summary>Each sheet's name as a formula writes it, UTF-8, by index.</summary>
 	private readonly byte[][] sheetTexts;
 
@@ -232,6 +245,12 @@ internal sealed class FormulaContext
 	/// <summary>Why each supporting book's names can't be rendered, or <see langword="null"/>.</summary>
 	private readonly string?[] bookProblems;
 
+	/// <summary>
+	/// Each defined name's text as a <c>PtgNameX</c> through the workbook's own book writes it, <c>Sheet!Name</c>, UTF-8, by
+	/// its 0-based index; <see langword="null"/> for a name of the workbook, or of a sheet past the workbook's.
+	/// </summary>
+	private readonly byte[]?[] ownBookNames;
+
 	/// <summary>The tables by id.</summary>
 	private readonly Dictionary<uint, Table> tables = [];
 
@@ -255,10 +274,16 @@ internal sealed class FormulaContext
 
 		nameTexts = new byte[names.Count][];
 		nameScopes = new int[names.Count];
+		ownBookNames = new byte[]?[names.Count];
 		for (var i = 0; i < names.Count; i++)
 		{
-			nameTexts[i] = Encoding.UTF8.GetBytes(NameText(layout, names[i].Text));
+			var text = NameText(layout, names[i].Text);
+			nameTexts[i] = Encoding.UTF8.GetBytes(text);
 			nameScopes[i] = names[i].Scope;
+			if (names[i].Scope >= 0 && names[i].Scope < sheets.Count)
+			{
+				ownBookNames[i] = Encoding.UTF8.GetBytes(SheetLocation.Quote(sheets[names[i].Scope]) + "!" + text);
+			}
 		}
 
 		var external = new int[externs.Books.Count];
@@ -371,6 +396,11 @@ internal sealed class FormulaContext
 			return false;
 		}
 
+		if (Externs.Books[book].Kind == ExternBookKind.Self)
+		{
+			return TryGetOwnName(ixti, index, out text, out problem);
+		}
+
 		var names = bookNames[book];
 		if (names is null)
 		{
@@ -392,6 +422,44 @@ internal sealed class FormulaContext
 		return true;
 	}
 
+	/// <summary>
+	/// A name of the workbook's own, as a <c>PtgNameX</c> through the workbook's own book writes it: <c>Sheet!</c>, the
+	/// name's sheet, and the name's text, as Excel's <c>.xlsx</c> writes a reference to another sheet's own name, which Excel's
+	/// binary files hold so (session K1's probe A: <c>ROWS(Plain!_xlnm.Print_Area)</c>, <c>SUM(Other!Local)</c>; step
+	/// 15a's finding 5). A name of the workbook reached so is in no file, and is refused.
+	/// </summary>
+	/// <param name="ixti">The extern sheet the token names its book by, the workbook's own.</param>
+	/// <param name="index">The name's 1-based index among the workbook's names, as a <c>PtgName</c>'s is.</param>
+	/// <param name="text">The text, UTF-8.</param>
+	/// <param name="problem">Why it can't be rendered, when it can't.</param>
+	/// <returns>Whether it can be rendered.</returns>
+	private bool TryGetOwnName(int ixti, uint index, out ReadOnlySpan<byte> text, out string? problem)
+	{
+		text = default;
+		if (index == 0 || index > nameTexts.Length)
+		{
+			problem = $"names name {index} of the workbook through extern sheet {ixti}, past the workbook's {nameTexts.Length}";
+
+			return false;
+		}
+
+		var own = ownBookNames[index - 1];
+		if (own is null)
+		{
+			var scope = nameScopes[index - 1];
+			problem = scope < 0
+				? $"names name {index}, the workbook's, through extern sheet {ixti}, the workbook's own book, a form no file shows, and isn't rendered"
+				: $"names name {index} through extern sheet {ixti}, whose sheet, {scope}, is past the workbook's {sheetTexts.Length}";
+
+			return false;
+		}
+
+		text = own;
+		problem = null;
+
+		return true;
+	}
+
 	/// <summary>Finds a table by its id.</summary>
 	/// <param name="id">The id.</param>
 	/// <returns>The table, or <see langword="null"/> when the workbook has none of that id.</returns>
@@ -399,8 +467,9 @@ internal sealed class FormulaContext
 
 	/// <summary>
 	/// A name's text in a formula: in BIFF8, <c>_xlfn.</c> and a function of the table is the function (recommendation 29);
-	/// and in both, the field value function's <c>_xlfn._FV</c> is <c>_FV</c>, as Excel's <c>errors.xlsx</c> writes the
-	/// <c>K1.Price</c> its <c>errors.xlsb</c> and <c>errors.xls</c> hold so (<c>Errors!E5</c>).
+	/// in both, <c>_xlfn.</c> and one of <see cref="BareFutureFunctions"/> is the function, and the field value function's
+	/// <c>_xlfn._FV</c> is <c>_FV</c>, as Excel's <c>errors.xlsx</c> writes the <c>K1.Price</c> its <c>errors.xlsb</c> and
+	/// <c>errors.xls</c> hold so (<c>Errors!E5</c>).
 	/// </summary>
 	/// <param name="layout">The layout.</param>
 	/// <param name="name">The name as stored.</param>
@@ -413,9 +482,13 @@ internal sealed class FormulaContext
 			return "_FV";
 		}
 
-		if (layout == FormulaLayout.Biff8 && name.StartsWith(Prefix, StringComparison.Ordinal) && FunctionTable.Contains(name.Substring(Prefix.Length)))
+		if (name.StartsWith(Prefix, StringComparison.Ordinal))
 		{
-			return name.Substring(Prefix.Length);
+			var function = name.Substring(Prefix.Length);
+			if ((layout == FormulaLayout.Biff8 && FunctionTable.Contains(function)) || Array.IndexOf(BareFutureFunctions, function) >= 0)
+			{
+				return function;
+			}
 		}
 
 		return name;
@@ -501,7 +574,8 @@ internal sealed class FormulaContext
 
 	/// <summary>
 	/// A supporting book's names as a <c>PtgNameX</c> writes them: an add-in's, as they are. Another workbook's (its
-	/// <c>[n]!Name</c> or <c>[n]Sheet!Name</c>, and a DDE or OLE link's items) are in no sample, and are refused.
+	/// <c>[n]!Name</c> or <c>[n]Sheet!Name</c>, and a DDE or OLE link's items) are in no sample, and are refused, as are
+	/// those through the workbook's link to itself. The workbook's own book's are its names (<see cref="TryGetOwnName"/>).
 	/// </summary>
 	/// <param name="book">The book.</param>
 	/// <param name="problem">Why they can't be rendered, when they can't.</param>
@@ -517,7 +591,7 @@ internal sealed class FormulaContext
 
 				return null;
 			default:
-				problem = "names a name of the workbook through an extern sheet, which isn't rendered";
+				problem = "names a name through the workbook's link to itself, which isn't rendered";
 
 				return null;
 		}
@@ -541,34 +615,53 @@ internal sealed class FormulaContext
 		{
 			Name = Encoding.UTF8.GetBytes(table.Name);
 			Columns = new byte[table.Columns.Count][];
-			Unsure = new char[table.Columns.Count];
+			LoneSurrogates = new char[table.Columns.Count];
 			for (var i = 0; i < Columns.Length; i++)
 			{
 				var column = table.Columns[i];
-				foreach (var c in column)
+				var escaped = new StringBuilder(column.Length);
+				for (var c = 0; c < column.Length; c++)
 				{
-					if (c is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9')))
+					var character = column[c];
+					if (char.IsHighSurrogate(character) && c + 1 < column.Length && char.IsLowSurrogate(column[c + 1]))
 					{
-						Unsure[i] = c;
+						escaped.Append(character).Append(column[++c]);
 
-						break;
+						continue;
 					}
+
+					if (char.IsSurrogate(character) && LoneSurrogates[i] == '\0')
+					{
+						LoneSurrogates[i] = character;
+					}
+
+					if (character is '\'' or '[' or ']' or '#')
+					{
+						escaped.Append('\'');
+					}
+
+					escaped.Append(character);
 				}
 
-				Columns[i] = Encoding.UTF8.GetBytes(column);
+				Columns[i] = Encoding.UTF8.GetBytes(escaped.ToString());
 			}
 		}
 
 		/// <summary>The table's name, UTF-8.</summary>
 		public byte[] Name { get; }
 
-		/// <summary>Each column's name, UTF-8.</summary>
+		/// <summary>
+		/// Each column's name as a structured reference writes it, UTF-8: <c>'</c> before each <c>'</c>, <c>[</c>, <c>]</c>
+		/// and <c>#</c>, as Excel's <c>.xlsx</c> holds them (session K2's fidelity probe; a <c>#</c> past the first character
+		/// inferred), every other character as it is (controls and spaces at the ends, which the probe doesn't hold,
+		/// inferred from its line feed).
+		/// </summary>
 		public byte[][] Columns { get; }
 
 		/// <summary>
-		/// Each column's first character that is no ASCII letter or digit, whose form in a structured reference no sample
-		/// shows, or <c>\0</c> for a name of letters and digits alone.
+		/// Each column's first lone surrogate, which UTF-8 can't write, or <c>\0</c> for a name without one: a guard, since a
+		/// file's names are decoded with U+FFFD in a lone surrogate's place (<c>Biff12Text</c>).
 		/// </summary>
-		public char[] Unsure { get; }
+		public char[] LoneSurrogates { get; }
 	}
 }

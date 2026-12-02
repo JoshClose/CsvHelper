@@ -15,10 +15,10 @@ namespace CsvHelper.Excel;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Formulas read as text (<see cref="ExcelFormulas.FormulaText"/>) need the formula decompiler, step 15's: until then an
-/// open whose options ask for them throws <see cref="NotSupportedException"/> naming the format, as soon as the format is
-/// known (recommendation 36), and so does a reader whose options ask for them. The tokens and the names' and extern sheets'
-/// tables are kept for it (<see cref="Workbook"/>).
+/// Formulas read as text (<see cref="ExcelFormulas.FormulaText"/>) through the formula decompiler (Phase 10's step 15b):
+/// each scanner of a reader that asks for them renders its cells' formulas (<see cref="XlsbSheetScanner"/>) through the
+/// workbook's formula context, made once at the open (<see cref="XlsbWorkbook.Formulas"/>), at the sheet's index among the
+/// workbook part's sheets, its groups held within the reader's <see cref="PartLimits.MaxPartSize"/>.
 /// </para>
 /// <para>
 /// Its sheets read serially under <c>CsvReader.ParallelEnumerate</c> (recommendation 37, decision 42): only an
@@ -27,11 +27,6 @@ namespace CsvHelper.Excel;
 /// </remarks>
 internal sealed class XlsbSource : WorkbookSource
 {
-	/// <summary>The message of the <see cref="NotSupportedException"/> that formulas read as text throw until the decompiler (step 15).</summary>
-	public const string FormulaTextNotRead =
-		"The workbook is an Excel binary workbook (.xlsb), whose formulas CsvHelper.Excel doesn't read as text (ExcelFormulas.FormulaText) yet: " +
-		"it reads their saved values (ExcelFormulas.CachedValue).";
-
 	private readonly PackageArchive archive;
 	// The size the parts' records' windows start at: a test's knob, so that small parts refill.
 	private readonly int windowSize;
@@ -56,11 +51,11 @@ internal sealed class XlsbSource : WorkbookSource
 
 	/// <summary>
 	/// Loads the workbook part of a package whose main part is an <c>.xlsb</c>'s, and its worksheets' tables, and makes the
-	/// source over them, unless the open's options read formulas as text, which the source can't yet.
+	/// source over them.
 	/// </summary>
 	/// <param name="archive">The package, which the source owns once it is made; the caller disposes it when this fails.</param>
 	/// <param name="main">The package's main part (<see cref="WorkbookPart.FindMainAsync"/>), an <c>.xlsb</c>'s.</param>
-	/// <param name="options">The open's options: its limits, and what its formulas read as.</param>
+	/// <param name="options">The open's options: its limits.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
 	/// <param name="windowSize">
@@ -69,11 +64,9 @@ internal sealed class XlsbSource : WorkbookSource
 	/// </param>
 	/// <returns>A task whose result is the source.</returns>
 	/// <exception cref="System.IO.InvalidDataException">The workbook part is missing or damaged, or a part can't be read or passes a limit.</exception>
-	/// <exception cref="NotSupportedException">The options read formulas as text.</exception>
 	public static async ValueTask<XlsbSource> LoadAsync(
 		PackageArchive archive, MainPart main, ExcelReaderOptions options, bool async, CancellationToken cancellationToken, int windowSize = Biff12Records.DefaultSize)
 	{
-		CheckFormulas(options.Formulas);
 		var workbook = await XlsbWorkbook.LoadAsync(archive, main, options.Limits, async, cancellationToken, windowSize).ConfigureAwait(false);
 
 		return new XlsbSource(archive, workbook, windowSize);
@@ -105,13 +98,12 @@ internal sealed class XlsbSource : WorkbookSource
 	/// <inheritdoc/>
 	/// <remarks>
 	/// The scanner reads the sheet's part through a <see cref="Biff12Records"/> window bounded by the reader's
-	/// <see cref="PartLimits.MaxPartSize"/>; the switches of an <c>.xlsx</c>'s scanner (<see cref="SheetScanOptions.RawSkips"/>,
-	/// <see cref="SheetScanOptions.FastCells"/>) don't apply.
+	/// <see cref="PartLimits.MaxPartSize"/>, and its formulas as text, when the reader asks, through the workbook's formula
+	/// context (<see cref="XlsbWorkbook.Formulas"/>); the switches of an <c>.xlsx</c>'s scanner
+	/// (<see cref="SheetScanOptions.RawSkips"/>, <see cref="SheetScanOptions.FastCells"/>) don't apply.
 	/// </remarks>
-	/// <exception cref="NotSupportedException">The reader's formulas read as text, which an <c>.xlsb</c> can't until step 15.</exception>
 	public override async ValueTask<ISheetScanner> OpenScannerAsync(WorkbookSheet sheet, SheetScanOptions options, bool async, CancellationToken cancellationToken)
 	{
-		CheckFormulas(options.Formulas);
 		var partName = sheet.PartName!;
 		var limits = options.Limits;
 		var stream = await archive.OpenPartAsync(partName, false, limits, async, cancellationToken).ConfigureAwait(false);
@@ -119,9 +111,11 @@ internal sealed class XlsbSource : WorkbookSource
 		{
 			var records = new Biff12Records(stream, partName, limits.MaxPartSize, windowSize);
 
+			var formulas = options.Formulas == ExcelFormulas.FormulaText ? new SheetFormulas(Workbook.Formulas, Workbook.PartIndexOf(sheet), limits.MaxPartSize) : null;
+
 			return new XlsbSheetScanner(
 				records, sheet.Name, options.Strings, options.Styles, options.SkipEmptyRows, records.Budget, options.ErrorCells, options.Layout, options.SkipHiddenRows,
-				options.SkipHiddenColumns, options.MergedCells, options.Formatter);
+				options.SkipHiddenColumns, options.MergedCells, options.Formatter, formulas);
 		}
 		catch
 		{
@@ -136,15 +130,4 @@ internal sealed class XlsbSource : WorkbookSource
 
 	/// <inheritdoc/>
 	public override ValueTask DisposeAsync() => archive.DisposeAsync();
-
-	/// <summary>Throws when formulas are to read as text, which an <c>.xlsb</c> can't until the decompiler (step 15).</summary>
-	/// <param name="formulas">What formulas read as.</param>
-	/// <exception cref="NotSupportedException"><paramref name="formulas"/> is <see cref="ExcelFormulas.FormulaText"/>.</exception>
-	private static void CheckFormulas(ExcelFormulas formulas)
-	{
-		if (formulas == ExcelFormulas.FormulaText)
-		{
-			throw new NotSupportedException(FormulaTextNotRead);
-		}
-	}
 }

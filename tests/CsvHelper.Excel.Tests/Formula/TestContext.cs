@@ -39,12 +39,18 @@ internal static class TestContext
 		new("_xlfn.FORMULATEXT"),
 	];
 
-	/// <summary>The tables: text.xlsx's <c>Orders</c> (id 1), <c>Sales</c> (id 7), and one whose columns' characters no sample shows but the last's (id 3).</summary>
+	/// <summary>
+	/// The tables: text.xlsx's <c>Orders</c> (id 1), <c>Sales</c> (id 7), one whose columns' names have characters to escape or
+	/// keep (id 3), one with a lone surrogate and a character past the BMP (id 4), and one with a # past a name's first
+	/// character (id 5).
+	/// </summary>
 	public static readonly FormulaTable[] Tables =
 	[
 		new(1, "Orders", ["Qty", "Price", "Total"]),
 		new(7, "Sales", ["Region", "Qty"]),
 		new(3, "Odd", ["Unit $", "a[b]", "First\nline", "#x", "it's", "Plain Name", "Under_score", "a@b", "caf\u00E9", "Margin%", "Q1x", "Tail $"]),
+		new(4, "Lone", ["a\uD800b", "x\U0001D49C"]),
+		new(5, "Items", ["Item #", "a#b"]),
 	];
 
 	/// <summary>A name's index, 1-based, as a <c>PtgName</c> holds it.</summary>

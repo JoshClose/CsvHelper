@@ -13,11 +13,13 @@ namespace CsvHelper.Excel.Tests.Crypto;
 /// 128 bits, and every Excel <c>.xlsb</c>, <c>.xlsm</c> and <c>.xltx</c> of the corpus encrypted agile at a spin of 1, each
 /// read through <see cref="ExcelWorkbook"/> with its password as its plain file reads: the format, the date system, the
 /// sheets, tables and names, and every worksheet's dimension and records, each field's text and kind as
-/// <see cref="ParallelReads.Describe"/> gives them, and any error, with the default options and again with Excel's shown
-/// text, hidden rows and columns skipped and merged cells filled. The corpus's own encrypted files are one producer's
-/// each; this puts every file the binary readers read behind every encryption they decrypt, and covers the <c>.xlsm</c>
-/// and <c>.xltx</c> the Public API lists, which no producer's encrypted file is. And an encrypted <c>.xlsb</c> is held to
-/// the open's limits as its plain file is.
+/// <see cref="ParallelReads.Describe"/> gives them, and any error, with the default options, again with Excel's shown
+/// text, hidden rows and columns skipped and merged cells filled, and again with formulas as text, so that an
+/// <c>.xls</c> anchor's look at its group's record runs under every decryptor (step 15b's review, risk 6; Excel's
+/// <c>fill.xls</c>, whose shared, array and data-table groups are checked under RC4 CryptoAPI on their own). The corpus's
+/// own encrypted files are one producer's each; this puts every file the binary readers read behind every encryption
+/// they decrypt, and covers the <c>.xlsm</c> and <c>.xltx</c> the Public API lists, which no producer's encrypted file
+/// is. And an encrypted <c>.xlsb</c> is held to the open's limits as its plain file is.
 /// </summary>
 public class EncryptedDifferentialTests
 {
@@ -35,6 +37,9 @@ public class EncryptedDifferentialTests
 	{
 		Text = ExcelText.Formatted, SkipHiddenRows = true, SkipHiddenColumns = true, FillMergedCells = true,
 	};
+
+	/// <summary>A reader's options besides the defaults: formulas as text.</summary>
+	private static readonly ExcelReaderOptions FormulaText = ParallelReads.NoHeader with { Formulas = ExcelFormulas.FormulaText };
 
 	public static TheoryData<string, string> XlsCases()
 	{
@@ -84,6 +89,40 @@ public class EncryptedDifferentialTests
 		var bytes = encryptor.EncryptXls(plain, Password);
 		Assert.NotEqual(plain, await XlsWorkbooks.ReadAsync(bytes, false));
 		await AssertReadsAsPlainAsync(file, bytes, Array.IndexOf(XlsKinds, kind) % 2 == 1);
+	}
+
+	[Theory]
+	[InlineData("40 bits", false)]
+	[InlineData("128 bits", true)]
+	public async Task ReadsAnXlsGroupsUnderCryptoApiAsItsPlainFile(string kind, bool async)
+	{
+		// Excel's fill.xls holds ShrFmla, Array and Table records after their anchors' Formulas: read with formulas as text
+		// under RC4 CryptoAPI, each anchor's look decrypts its group's record once and seeks back inside the decrypted window
+		// (step 15b's review, risk 6), and the sheets read as the plain file's, the groups' formulas rendered.
+		const string Fill = "excel/fill.xls";
+		var plain = await XlsBook.WorkbookStreamAsync(Fill);
+		var types = XlsBook.Records(plain).Select(r => r.Type).ToList();
+		Assert.Contains(Biff8Type.SharedFormula, types);
+		Assert.Contains(Biff8Type.Array, types);
+		Assert.Contains(Biff8Type.Table, types);
+		var bytes = Encryptor(kind).EncryptXls(plain, Password);
+
+		using var expected = ExcelWorkbook.Open(CorpusFiles.PathOf(Fill));
+		using var workbook = async
+			? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), new ExcelReaderOptions { Password = Password })
+			: ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = Password });
+		var formulas = 0;
+		foreach (var sheet in workbook.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet))
+		{
+			var theirs = await ParallelReads.ReadSequentiallyAsync(expected, expected.Sheets.Single(s => s.Name == sheet.Name), FormulaText, false);
+			var ours = await ParallelReads.ReadSequentiallyAsync(workbook, sheet, FormulaText, async);
+			Assert.Null(theirs.Error);
+			var difference = ParallelReads.Difference(theirs, ours);
+			Assert.True(difference is null, $"{sheet.Name}: {difference}");
+			formulas += ours.Records.Sum(r => r.Split([" | "], StringSplitOptions.None).Count(f => f.StartsWith("=", StringComparison.Ordinal)));
+		}
+
+		Assert.True(formulas > 0, "no formula read as text");
 	}
 
 	[Theory]
@@ -139,12 +178,12 @@ public class EncryptedDifferentialTests
 		{
 			var expected = plain.Sheets.Single(s => s.Name == sheet.Name);
 			Assert.Equal(expected.Dimension?.ToString(), sheet.Dimension?.ToString());
-			foreach (var options in new[] { ParallelReads.NoHeader, Shown })
+			foreach (var options in new[] { ParallelReads.NoHeader, Shown, FormulaText })
 			{
 				var theirs = await ParallelReads.ReadSequentiallyAsync(plain, expected, options, false);
 				var ours = await ParallelReads.ReadSequentiallyAsync(workbook, sheet, options, async);
 				var difference = ParallelReads.Difference(theirs, ours);
-				Assert.True(difference is null, $"{file}, {sheet.Name}, {(options == Shown ? "shown" : "default")}: {difference}");
+				Assert.True(difference is null, $"{file}, {sheet.Name}, {(options == Shown ? "shown" : options == FormulaText ? "formulas as text" : "default")}: {difference}");
 			}
 		}
 	}

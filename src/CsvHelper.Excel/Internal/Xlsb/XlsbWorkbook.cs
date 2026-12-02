@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -66,7 +67,8 @@ internal sealed class Biff12Name
 /// The workbook part of an <c>.xlsb</c> (<c>xl/workbook.bin</c>) and what it names, as <see cref="WorkbookPart"/> reads an
 /// <c>.xlsx</c>'s: the sheets in tab order with their kinds and parts, the 1904 date system, the defined names, the styles
 /// and shared strings parts, and each worksheet's tables (<see cref="XlsbTables"/>). For the formula decompiler (Phase 10's
-/// step 15) it also keeps every name as stored and the extern sheets.
+/// step 15) it also keeps every name as stored and the extern sheets, and makes the workbook's formula context
+/// (<see cref="Formulas"/>) once, from them and the tables, which the names' texts and the sheets' scanners render through.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -82,12 +84,15 @@ internal sealed class Biff12Name
 /// built-in name (<c>fBuiltin</c>), stored as its text, gets the <c>_xlnm.</c> prefix an <c>.xlsx</c> stores
 /// (<see cref="BuiltInNames.FromBiff12"/>: <c>Print_Area</c> is <c>_xlnm.Print_Area</c>, <c>Auto_Open</c>
 /// <c>_xlnm.Auto_Open</c>), and a name without the flag keeps its name, whatever its text. Its
-/// text is decision 23's (<see cref="NameFormula"/>), else empty until step 15. A scope (<c>itab</c>) past the sheets
-/// throws, and of two names with one name and scope the first counts, as in an <c>.xlsx</c>.
+/// text is its formula decompiled (<see cref="FormulaDecompiler"/>, step 15b, which retired decision 23's renderer), at
+/// the name's place, so that a relative reference is from <c>A1</c>; a formula the decompiler refuses gives an empty text,
+/// as the old renderer's did. The tables load before the names, so that a name's <c>PtgList</c> reaches them by id
+/// (recommendation 34). A scope (<c>itab</c>) past the sheets throws, and of two names with one name and scope the first
+/// counts, as in an <c>.xlsx</c>.
 /// </para>
 /// <para>
 /// <b>Externals.</b> The supporting links (<c>BrtSupSelf</c>, <c>BrtSupSame</c>, <c>BrtSupAddin</c> and <c>BrtSupBookSrc</c>),
-/// in order, are the books an extern sheet indexes (<see cref="ExternSheets"/>). Kept for step 15: each add-in book's names
+/// in order, are the books an extern sheet indexes (<see cref="ExternSheets"/>). Kept for the decompiler: each add-in book's names
 /// (the <c>BrtPlaceholderName</c>s after its <c>BrtSupAddin</c>), and another workbook's relationship id
 /// (<c>BrtSupBookSrc.strRelID</c>).
 /// </para>
@@ -109,6 +114,8 @@ internal sealed class XlsbWorkbook
 	private readonly List<string> sheetNames = [];
 	// For each sheet of the workbook part, its index in the sheets listed, or -1 for a VBA module's.
 	private readonly List<int> listed = [];
+	// For each sheet listed, its index among the workbook part's sheets.
+	private readonly List<int> partIndexes = [];
 	private readonly List<Biff12Name> names = [];
 	private readonly List<ExternBook> books = [];
 	// The names of the add-in book being read: the BrtPlaceholderNames after its BrtSupAddin.
@@ -141,6 +148,12 @@ internal sealed class XlsbWorkbook
 
 	/// <summary>The supporting books and extern sheets that 3-D references go through.</summary>
 	public ExternSheets Externs { get; private set; } = ExternSheets.None;
+
+	/// <summary>
+	/// The workbook's formula context (Phase 10's step 15b): every sheet's name, every name (a built-in's as
+	/// <see cref="BuiltInNames.FromBiff12"/> names it), the extern sheets and the tables by id, made once at the open.
+	/// </summary>
+	public FormulaContext Formulas { get; private set; } = null!;
 
 	/// <summary>The styles part, or <see langword="null"/> when the workbook names none.</summary>
 	public string? StylesPart { get; private set; }
@@ -202,11 +215,25 @@ internal sealed class XlsbWorkbook
 		}
 
 		workbook.Externs = new ExternSheets(workbook.books, workbook.externSheets);
+
+		// The tables first, so that a name's PtgList reaches them (recommendation 34).
+		var tables = await XlsbTables.LoadAsync(archive, workbook.sheets, limits, async, cancellationToken, windowSize).ConfigureAwait(false);
+		var names = workbook.names.Select(n => new FormulaName((n.Flags & Biff12Name.BuiltInFlag) != 0 ? BuiltInNames.FromBiff12(n.Name) : n.Name, ScopeIndex(n.Scope))).ToList();
+		workbook.Formulas = new FormulaContext(FormulaLayout.Biff12, workbook.sheetNames, names, workbook.Externs, tables);
 		workbook.DefinedNames = workbook.ListNames();
-		await XlsbTables.LoadAsync(archive, workbook.sheets, limits, async, cancellationToken, windowSize).ConfigureAwait(false);
 
 		return workbook;
 	}
+
+	/// <summary>A listed sheet's index among every sheet of the workbook part (VBA modules included), as formulas place it.</summary>
+	/// <param name="sheet">A sheet of <see cref="Sheets"/>.</param>
+	/// <returns>The index.</returns>
+	public int PartIndexOf(WorkbookSheet sheet) => partIndexes[sheet.Index];
+
+	/// <summary>A name's scope as the formula context takes it: the sheet's index, or -1 for the workbook's.</summary>
+	/// <param name="scope">The stored scope (<c>itab</c>).</param>
+	/// <returns>The index; past <see cref="int.MaxValue"/> taken as it, so that it stays past the sheets.</returns>
+	private static int ScopeIndex(uint scope) => scope == Biff12Name.WorkbookScope ? -1 : (int)Math.Min(scope, int.MaxValue);
 
 	/// <summary>Reads the records the window holds, until <c>BrtEndBook</c>.</summary>
 	/// <param name="records">The part's records.</param>
@@ -319,6 +346,7 @@ internal sealed class XlsbWorkbook
 		}
 
 		listed.Add(sheets.Count);
+		partIndexes.Add(sheetNames.Count - 1);
 		sheets.Add(WorkbookPart.Locate(name, sheets.Count, visibility, id, relationships, archive, PartName, "it has no relationship id (strRelID)"));
 	}
 
@@ -360,13 +388,15 @@ internal sealed class XlsbWorkbook
 	}
 
 	/// <summary>
-	/// Lists the names an <c>.xlsx</c> lists (decision 24), each scoped to its sheet among those listed, with decision 23's
-	/// text; of two with one name and scope, the first.
+	/// Lists the names an <c>.xlsx</c> lists (decision 24), each scoped to its sheet among those listed, with its formula
+	/// decompiled at the name's place, or an empty text when the decompiler refuses it; of two with one name and scope, the
+	/// first.
 	/// </summary>
 	/// <returns>The names.</returns>
 	/// <exception cref="InvalidDataException">A name's scope is not a sheet's index: at its record.</exception>
 	private List<WorkbookName> ListNames()
 	{
+		var decompiler = new FormulaDecompiler(Formulas);
 		var defined = new List<WorkbookName>();
 		foreach (var name in names)
 		{
@@ -393,7 +423,7 @@ internal sealed class XlsbWorkbook
 				}
 			}
 
-			var text = NameFormula.TryRender(name.Formula, Externs, sheetNames) ?? "";
+			var text = decompiler.Render(name.Formula, name.Extra, FormulaPlace.Name(ScopeIndex(name.Scope))) ?? "";
 			var stored = (name.Flags & Biff12Name.BuiltInFlag) != 0 ? BuiltInNames.FromBiff12(name.Name) : name.Name;
 			defined.Add(new WorkbookName(stored, scope, (name.Flags & Biff12Name.HiddenFlag) != 0, text));
 		}

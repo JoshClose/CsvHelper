@@ -42,8 +42,11 @@ internal sealed record SpecFormat(string Name, Func<SheetSpec, byte[]> Emit, Fun
 	/// <summary><c>.xlsx</c>, through <see cref="SheetScanner"/>: the reference the other formats are held to.</summary>
 	public static SpecFormat Xlsx { get; } = new(".xlsx", s => Encoding.UTF8.GetBytes(s.Xml()), Assembled.XmlOpener);
 
-	/// <summary>The test-only fake format, through <see cref="FakeSheetScanner"/> and <see cref="RowAssembler"/>.</summary>
-	public static SpecFormat Fake { get; } = new("fake", s => s.Fake(), Assembled.FakeOpener);
+	/// <summary>
+	/// The test-only fake format, through <see cref="FakeSheetScanner"/> and <see cref="RowAssembler"/>. It holds a formula's
+	/// saved value alone, so it holds no reading of formulas as text of a sheet with formulas (Phase 10's step 15b).
+	/// </summary>
+	public static SpecFormat Fake { get; } = new("fake", s => s.Fake(), Assembled.FakeOpener) { Holds = (s, reading) => !s.HasFormulas || reading?.Formulas != ExcelFormulas.FormulaText };
 
 	/// <summary>
 	/// <c>.xlsb</c>'s BIFF12, written by <see cref="XlsbSheets.Of"/>, through <see cref="XlsbSheetScanner"/> and
@@ -241,7 +244,7 @@ internal static class Assembled
 		Stream stream = mode.Trickle ? new TrickleStream(part) : new MemoryStream(part);
 		var sheet = new XlsbSheetScanner(
 			new Biff12Records(stream, XlsbPartName, MaxSize, window), sheetName, strings, reading.Styles, skipEmptyRows, budget, reading.ErrorCells, reading.Layout,
-			reading.SkipHiddenRows, reading.SkipHiddenColumns, merged, reading.Formatter);
+			reading.SkipHiddenRows, reading.SkipHiddenColumns, merged, reading.Formatter, Formulas(FormulaLayout.Biff12, reading, sheetName));
 		if (reading.Held is not null)
 		{
 			sheet.HoldFirstRecord(reading.Held);
@@ -273,7 +276,7 @@ internal static class Assembled
 		Stream stream = mode.Trickle ? new SeekableTrickle(substream, 1) : new MemoryStream(substream);
 		var sheet = new XlsSheetScanner(
 			new Biff8Records(stream, MaxSize, window), sheetName, strings, reading.Styles, skipEmptyRows, budget, null, reading.ErrorCells, reading.Layout, reading.SkipHiddenRows,
-			reading.SkipHiddenColumns, merged, reading.Formatter);
+			reading.SkipHiddenColumns, merged, reading.Formatter, Formulas(FormulaLayout.Biff8, reading, sheetName));
 		if (reading.Held is not null)
 		{
 			sheet.HoldFirstRecord(reading.Held);
@@ -281,6 +284,17 @@ internal static class Assembled
 
 		return sheet;
 	};
+
+	/// <summary>
+	/// What a binary scanner reads formulas as text with, when the reading asks (Phase 10's step 15b): a workbook of the one
+	/// sheet, without names or extern sheets, whose groups take at most <see cref="MaxSize"/>.
+	/// </summary>
+	/// <param name="layout">The format's layout.</param>
+	/// <param name="reading">The reading.</param>
+	/// <param name="sheetName">The sheet's name.</param>
+	/// <returns>What the scanner takes, or <see langword="null"/> when formulas read as their values.</returns>
+	public static SheetFormulas? Formulas(FormulaLayout layout, CellReading reading, string sheetName) =>
+		reading.Formulas == ExcelFormulas.FormulaText ? new SheetFormulas(new FormulaContext(layout, [sheetName], [], ExternSheets.None), 0, MaxSize) : null;
 
 	/// <summary>The opener of a fake sheet's scanner (<see cref="FakeSheetScanner"/>), its merged ranges found first when they fill.</summary>
 	/// <param name="fake">The sheet's bytes.</param>
@@ -429,13 +443,13 @@ internal static class Assembled
 	/// <param name="spec">The sheet.</param>
 	/// <param name="styled">Whether the descriptions have the fields' styles.</param>
 	/// <param name="read">Reads the sheet's bytes in a format, in a mode.</param>
-	/// <param name="compares">Whether a format is held to the <c>.xlsx</c>'s outcome for this sheet; the fake format always is.</param>
+	/// <param name="compares">Whether a format is held to the <c>.xlsx</c>'s outcome for this sheet; the fake format always is, but for a sheet with formulas, which it holds as <c>compares</c> says.</param>
 	/// <returns>A task whose result is the records and the bytes charged.</returns>
 	private static async Task<(List<string> Records, long Charged)> CompareAsync(
 		SheetSpec spec, bool styled, Func<SpecFormat, byte[], AssemblyMode, Task<AssemblyOutcome>> read, Func<SpecFormat, bool> compares)
 	{
 		var reference = SpecFormat.Xlsx.Emit(spec);
-		var others = SpecFormat.Others.Where(f => f == SpecFormat.Fake || compares(f)).Select(f => (Format: f, Bytes: f.Emit(spec))).ToList();
+		var others = SpecFormat.Others.Where(f => (f == SpecFormat.Fake && !spec.HasFormulas) || compares(f)).Select(f => (Format: f, Bytes: f.Emit(spec))).ToList();
 		List<string>? first = null;
 		Exception? error = null;
 		var charged = 0L;

@@ -238,7 +238,7 @@ internal static class XlsSheets
 
 			foreach (var row in rows)
 			{
-				WriteCells(builder, row);
+				WriteCells(builder, row, !spec.HasFormulas);
 			}
 
 			builder.Record8(Biff8Type.RowBlock, new byte[4 + (2 * rows.Count)]);
@@ -260,7 +260,9 @@ internal static class XlsSheets
 
 	/// <summary>
 	/// Whether <see cref="Of"/> writes a cell as a formula with its saved value: one in five of the cells of a number, text, a
-	/// boolean or an error, so that the suite and the fuzzer meet formulas' values, a text's <c>String</c> among them.
+	/// boolean or an error, so that the suite and the fuzzer meet formulas' values, a text's <c>String</c> among them; but not
+	/// in a sheet with formulas of its own (<see cref="SheetSpec.HasFormulas"/>), which formulas as text read, where such a
+	/// cell's <c>=1</c> isn't the <c>.xlsx</c>'s value.
 	/// </summary>
 	/// <param name="row">The cell's row.</param>
 	/// <param name="cell">The cell.</param>
@@ -278,7 +280,7 @@ internal static class XlsSheets
 	/// <param name="strings">The shared strings its cells index.</param>
 	/// <returns>Whether a cell's value has bytes beyond its record.</returns>
 	public static bool ChargesBeyondRecords(SheetSpec spec, SharedStrings strings) =>
-		spec.Rows.Any(row => Records(row).Any(r => r.Cells.Any(c => ValueLength(c, strings) > r.Length)));
+		spec.Rows.Any(row => Records(row, !spec.HasFormulas).Any(r => r.Cells.Any(c => ValueLength(c, strings) > r.Length)));
 
 	/// <summary>
 	/// What a reader charges a sheet as <see cref="Of"/> writes it beyond what it charges the sheet's <c>.xlsx</c> for the
@@ -295,7 +297,7 @@ internal static class XlsSheets
 		var difference = 0L;
 		foreach (var row in spec.Rows)
 		{
-			foreach (var (_, _, cells, length) in Records(row))
+			foreach (var (_, _, cells, length) in Records(row, !spec.HasFormulas))
 			{
 				foreach (var cell in cells.Where(c => decodes(row.Number, c)))
 				{
@@ -309,17 +311,38 @@ internal static class XlsSheets
 		return difference;
 	}
 
-	/// <summary>The records <see cref="Of"/> writes for a row's cells, each with the cells it holds and the bytes each cell's value comes from.</summary>
+	/// <summary>
+	/// The records <see cref="Of"/> writes for a row's cells, each with the cells it holds and the bytes each cell's value
+	/// comes from: a cell's formula (<see cref="SpecFormula"/>) a <c>Formula</c> of its saved number and tokens, after a
+	/// group's anchor its <c>ShrFmla</c>.
+	/// </summary>
 	/// <param name="row">The row.</param>
+	/// <param name="disguise">Whether some cells of values are written as formulas (<see cref="IsFormula"/>): not in a sheet with formulas.</param>
 	/// <returns>The records: their type, body, and cells with the bytes they're charged against.</returns>
-	internal static List<(int Type, byte[] Body, List<SpecCell> Cells, int Length)> Records(SpecRow row)
+	internal static List<(int Type, byte[] Body, List<SpecCell> Cells, int Length)> Records(SpecRow row, bool disguise = true)
 	{
 		var records = new List<(int Type, byte[] Body, List<SpecCell> Cells, int Length)>();
 		var r = (int)row.Number - 1;
 		for (var i = 0; i < row.Cells.Count; i++)
 		{
 			var cell = row.Cells[i];
-			if (IsFormula(row.Number, cell))
+			if (cell.Formula is { } own)
+			{
+				var tokens = own.Anchor is null ? SpecFormulas.Own(own.Text, FormulaLayout.Biff8) : SpecFormulas.Member(own.Anchor, FormulaLayout.Biff8);
+				var formulaBody = Concat(Cell(r, cell.Column, cell.Style), FormulaNumber(double.Parse(cell.Value, NumberStyles.Float, CultureInfo.InvariantCulture)), UInt16(own.Anchor is null ? 0 : 0x0008), UInt32(0), tokens.Parsed());
+				records.Add((Biff8Type.Formula, formulaBody, [cell], 4 + formulaBody.Length));
+				if (own.Range is not null)
+				{
+					// ShrFmla: its block (RefU), a reserved byte, its cells' count (cUse), then the formula.
+					var block = ExcelRange.Parse(own.Range);
+					var uses = (int)Math.Min((long)(block.LastRow - block.FirstRow + 1) * (block.LastColumnIndex - block.FirstColumnIndex + 1), 255);
+					records.Add((Biff8Type.SharedFormula, Concat(UInt16(block.FirstRow - 1), UInt16(block.LastRow - 1), [(byte)block.FirstColumnIndex, (byte)block.LastColumnIndex, 0, (byte)uses], SpecFormulas.Shared(own.Text, own.Anchor!, FormulaLayout.Biff8).Parsed()), [], 0));
+				}
+
+				continue;
+			}
+
+			if (disguise && IsFormula(row.Number, cell))
 			{
 				var (value, text) = cell.Kind switch
 				{
@@ -341,7 +364,7 @@ internal static class XlsSheets
 
 			// A run of RK numbers in consecutive columns is a MulRk, and of cells without a value a MulBlank, as Excel writes them.
 			var run = 1;
-			while (i + run < row.Cells.Count && row.Cells[i + run].Column == cell.Column + run && SameRun(cell, row.Cells[i + run], row.Number))
+			while (i + run < row.Cells.Count && row.Cells[i + run].Column == cell.Column + run && SameRun(cell, row.Cells[i + run], row.Number, disguise))
 			{
 				run++;
 			}
@@ -380,9 +403,10 @@ internal static class XlsSheets
 	/// <summary>Writes a row's cells' records.</summary>
 	/// <param name="builder">The sheet's records.</param>
 	/// <param name="row">The row.</param>
-	private static void WriteCells(BiffBuilder builder, SpecRow row)
+	/// <param name="disguise">Whether some cells of values are written as formulas (<see cref="IsFormula"/>).</param>
+	private static void WriteCells(BiffBuilder builder, SpecRow row, bool disguise)
 	{
-		foreach (var (type, body, _, _) in Records(row))
+		foreach (var (type, body, _, _) in Records(row, disguise))
 		{
 			if (type < 0)
 			{
@@ -399,8 +423,10 @@ internal static class XlsSheets
 	/// <param name="first">The run's first cell.</param>
 	/// <param name="next">The next cell.</param>
 	/// <param name="row">Their row.</param>
+	/// <param name="disguise">Whether some cells of values are written as formulas (<see cref="IsFormula"/>).</param>
 	/// <returns>Whether they do.</returns>
-	private static bool SameRun(SpecCell first, SpecCell next, long row) => !IsFormula(row, next) && ((IsRk(first) && IsRk(next)) || (IsBlank(first) && IsBlank(next)));
+	private static bool SameRun(SpecCell first, SpecCell next, long row, bool disguise) =>
+		next.Formula is null && !(disguise && IsFormula(row, next)) && ((IsRk(first) && IsRk(next)) || (IsBlank(first) && IsBlank(next)));
 
 	/// <summary>Whether a cell is a number an RK holds.</summary>
 	/// <param name="cell">The cell.</param>

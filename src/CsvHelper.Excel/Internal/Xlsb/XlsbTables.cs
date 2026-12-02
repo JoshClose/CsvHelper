@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -9,16 +10,23 @@ namespace CsvHelper.Excel;
 /// <summary>
 /// The tables of an <c>.xlsb</c>'s worksheets: each worksheet's <c>table</c> relationships whose parts exist, as an
 /// <c>.xlsx</c>'s are found (not from the sheet's list parts, which come after its rows), and each table part
-/// (<c>xl/tables/table1.bin</c>) read into a <see cref="TablePart"/> by its factory, with the <c>.xlsx</c> table's checks.
+/// (<c>xl/tables/table1.bin</c>) read into a <see cref="TablePart"/> by its factory, with the <c>.xlsx</c> table's checks,
+/// and its id (<c>idList</c>), by which a formula's <c>PtgList</c> names it (Phase 10's step 15b, recommendation 34).
 /// </summary>
 /// <remarks>
 /// <para>
 /// A table part's first record read must be <c>BrtBeginList</c>: the table's block (<c>rfxList</c>, rows and columns from
-/// 0), its header and totals rows (<c>crwHeader</c>, <c>crwTotals</c>), and its names (<c>stName</c>, then
+/// 0), its id (<c>idList</c>), its header and totals rows (<c>crwHeader</c>, <c>crwTotals</c>), and its names (<c>stName</c>, then
 /// <c>stDisplayName</c>, which formulas use and which the table is named by, else <c>stName</c>). Each <c>BrtBeginListCol</c>
 /// after it is a column, named by its caption (<c>stCaption</c>, the <c>.xlsx</c> column's name), else its <c>stName</c>,
 /// as stored: Excel writes the caption and leaves <c>stName</c> null, and the binary format has no escapes, so a line break
 /// is the raw character an <c>.xlsx</c> escapes as <c>_x000a_</c>. Reading stops at <c>BrtEndList</c>.
+/// </para>
+/// <para>
+/// <b>Order.</b> A worksheet's tables are listed by their ids, those of one id in the order of the sheet's relationships:
+/// Excel lists <c>messy.xlsb</c>'s tables in the order of their ids (<c>Sales</c>, <c>NoHeader</c>, <c>Wrapped</c>,
+/// <c>Away</c>, its answers for all three of its formats), where its relationships give another (step 11's risk 6)
+/// [inferred: that Excel orders every sheet's tables by id, which one workbook of four tables shows].
 /// </para>
 /// <para>
 /// A part without <c>BrtBeginList</c>, a part that ends before <c>BrtEndList</c> (at its length, as an unclosed
@@ -36,8 +44,8 @@ internal static class XlsbTables
 	private static readonly Biff12Types Wanted = new(Biff12Type.BeginList, Biff12Type.BeginListColumn, EndList);
 
 	/// <summary>
-	/// Reads each worksheet's tables: the parts of its <c>table</c> relationships that exist, in the order of its
-	/// relationships. A copy of <see cref="WorkbookPart"/>'s walk, so that the <c>.xlsx</c> open is untouched.
+	/// Reads each worksheet's tables: the parts of its <c>table</c> relationships that exist, listed by their ids, then in the
+	/// order of its relationships. A copy of <see cref="WorkbookPart"/>'s walk, so that the <c>.xlsx</c> open is untouched.
 	/// </summary>
 	/// <param name="archive">The package.</param>
 	/// <param name="sheets">The workbook's sheets, whose worksheets get their tables.</param>
@@ -45,11 +53,12 @@ internal static class XlsbTables
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
 	/// <param name="windowSize">The size the records' windows start at; smaller than <see cref="Biff12Records.DefaultSize"/> only for tests.</param>
-	/// <returns>A task that completes when the tables are read.</returns>
+	/// <returns>A task whose result is every table read, with its id, for the formula decompiler's <c>PtgList</c> (<see cref="FormulaContext"/>).</returns>
 	/// <exception cref="InvalidDataException">A relationships part or a table part can't be read, passes a limit, or describes no table.</exception>
-	public static async ValueTask LoadAsync(
+	public static async ValueTask<List<FormulaTable>> LoadAsync(
 		PackageArchive archive, IReadOnlyList<WorkbookSheet> sheets, PartLimits limits, bool async, CancellationToken cancellationToken, int windowSize = Biff12Records.DefaultSize)
 	{
+		var all = new List<FormulaTable>();
 		foreach (var sheet in sheets)
 		{
 			if (sheet.Kind != ExcelSheetKind.Worksheet || sheet.PartName is null)
@@ -63,7 +72,7 @@ internal static class XlsbTables
 				continue;
 			}
 
-			List<TablePart>? tables = null;
+			List<(TablePart Table, uint Id)>? tables = null;
 			foreach (var relationship in relationships.All)
 			{
 				if (relationship.TypeName == "table" && relationship.Target is not null && archive.Contains(relationship.Target))
@@ -74,9 +83,14 @@ internal static class XlsbTables
 
 			if (tables is not null)
 			{
-				sheet.Tables = tables;
+				// By id, a stable sort: those of one id keep the relationships' order.
+				var ordered = tables.OrderBy(t => t.Id).ToList();
+				sheet.Tables = [.. ordered.Select(t => t.Table)];
+				all.AddRange(ordered.Select(t => new FormulaTable(t.Id, t.Table.Name, t.Table.Columns)));
 			}
 		}
+
+		return all;
 	}
 
 	/// <summary>Reads a table part.</summary>
@@ -86,15 +100,15 @@ internal static class XlsbTables
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
 	/// <param name="windowSize">The size the records' window starts at; smaller than <see cref="Biff12Records.DefaultSize"/> only for tests.</param>
-	/// <returns>A task whose result is the table.</returns>
+	/// <returns>A task whose result is the table, and its id (<c>idList</c>).</returns>
 	/// <exception cref="InvalidDataException">The part can't be read, passes a limit, ends before <c>BrtEndList</c>, or describes no table.</exception>
-	public static async ValueTask<TablePart> LoadTableAsync(
+	public static async ValueTask<(TablePart Table, uint Id)> LoadTableAsync(
 		PackageArchive archive, string partName, PartLimits limits, bool async, CancellationToken cancellationToken, int windowSize = Biff12Records.DefaultSize)
 	{
 		var table = new TableReader(partName);
 		var ended = await Biff12Records.ReadPartAsync(archive, partName, limits, table.Read, async, cancellationToken, windowSize).ConfigureAwait(false);
 
-		return table.Create(ended);
+		return (table.Create(ended), table.Id);
 	}
 
 	/// <summary>A table part's records as they are read: the table's, then its columns'.</summary>
@@ -112,6 +126,9 @@ internal static class XlsbTables
 		private ExcelRange? range;
 		private int headerRowCount;
 		private int totalsRowCount;
+
+		/// <summary>The table's id (<c>idList</c>), once <c>BrtBeginList</c> is read.</summary>
+		public uint Id { get; private set; }
 
 		/// <summary>Reads the records the window holds, until <c>BrtEndList</c>.</summary>
 		/// <param name="records">The part's records.</param>
@@ -190,7 +207,7 @@ internal static class XlsbTables
 
 			range = block;
 			list.ReadUInt32("type (lt)");
-			list.ReadUInt32("id (idList)");
+			Id = list.ReadUInt32("id (idList)");
 			headerRowCount = list.ReadInt32("header rows (crwHeader)");
 			totalsRowCount = list.ReadInt32("totals rows (crwTotals)");
 

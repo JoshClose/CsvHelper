@@ -1,11 +1,14 @@
 using System.Globalization;
+using System.Text;
 using CsvHelper.Excel.Tests.Biff;
 
 namespace CsvHelper.Excel.Tests.Xlsb;
 
 /// <summary>
-/// Decision 23's renderer of a name's formula (Phase 10's step 10): each token it renders in BIFF12's layout, with the text
-/// an <c>.xlsx</c> holds, and every other formula left without text for the decompiler.
+/// A defined name's text in BIFF12's layout: the cases of decision 23's renderer (Phase 10's step 10), each with the text an
+/// <c>.xlsx</c> holds, now rendered by the formula decompiler at a name's place (step 15b, which retired that renderer and
+/// renders every name through the decompiler); the formulas the old renderer left without text and the decompiler renders
+/// have their texts here, and those it refuses still have none.
 /// </summary>
 public class NameFormulaTests
 {
@@ -83,12 +86,12 @@ public class NameFormulaTests
 		// Either sheet needing quotes quotes the range whole.
 		Assert.Equal("'Report:Q1 Orders'!$A$1:$B$2", Render(BiffBuilder.Area3d(9, 0, 1, 0, 1)));
 		var externs = new ExternSheets([new(ExternBookKind.Self)], [new(0, 1, 2)]);
-		Assert.Equal("'Q1 Orders:Bob''s'!$A$1", NameFormula.TryRender(BiffBuilder.Ref3d(0, 0, 0), externs, Sheets));
+		Assert.Equal("'Q1 Orders:Bob''s'!$A$1", Render(BiffBuilder.Ref3d(0, 0, 0), externs));
 
 		// A range whose last sheet comes before its first, which Xti forbids: no text, since Excel's isn't known.
 		var reversed = new ExternSheets([new(ExternBookKind.Self)], [new(0, 2, 0)]);
-		Assert.Null(NameFormula.TryRender(BiffBuilder.Ref3d(0, 0, 0), reversed, Sheets));
-		Assert.Null(NameFormula.TryRender(BiffBuilder.ErrorReference(0), reversed, Sheets));
+		Assert.Null(Render(BiffBuilder.Ref3d(0, 0, 0), reversed));
+		Assert.Null(Render(BiffBuilder.ErrorReference(0), reversed));
 	}
 
 	[Fact]
@@ -132,13 +135,17 @@ public class NameFormulaTests
 	[Fact]
 	public void LeavesReferencesItCantRender()
 	{
-		// A deleted sheet's cell, another book's, the add-ins', the book as a whole, a sheet past the workbook's, an extern
-		// sheet past the table.
-		foreach (var ixti in new[] { 7, 10, 11, 12, 13, 14, 65535 })
+		// Another book's, the add-ins', the book as a whole, a sheet past the workbook's, an extern sheet past the table.
+		foreach (var ixti in new[] { 10, 11, 12, 13, 14, 65535 })
 		{
 			Assert.Null(Render(BiffBuilder.Ref3d(ixti, 0, 0)));
 			Assert.Null(Render(BiffBuilder.Area3d(ixti, 0, 0, 0, 0)));
 		}
+
+		// A deleted sheet's cell, which decision 23's renderer left without text: #REF! alone, as Excel's .xlsx holds a cell's
+		// (session K2's fidelity probe, Errors!D3 and D4; a name's inferred from them), where COM shows #REF!A1 (step 15b).
+		Assert.Equal("#REF!", Render(BiffBuilder.Ref3d(7, 0, 0)));
+		Assert.Equal("#REF!", Render(BiffBuilder.Area3d(7, 0, 0, 0, 0)));
 
 		foreach (var ixti in new[] { 10, 11, 12, 13, 14 })
 		{
@@ -151,9 +158,9 @@ public class NameFormulaTests
 		Assert.Null(Render(BiffBuilder.Area3d(0, -1, 0, 0, 0)));
 
 		// A book index past the books.
-		Assert.Null(NameFormula.TryRender(BiffBuilder.Ref3d(0, 0, 0), new ExternSheets([], [new(0, 0, 0)]), Sheets));
-		Assert.Null(NameFormula.TryRender(BiffBuilder.Ref3d(0, 0, 0), new ExternSheets([new(ExternBookKind.Self)], [new(-1, 0, 0)]), Sheets));
-		Assert.Null(NameFormula.TryRender(BiffBuilder.Ref3d(0, 0, 0), ExternSheets.None, Sheets));
+		Assert.Null(Render(BiffBuilder.Ref3d(0, 0, 0), new ExternSheets([], [new(0, 0, 0)])));
+		Assert.Null(Render(BiffBuilder.Ref3d(0, 0, 0), new ExternSheets([new(ExternBookKind.Self)], [new(-1, 0, 0)])));
+		Assert.Null(Render(BiffBuilder.Ref3d(0, 0, 0), ExternSheets.None));
 	}
 
 	[Fact]
@@ -182,7 +189,7 @@ public class NameFormulaTests
 	}
 
 	[Fact]
-	public void LeavesEveryOtherFormula()
+	public void LeavesFormulasTheDecompilerRefuses()
 	{
 		var cases = new byte[][]
 		{
@@ -193,14 +200,10 @@ public class NameFormulaTests
 			[0x17, 2, 0, 0x41, 0],
 			[0x17],
 			[0x1D],
-			[0x1C, 0x07, 0x15],
-			[.. BiffBuilder.Ref3d(0, 0, 0), 0x15],
 			[.. BiffBuilder.Area3d(0, 0, 0, 0, 0).Take(14)],
 			[.. BiffBuilder.ErrorReference(0), 0],
-			// A union of two cells, OFFSET(...), a name, a cell of the sheet the formula is on, an operator, a parenthesis.
-			[0x29, 19, 0, .. BiffBuilder.Ref3d(0, 4, 1), .. BiffBuilder.Ref3d(0, 7, 1), 0x10],
+			// A name past the workbook's (it has none), an operator and a parenthesis without operands.
 			[0x23, 1, 0, 0, 0],
-			[0x24, 0, 0, 0, 0, 1, 0],
 			[0x12],
 			[0x15],
 			// A number that is no number.
@@ -211,6 +214,19 @@ public class NameFormulaTests
 		{
 			Assert.Null(Render(tokens));
 		}
+	}
+
+	[Fact]
+	public void RendersTheFormulasDecisionTwentyThreeLeft()
+	{
+		// Decision 23's renderer left these without text; the decompiler renders them as an .xlsx holds them: a parenthesis, a
+		// union of two cells (PtgMemFunc, then the union), and a cell of the sheet the name is on, without a sheet. That last
+		// text is inferred: no corpus file holds such a name, and K2's follow-up probes what Excel writes (step 15b's review,
+		// risk 5).
+		Assert.Equal("(#DIV/0!)", Render([0x1C, 0x07, 0x15]));
+		Assert.Equal("(Report!$A$1)", Render([.. BiffBuilder.Ref3d(0, 0, 0), 0x15]));
+		Assert.Equal("Report!$B$5,Report!$B$8", Render([0x29, 19, 0, .. BiffBuilder.Ref3d(0, 4, 1), .. BiffBuilder.Ref3d(0, 7, 1), 0x10]));
+		Assert.Equal("$B$1", Render([0x24, 0, 0, 0, 0, 1, 0]));
 	}
 
 	[Theory]
@@ -238,7 +254,7 @@ public class NameFormulaTests
 	{
 		// Excel's .xlsx text of a PtgNum, from Phase 10's check of 142 literals (item 7): 15 digits, plain up to 21 characters.
 		// Excel cuts a typed literal to 15 digits, so a longer one (123456789012345678) comes only from another producer.
-		Assert.Equal(text, FormulaConstants.Number(value));
+		Assert.Equal(text, Number(value));
 		Assert.Equal(text, Render(BiffBuilder.Number(value)));
 	}
 
@@ -251,7 +267,7 @@ public class NameFormulaTests
 		for (var i = 0; i < 20000; i++)
 		{
 			var value = (random.NextDouble() + 0.1) * Math.Pow(10, random.Next(-30, 31)) * (random.Next(2) == 0 ? 1 : -1);
-			var text = FormulaConstants.Number(value)!;
+			var text = Number(value)!;
 			var rounded = double.Parse(value.ToString("E14", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 			Assert.Equal(rounded, double.Parse(text, CultureInfo.InvariantCulture));
 
@@ -273,8 +289,20 @@ public class NameFormulaTests
 		}
 	}
 
-	/// <summary>Renders tokens through the tests' workbook.</summary>
+	/// <summary>Renders a name's tokens through the tests' workbook, at a name of the workbook's place.</summary>
 	/// <param name="tokens">The tokens.</param>
-	/// <returns>The text, or <see langword="null"/>.</returns>
-	private static string? Render(byte[] tokens) => NameFormula.TryRender(tokens, Externs, Sheets);
+	/// <param name="externs">The extern sheets, or <see langword="null"/> for the tests'.</param>
+	/// <returns>The text, or <see langword="null"/> when the decompiler refuses it.</returns>
+	private static string? Render(byte[] tokens, ExternSheets? externs = null) =>
+		new FormulaDecompiler(new FormulaContext(FormulaLayout.Biff12, Sheets, [], externs ?? Externs)).Render(tokens, [], FormulaPlace.Name(-1));
+
+	/// <summary>A number as a formula's text, through <see cref="FormulaNumber"/>.</summary>
+	/// <param name="value">The number.</param>
+	/// <returns>The text, or <see langword="null"/> for a NaN or an infinity.</returns>
+	private static string? Number(double value)
+	{
+		var bytes = new byte[FormulaNumber.MaxLength];
+
+		return FormulaNumber.TryFormat(value, bytes, out var written) ? Encoding.ASCII.GetString(bytes, 0, written) : null;
+	}
 }

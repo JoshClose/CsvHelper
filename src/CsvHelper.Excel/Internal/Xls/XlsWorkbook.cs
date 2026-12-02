@@ -65,7 +65,8 @@ internal sealed class Biff8Name
 /// The globals of an <c>.xls</c>'s <c>Workbook</c> stream (Phase 10's step 12), as <see cref="XlsbWorkbook"/> reads an
 /// <c>.xlsb</c>'s workbook part: the sheets in tab order with their kinds and substreams, the 1904 date system, the defined
 /// names, the cells' formats, and where the shared strings are, read once, at the open. For the formula decompiler (step 15)
-/// it also keeps every name, a built-in's named by <see cref="BuiltInNames.FromBiff8"/>, and the extern sheets.
+/// it also keeps every name, a built-in's named by <see cref="BuiltInNames.FromBiff8"/>, and the extern sheets, and makes the
+/// workbook's formula context (<see cref="Formulas"/>) once, which the names' texts and the sheets' scanners render through.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -98,8 +99,10 @@ internal sealed class Biff8Name
 /// and 80 and as the rule reads the untried ones (the user's choice, for session K2 to check); and R2's two <c>.xls</c>
 /// cases as stored, "a flagged <c>.xls</c> name longer than one character whose first character is a code 0 to 13" and
 /// "codes 15 to 69" alone. Its scope, 1-based among the <c>BoundSheet8</c>s (VBA modules counted), is remapped to the
-/// listed sheets. Its text is decision 23's, BIFF8's layout (<see cref="NameFormula.TryRenderBiff8"/>), else empty
-/// until step 15. A scope past the sheets throws, and of two names with one name and scope the first counts.
+/// listed sheets. Its text is its formula decompiled (<see cref="FormulaDecompiler"/>, BIFF8's layout; step 15b, which
+/// retired decision 23's renderer) at the name's place, so that a relative reference is from <c>A1</c> and wraps at the
+/// <c>.xls</c> grid; a formula the decompiler refuses gives an empty text, as the old renderer's did. A scope past the
+/// sheets throws, and of two names with one name and scope the first counts.
 /// </para>
 /// <para>
 /// <b>Formats</b>: each <c>XF</c>'s number format, in order, every <c>XF</c> (style ones included, since a cell's
@@ -109,7 +112,7 @@ internal sealed class Biff8Name
 /// <para>
 /// <b>Externals.</b> The supporting books (<c>SupBook</c>: the workbook itself, the add-ins, another workbook by its path and
 /// its sheets' names) in order, each add-in's or other workbook's names (its <c>ExternName</c>s), and the extern sheets
-/// (<c>ExternSheet</c>), kept for step 15.
+/// (<c>ExternSheet</c>), kept for the decompiler.
 /// </para>
 /// <para>
 /// <b>Limits.</b> What the globals hold (the sheets, formats, names and externals, their records' bytes with their
@@ -135,6 +138,8 @@ internal sealed class XlsWorkbook
 	private readonly List<BoundSheet> bound = [];
 	private readonly List<string> sheetNames = [];
 	private readonly List<WorkbookSheet> sheets = [];
+	// For each sheet listed, its index among the BoundSheet8s.
+	private List<int> boundIndexes = [];
 	private readonly List<Biff8Name> names = [];
 	private readonly List<ExternBook> books = [];
 	private readonly List<ExternSheet> externSheets = [];
@@ -176,6 +181,13 @@ internal sealed class XlsWorkbook
 
 	/// <summary>The supporting books and extern sheets that 3-D references go through.</summary>
 	public ExternSheets Externs { get; private set; } = ExternSheets.None;
+
+	/// <summary>
+	/// The workbook's formula context (Phase 10's step 15b): every sheet's name, every name (a built-in's as
+	/// <see cref="BuiltInNames.FromBiff8"/> names it) and the extern sheets, made once at the open; an <c>.xls</c> has no
+	/// tables (decision 37).
+	/// </summary>
+	public FormulaContext Formulas { get; private set; } = null!;
 
 	/// <summary>The cells' formats: each <c>XF</c>'s number format, and the <c>Format</c> codes.</summary>
 	public StyleTable Styles { get; private set; } = StyleTable.Empty;
@@ -256,12 +268,19 @@ internal sealed class XlsWorkbook
 			workbook.AddSheet(workbook.bound[i], dialogs[i]);
 		}
 
+		workbook.boundIndexes = listed;
 		workbook.Externs = new ExternSheets(workbook.books, workbook.externSheets);
+		workbook.Formulas = new FormulaContext(FormulaLayout.Biff8, workbook.sheetNames, [.. workbook.names.Select(n => new FormulaName(n.Name, n.Scope - 1))], workbook.Externs);
 		workbook.DefinedNames = workbook.ListNames(records.Name);
 		workbook.Styles = StyleTable.Create([.. workbook.formatIds], workbook.formatCodes);
 
 		return workbook;
 	}
+
+	/// <summary>A listed sheet's index among every <c>BoundSheet8</c> (VBA modules included), as formulas place it.</summary>
+	/// <param name="sheet">A sheet of <see cref="Sheets"/>.</param>
+	/// <returns>The index.</returns>
+	public int BoundIndexOf(WorkbookSheet sheet) => boundIndexes[sheet.Index];
 
 	/// <summary>Whether a name is one a formula's newer function or parameter makes, which no <c>.xlsx</c> lists.</summary>
 	/// <param name="name">The name.</param>
@@ -677,14 +696,16 @@ internal sealed class XlsWorkbook
 	}
 
 	/// <summary>
-	/// Lists the names an <c>.xlsx</c> lists (decision 24), each scoped to its sheet among those listed, with decision 23's
-	/// text; of two with one name and scope, the first.
+	/// Lists the names an <c>.xlsx</c> lists (decision 24), each scoped to its sheet among those listed, with its formula
+	/// decompiled at the name's place, or an empty text when the decompiler refuses it; of two with one name and scope, the
+	/// first.
 	/// </summary>
 	/// <param name="streamName">The stream's name, for errors.</param>
 	/// <returns>The names.</returns>
 	/// <exception cref="InvalidDataException">A name's scope is not a sheet's: at its record.</exception>
 	private List<WorkbookName> ListNames(string streamName)
 	{
+		var decompiler = new FormulaDecompiler(Formulas);
 		var listed = new int[bound.Count];
 		var next = 0;
 		for (var i = 0; i < bound.Count; i++)
@@ -718,7 +739,7 @@ internal sealed class XlsWorkbook
 				}
 			}
 
-			var text = NameFormula.TryRenderBiff8(name.Formula, Externs, sheetNames) ?? "";
+			var text = decompiler.Render(name.Formula, name.Extra, FormulaPlace.Name(name.Scope - 1)) ?? "";
 			defined.Add(new WorkbookName(name.Name, scope, (name.Flags & Biff8Name.HiddenFlag) != 0, text));
 		}
 

@@ -325,9 +325,11 @@ public class FormulaDecompilerTests
 		Assert.Equal("'Data:Other Sheet'!A1", Render(layout, f => f.Ref3d(5, "A1")));
 		Assert.Equal("Text:Data!A1", Render(layout, f => f.Ref3d(6, "A1")));
 
-		// A deleted sheet [inferred]: #REF!A1, and #REF! for its #REF! form; the others' #REF! forms after their sheets.
-		Assert.Equal("#REF!A1", Render(layout, f => f.Ref3d(4, "A1")));
-		Assert.Equal("#REF!A1:B2", Render(layout, f => f.Area3d(4, "A1:B2")));
+		// A deleted sheet: #REF! alone, as Excel's .xlsx holds it (session K2's fidelity probe, Errors!D3 and D4, where COM shows
+		// #REF!A1), and #REF! for its #REF! form; the others' #REF! forms after their sheets.
+		Assert.Equal("#REF!", Render(layout, f => f.Ref3d(4, "A1")));
+		Assert.Equal("#REF!", Render(layout, f => f.Area3d(4, "A1:B2")));
+		Assert.Equal("#REF!*2", Render(layout, f => f.Ref3d(4, "A1").Int(2).Op(0x05)));
 		Assert.Equal("#REF!", Render(layout, f => f.RefErr3d(4)));
 		Assert.Equal("Data!#REF!", Render(layout, f => f.RefErr3d(0)));
 		Assert.Equal("'Q1 Orders'!#REF!", Render(layout, f => f.RefErr3d(2, area: true)));

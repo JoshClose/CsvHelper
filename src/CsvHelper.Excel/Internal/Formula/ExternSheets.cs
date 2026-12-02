@@ -90,8 +90,7 @@ internal readonly struct ExternSheet
 /// <summary>
 /// A workbook's supporting books and extern sheets, which its 3-D references and external names go through: read at the
 /// open from the workbook part's externals, and kept whole for the formula decompiler (Phase 10's step 15), which renders
-/// every reference through them; decision 23's renderer of names (<see cref="NameFormula"/>) renders only the workbook's
-/// own sheets.
+/// every reference through them, a defined name's too since step 15b.
 /// </summary>
 internal sealed class ExternSheets
 {

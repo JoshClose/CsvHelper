@@ -43,18 +43,15 @@ namespace CsvHelper.Excel;
 /// <see cref="InvalidOperationException"/> (<see cref="XlsWorkbook.NoDecryptor"/>), since the open always gives one.
 /// </para>
 /// <para>
-/// Formulas read as text (<see cref="ExcelFormulas.FormulaText"/>) need the formula decompiler, step 15's: until then an open
-/// whose options ask for them throws <see cref="NotSupportedException"/> naming the format (recommendation 36), and the names'
-/// and extern sheets' tables are kept for it (<see cref="Workbook"/>).
+/// Formulas read as text (<see cref="ExcelFormulas.FormulaText"/>) through the formula decompiler (Phase 10's step 15b):
+/// each scanner of a reader that asks for them renders its cells' formulas (<see cref="XlsSheetScanner"/>) through the
+/// workbook's formula context, made once at the open (<see cref="XlsWorkbook.Formulas"/>), at the sheet's index among the
+/// <c>BoundSheet8</c>s, its groups held within the reader's <see cref="PartLimits.MaxPartSize"/>; its looks at an anchor's
+/// group take the stream's one decryptor, in turn, as every read of the stream does.
 /// </para>
 /// </remarks>
 internal sealed class XlsSource : WorkbookSource
 {
-	/// <summary>The message of the <see cref="NotSupportedException"/> that formulas read as text throw until the decompiler (step 15).</summary>
-	public const string FormulaTextNotRead =
-		"The workbook is an Excel 97-2003 workbook (.xls), whose formulas CsvHelper.Excel doesn't read as text (ExcelFormulas.FormulaText) yet: " +
-		"it reads their saved values (ExcelFormulas.CachedValue).";
-
 	private readonly CompoundFile file;
 	private readonly int stream;
 	// The size the records' windows start at: a test's knob, so that small streams refill.
@@ -86,13 +83,10 @@ internal sealed class XlsSource : WorkbookSource
 	/// <inheritdoc/>
 	public override bool IsDisposed => file.IsDisposed;
 
-	/// <summary>
-	/// Reads the globals of a compound file's <c>Workbook</c> stream and makes the source over them, unless the open's options
-	/// read formulas as text, which the source can't yet.
-	/// </summary>
+	/// <summary>Reads the globals of a compound file's <c>Workbook</c> stream and makes the source over them.</summary>
 	/// <param name="file">The compound file, which the source owns once it is made; the caller disposes it when this fails.</param>
 	/// <param name="stream">The <c>Workbook</c> stream's entry, whose first record is a BIFF8 <c>BOF</c>.</param>
-	/// <param name="options">The open's options: its limits, and what its formulas read as.</param>
+	/// <param name="options">The open's options: its limits.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read.</param>
 	/// <param name="windowSize">The size every records' window starts at: its default but for tests, which make it small so that small streams refill.</param>
@@ -107,7 +101,6 @@ internal sealed class XlsSource : WorkbookSource
 	/// </param>
 	/// <returns>A task whose result is the source.</returns>
 	/// <exception cref="InvalidDataException">The stream's globals are damaged or pass a limit, or its chain is damaged.</exception>
-	/// <exception cref="NotSupportedException">The options read formulas as text.</exception>
 	/// <exception cref="InvalidOperationException">The stream is encrypted, and there is no decryptor.</exception>
 	public static async ValueTask<XlsSource> LoadAsync(
 		CompoundFile file, int stream, ExcelReaderOptions options, bool async, CancellationToken cancellationToken, int windowSize = Biff8Records.DefaultSize,
@@ -116,7 +109,6 @@ internal sealed class XlsSource : WorkbookSource
 		Biff8Records? records = null;
 		try
 		{
-			CheckFormulas(options.Formulas);
 			var limits = options.Limits;
 			// The decryptor first: a maker that throws leaves no stream open.
 			var decryptor = decryptors?.Invoke();
@@ -206,23 +198,23 @@ internal sealed class XlsSource : WorkbookSource
 	/// <remarks>
 	/// The scanner reads the sheet's substream through a <see cref="Biff8Records"/> window of its own, bounded by the reader's
 	/// <see cref="PartLimits.MaxPartSize"/>, and counts what it makes beyond the records toward the reader's
-	/// <see cref="PartLimits.MaxUncompressedSize"/> (<see cref="XlsBudget"/>); the switches of an <c>.xlsx</c>'s scanner
+	/// <see cref="PartLimits.MaxUncompressedSize"/> (<see cref="XlsBudget"/>); it reads formulas as text, when the reader asks,
+	/// through the workbook's formula context (<see cref="XlsWorkbook.Formulas"/>). The switches of an <c>.xlsx</c>'s scanner
 	/// (<see cref="SheetScanOptions.RawSkips"/>, <see cref="SheetScanOptions.FastCells"/>) don't apply.
 	/// </remarks>
-	/// <exception cref="NotSupportedException">The reader's formulas read as text, which an <c>.xls</c> can't until step 15.</exception>
 	public override ValueTask<ISheetScanner> OpenScannerAsync(WorkbookSheet sheet, SheetScanOptions options, bool async, CancellationToken cancellationToken)
 	{
-		CheckFormulas(options.Formulas);
 		var limits = options.Limits;
 		var records = OpenRecords(limits);
 		try
 		{
 			records.Seek(sheet.StreamOffset);
 			var budget = new XlsBudget(file.Guard, limits.MaxUncompressedSize, records.Name);
+			var formulas = options.Formulas == ExcelFormulas.FormulaText ? new SheetFormulas(Workbook.Formulas, Workbook.BoundIndexOf(sheet), limits.MaxPartSize) : null;
 
 			return new(new XlsSheetScanner(
 				records, sheet.Name, options.Strings, options.Styles, options.SkipEmptyRows, null, budget, options.ErrorCells, options.Layout, options.SkipHiddenRows,
-				options.SkipHiddenColumns, options.MergedCells, options.Formatter));
+				options.SkipHiddenColumns, options.MergedCells, options.Formatter, formulas));
 		}
 		catch
 		{
@@ -274,17 +266,6 @@ internal sealed class XlsSource : WorkbookSource
 		records.Dispose();
 
 		return default;
-	}
-
-	/// <summary>Throws when formulas are to read as text, which an <c>.xls</c> can't until the decompiler (step 15).</summary>
-	/// <param name="formulas">What formulas read as.</param>
-	/// <exception cref="NotSupportedException"><paramref name="formulas"/> is <see cref="ExcelFormulas.FormulaText"/>.</exception>
-	private static void CheckFormulas(ExcelFormulas formulas)
-	{
-		if (formulas == ExcelFormulas.FormulaText)
-		{
-			throw new NotSupportedException(FormulaTextNotRead);
-		}
 	}
 
 	/// <summary>

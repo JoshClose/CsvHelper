@@ -17,10 +17,16 @@ public class AnswersOnlyTests
 	/// <summary>The copy whose hidden rows CsvHelper.Excel reads otherwise today: <see cref="GuideAnswersTests"/>'s.</summary>
 	private const string RowAfter = "excel/guide-rowafter.xls";
 
-	/// <summary>The cells where CsvHelper.Excel reads a file of <c>CorpusSets.AnswersOnly</c> otherwise than Excel, and why.</summary>
+	/// <summary>
+	/// The cells where CsvHelper.Excel reads a file of <c>CorpusSets.AnswersOnly</c> otherwise than Excel, and why: the
+	/// subnormal's value, and, since step 15b reads the binaries' formulas, the formulas the 17-digit copies share with the
+	/// fidelity probe they were made from, whose differences the corpus tests list.
+	/// </summary>
 	internal static readonly (string File, string Cell, string Reason)[] Differences =
 	[
 		("excel/digits-xlsb.xlsb", "Digits!A5", "the smallest subnormal (5E-324), stored as a formula's value: Excel's .xlsb reader shows 0, its .xls reader keeps it (digits-xls.xls); CsvHelper.Excel keeps the stored value in both (the user's decision of 2026-12-01)"),
+		.. Xlsb.XlsbCorpusTests.Differences.Where(d => d.File == "excel/fidelity.xlsb").Select(d => ("excel/digits-xlsb.xlsb", d.Cell, d.Reason)),
+		.. Xls.XlsCorpusTests.Differences.Where(d => d.File == "excel/fidelity.xls").Select(d => ("excel/digits-xls.xls", d.Cell, d.Reason)),
 	];
 
 	/// <summary>Every file of <c>CorpusSets.AnswersOnly</c> but <see cref="Refused"/>'s, with the scanner's fast path on and off.</summary>
@@ -40,7 +46,7 @@ public class AnswersOnlyTests
 
 	[Theory]
 	[MemberData(nameof(Readable))]
-	public void ReadsEveryCellAsExcelDoes(string file, bool fastCells) => ExcelAnswersTests.AssertReadsAsExcelDoes(file, fastCells, readsFormulas: false, Differences);
+	public void ReadsEveryCellAsExcelDoes(string file, bool fastCells) => ExcelAnswersTests.AssertReadsAsExcelDoes(file, fastCells, readsFormulas: true, Differences);
 
 	[Theory]
 	[MemberData(nameof(Structured))]

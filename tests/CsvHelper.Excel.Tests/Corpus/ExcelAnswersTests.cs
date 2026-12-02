@@ -17,8 +17,10 @@ namespace CsvHelper.Excel.Tests.Corpus;
 /// </para>
 /// <para>
 /// <b>Formulas.</b> Excel shows a formula otherwise than the file stores it, which the comparison allows for: newer functions
-/// without their <c>_xlfn.</c> and <c>_xlws.</c> prefixes, <c>_xlfn.ANCHORARRAY(H14)</c> as <c>H14#</c>, and a table's
-/// <c>Orders[[#This Row],[Qty]]</c> as <c>[@Qty]</c>. It shows a legacy array's formula in each of its cells, whose
+/// without their <c>_xlfn.</c> and <c>_xlws.</c> prefixes, <c>LET</c>'s and <c>LAMBDA</c>'s parameters without
+/// <c>_xlpm.</c>, built-in names without <c>_xlnm.</c> (probe A's <c>ROWS(_xlnm.Print_Area)</c> as
+/// <c>ROWS(Print_Area)</c>), <c>_xlfn.ANCHORARRAY(H14)</c> as <c>H14#</c>, and a table's <c>Orders[[#This Row],[Qty]]</c>
+/// as <c>[@Qty]</c>. It shows a legacy array's formula in each of its cells, whose
 /// other cells read their values (decision 16), so their formulas aren't compared.
 /// </para>
 /// </remarks>
@@ -47,6 +49,9 @@ public class ExcelAnswersTests
 	internal const string LowercaseFormulas = "LibreOffice writes error literals and ANCHORARRAY in lowercase (#ref!, _xlfn.anchorarray), which Excel shows in capitals";
 
 	internal const string OwnTable = "Excel shows a structured reference to the table the cell is in without the table's name: Sales[Qty] in Sales' totals row as [Qty], which XlsxWriter and ClosedXML store";
+
+	/// <summary>Why Excel shows a deleted sheet's 3-D reference otherwise than the file holds it (session K2's fidelity probe).</summary>
+	internal const string DeletedSheet = "Excel shows a deleted sheet's 3-D reference with its cell or range (#REF!A1, #REF!A1:B2), which the file holds as #REF! alone";
 
 	/// <summary>The cells where Excel reads the corpus otherwise, and why. A cell of <c>Sheet!</c> alone stands for every cell of the sheet.</summary>
 	private static readonly (string File, string Cell, string Reason)[] Differences =
@@ -117,13 +122,14 @@ public class ExcelAnswersTests
 
 	/// <summary>
 	/// Checks that CsvHelper.Excel reads every cell of a workbook as Excel does, but the cells <see cref="Differences"/>
-	/// (or the list given) lists: its kind and value, the text of its booleans, errors and serials, and its formula as text.
-	/// The sheet scanner reads with its fast path on (as by default), or with every cell read by its fallback
-	/// (<c>FastCellCorpusTests</c>).
+	/// (or the list given) lists: its kind and value, the text of its booleans, errors and serials, and its formula as text;
+	/// a cell that reads its value with formulas as text (an array's other cell, a spill's, a data table's, or a cell with no
+	/// formula) reads Excel's value there too (step 15b's review, risk 4). The sheet scanner reads with its fast path on (as
+	/// by default), or with every cell read by its fallback (<c>FastCellCorpusTests</c>).
 	/// </summary>
 	/// <param name="file">The workbook, relative to <see cref="CorpusFiles.Folder"/>.</param>
 	/// <param name="fastCells">Whether the scanner reads the cells it can through its fast path, rather than every cell token by token.</param>
-	/// <param name="readsFormulas">Whether the formulas are read as text and compared: not an <c>.xlsb</c>'s, until Phase 10's step 15.</param>
+	/// <param name="readsFormulas">Whether the formulas are read as text and compared: every format's since Phase 10's step 15b.</param>
 	/// <param name="differences">The cells where Excel reads the file otherwise, or <see langword="null"/> for <see cref="Differences"/>.</param>
 	internal static void AssertReadsAsExcelDoes(string file, bool fastCells, bool readsFormulas = true, IReadOnlyList<(string File, string Cell, string Reason)>? differences = null)
 	{
@@ -165,7 +171,15 @@ public class ExcelAnswersTests
 					continue;
 				}
 
-				var ourFormula = mineFormulas.TryGetValue(key, out var f) && f.Kind == SheetCellKind.Text && f.Text.StartsWith("=", StringComparison.Ordinal) ? f.Text : null;
+				var hasFormulaRead = mineFormulas.TryGetValue(key, out var f);
+				var ourFormula = hasFormulaRead && f.Kind == SheetCellKind.Text && f.Text.StartsWith("=", StringComparison.Ordinal) ? f.Text : null;
+				if (ourFormula is null && (expected is null != !hasFormulaRead || (expected is { } wanted && !CorpusFiles.Same(f, wanted))))
+				{
+					found.Add($"{location}: ours with formulas as text {(hasFormulaRead ? f.ToString() : "valueless")}, Excel {expected?.ToString() ?? "valueless"}");
+
+					continue;
+				}
+
 				if (excel is { HasArray: true } && ourFormula is null)
 				{
 					continue;
@@ -179,12 +193,25 @@ public class ExcelAnswersTests
 		}
 
 		var listed = (differences ?? Differences).Where(d => d.File == file).ToList();
-		var unexplained = found.Where(d => !listed.Any(l => d.StartsWith(l.Cell.EndsWith("!", StringComparison.Ordinal) ? l.Cell : l.Cell + ":", StringComparison.Ordinal))).ToList();
-		var unseen = listed.Where(l => !found.Any(d => d.StartsWith(l.Cell.EndsWith("!", StringComparison.Ordinal) ? l.Cell : l.Cell + ":", StringComparison.Ordinal))).Select(l => l.Cell).ToList();
+		var unexplained = found.Where(d => !listed.Any(l => IsListed(d, l.Cell))).ToList();
+		var unseen = listed.Where(l => !found.Any(d => IsListed(d, l.Cell))).Select(l => l.Cell).ToList();
 		Assert.True(
 			unexplained.Count == 0 && unseen.Count == 0,
 			$"{file}, fast cells {(fastCells ? "on" : "off")}: not listed:\n{string.Join("\n", unexplained)}\nlisted but not found: [{string.Join(", ", unseen)}]");
 	}
+
+	/// <summary>
+	/// Whether a difference found is a listed one: any at the listed cell, or at the listed sheet (<c>Sheet!</c>); or, when the
+	/// listing gives the difference after its cell (<c>Sheet!A1: ours ..., Excel ...</c>), exactly that one (step 15b's review,
+	/// nit 4).
+	/// </summary>
+	/// <param name="found">The difference found, its cell first.</param>
+	/// <param name="listed">The listed cell, sheet or difference.</param>
+	/// <returns>Whether it is listed.</returns>
+	internal static bool IsListed(string found, string listed) =>
+		listed.Contains(": ")
+			? found == listed
+			: found.StartsWith(listed.EndsWith("!", StringComparison.Ordinal) ? listed : listed + ":", StringComparison.Ordinal);
 
 	/// <summary>What Excel's answer says a cell holds, in <see cref="CellValue"/> form, or <see langword="null"/> for valueless.</summary>
 	/// <param name="cell">Excel's answer.</param>
@@ -241,8 +268,9 @@ public class ExcelAnswersTests
 	}
 
 	/// <summary>
-	/// A formula as the file stores it, shown as Excel shows it: newer functions without their prefixes, the spill
-	/// operator for <c>ANCHORARRAY</c>, and <c>[@Col]</c> for a table's own row.
+	/// A formula as the file stores it, shown as Excel shows it: newer functions, their parameters and built-in names
+	/// without their prefixes, the spill operator for <c>ANCHORARRAY</c>, the implicit intersection operator <c>@</c> for
+	/// <c>SINGLE</c> (session K2's catalog, <c>Future!C153</c>), and <c>[@Col]</c> for a table's own row.
 	/// </summary>
 	/// <param name="formula">The formula, or <see langword="null"/>.</param>
 	/// <returns>The formula as Excel shows it.</returns>
@@ -253,8 +281,9 @@ public class ExcelAnswersTests
 			return null;
 		}
 
-		var shown = Regex.Replace(formula, @"_xlfn\.|_xlws\.", "");
+		var shown = Regex.Replace(formula, @"_xlfn\.|_xlws\.|_xlpm\.|_xlnm\.", "");
 		shown = Regex.Replace(shown, @"ANCHORARRAY\(([^()]+)\)", "$1#");
+		shown = Regex.Replace(shown, @"\bSINGLE\(([^()]+)\)", "@$1");
 
 		return Regex.Replace(shown, @"\w+\[\[#This Row\],\[([^\]]+)\]\]", "[@$1]");
 	}

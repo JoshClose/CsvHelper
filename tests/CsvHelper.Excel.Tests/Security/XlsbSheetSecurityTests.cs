@@ -18,7 +18,8 @@ namespace CsvHelper.Excel.Tests.Security;
 /// <see cref="ExcelReaderOptions.MaxUncompressedSize"/>, and a million merged ranges, which stop at
 /// <see cref="ExcelReaderOptions.MaxPartSize"/>; lone surrogates and a formula's string too long; short cells at the
 /// grid's end and past it, first in their rows, of every size, and record 61; and every cut and every flipped byte of
-/// Excel's sheet and table parts, a cut reading exactly when it keeps what the reads need. Each ends as a read, a
+/// Excel's sheet and table parts, a cut reading exactly when it keeps what the reads need; a diagonal of shared formulas'
+/// groups, read with formulas as text, held in linear time on the grid and refused past it. Each ends as a read, a
 /// <see cref="CsvFormatException"/> naming the cell, row or sheet with the part and byte, an
 /// <see cref="InvalidDataException"/> naming the part and byte, or a limit, never another exception, each input within
 /// a time limit, sync and async, at the records' window's size and at 8 bytes; under a budget, it reads the same, fails
@@ -39,6 +40,9 @@ public class XlsbSheetSecurityTests
 
 	/// <summary>The bytes a budget allows beyond a part's own in <see cref="EndsAsync"/>: fewer than most sheets' charges.</summary>
 	private const long BudgetAllowance = 64;
+
+	/// <summary>The workbook the sheets read with formulas as text are in: <c>Data</c> alone.</summary>
+	private static readonly FormulaContext Formulas = new(FormulaLayout.Biff12, ["Data"], [], ExternSheets.None);
 
 	/// <summary>The shared strings of the sheets read: <c>messy.xlsb</c>'s, whose sheets the cuts and flips read.</summary>
 	private static readonly SharedStrings Strings = MessyStrings();
@@ -273,6 +277,24 @@ public class XlsbSheetSecurityTests
 		});
 		Assert.Contains("ExcelReaderOptions.MaxUncompressedSize", e.Message);
 		Assert.InRange(reader.LineNumber, 100, 1000);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task HoldsADiagonalOfGroupsInLinearTime(bool async)
+	{
+		// BrtShrFmla records at (k, k), each with an empty formula, 27 bytes a record: keyed by row and column, their keys all
+		// hashed to 0 and the store went quadratic, 10^10 comparisons for 100,000 records (step 15b's review, bug 1). Keyed by
+		// cell, the grid's 16,384 read in milliseconds; past the grid, the first block is the sheet's error.
+		var grid = await TimedAsync("16,384 groups", () => FormulasAsync(Diagonal(CellReference.MaxColumns), async));
+		Assert.Null(grid);
+
+		var past = await TimedAsync("100,000 groups", () => FormulasAsync(Diagonal(100_000), async));
+		var e = Assert.IsType<CsvFormatException>(past);
+		Assert.EndsWith(
+			"a BrtShrFmla's block, rows 16384 to 16384 and columns 16384 to 16384 from 0 (the grid's are 0 to 1048575 and 0 to 16383), is past the grid.", e.Message);
+		Assert.True(SheetError.IsMatch(e.Message), e.Message);
 	}
 
 	[Theory]
@@ -619,6 +641,32 @@ public class XlsbSheetSecurityTests
 		using var scanner = new XlsbSheetScanner(
 			new Biff12Records(stream, PartName, 1 << 20, windowSize), "Data", Strings, StyleTable.Empty, !hidden, stream as LimitedReadStream, ExcelErrorCells.Text,
 			hidden || merged is not null ? SheetLayout.Sheet : null, hidden, hidden, merged, formatter);
+		try
+		{
+			await Sheets.FillAllAsync(scanner, new Captured(7), async);
+
+			return null;
+		}
+		catch (Exception e) when (e is CsvFormatException or InvalidDataException)
+		{
+			return e;
+		}
+	}
+
+	/// <summary>A sheet part of one row and a <c>BrtShrFmla</c> at each cell (k, k) of a diagonal, each with an empty formula.</summary>
+	/// <param name="count">The number of groups.</param>
+	/// <returns>The part's bytes.</returns>
+	private static byte[] Diagonal(int count) =>
+		SheetOf([Row(0), .. Enumerable.Range(0, count).Select(k => Raw(Biff12Type.SharedFormula, Concat(XlsbSheets.Area(k, k, k, k), new FormulaBuilder().Parsed())))]);
+
+	/// <summary>Reads a sheet part to its end with formulas as text, and gives the sheet's error, if any.</summary>
+	/// <param name="part">The part.</param>
+	/// <param name="async">Whether to read asynchronously.</param>
+	/// <returns>The error, or <see langword="null"/> when it read.</returns>
+	private static async Task<Exception?> FormulasAsync(byte[] part, bool async)
+	{
+		using var scanner = new XlsbSheetScanner(
+			new Biff12Records(new MemoryStream(part), PartName, 1 << 20), "Data", Strings, StyleTable.Empty, true, null, formulas: new SheetFormulas(Formulas, 0, 1 << 24));
 		try
 		{
 			await Sheets.FillAllAsync(scanner, new Captured(7), async);

@@ -260,7 +260,6 @@ public class EncryptedXlsTests
 		Func<IBiff8Decryptor> maker = () => new TestDecryptor();
 		var failures = new (string Case, byte[] Stream, ExcelReaderOptions Options, Func<IBiff8Decryptor> Maker, Type Exception)[]
 		{
-			("formulas as text", stream, new ExcelReaderOptions { Formulas = ExcelFormulas.FormulaText }, maker, typeof(NotSupportedException)),
 			("a FilePass not after the BOF", misplaced, ExcelReaderOptions.Default, maker, typeof(InvalidDataException)),
 			("MaxPartSize below the globals", large, new ExcelReaderOptions { MaxPartSize = 2000 }, maker, typeof(InvalidDataException)),
 			("a maker that throws", stream, ExcelReaderOptions.Default, () => throw new InvalidOperationException("No decryptor."), typeof(InvalidOperationException)),

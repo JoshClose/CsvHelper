@@ -31,6 +31,8 @@ public class XlsWorkbookTests
 		{ "excel/hidden-norow.xls", "excel/hidden.xlsx" },
 		{ "excel/builtin-names.xls", "excel/builtin-names.xlsx" },
 		{ "excel/builtin-codes.xls", "excel/builtin-codes.xlsx" },
+		{ "excel/catalog.xls", "excel/catalog.xlsx" },
+		{ "excel/fidelity.xls", "excel/fidelity.xlsx" },
 	};
 
 	/// <summary>Every <c>.xls</c> of the corpus that isn't encrypted: Excel's, LibreOffice's and POI's.</summary>
@@ -51,17 +53,13 @@ public class XlsWorkbookTests
 	/// <summary>Probe A's patched <c>.xls</c>: Excel's <c>builtin-names.xls</c> with 17 built-in <c>Lbl</c>s added after Excel's.</summary>
 	private const string PatchedCopy = "excel/builtin-codes.xls";
 
-	/// <summary>The names of <c>messy</c>'s that aren't one 3-D reference or constant: their text waits for the decompiler.</summary>
-	private static readonly HashSet<string> NotRendered = ["Dynamic", "Formula", "Union"];
-
 	/// <summary>
 	/// The names of probe A's <c>.xls</c> (session K1's <c>builtin-names.xls</c> and its patched copy) whose text isn't their
-	/// twin's, by name and scope: <c>Data</c>'s print titles, a union, wait for the decompiler; and the five names relative to
-	/// <c>A1</c> that wrap do so at the <c>.xls</c>'s grid's end, as Excel's answers about the <c>.xls</c> show.
+	/// twin's, by name and scope: the five names relative to <c>A1</c> that wrap do so at the <c>.xls</c>'s grid's end, as
+	/// Excel's answers about the <c>.xls</c> show. <c>Data</c>'s print titles, a union, read as the twin's since step 15b.
 	/// </summary>
 	private static readonly Dictionary<(string Name, int Scope), string> ProbeTexts = new()
 	{
-		[("_xlnm.Print_Titles", 0)] = "",
 		[("Rel_Column", -1)] = "Data!IV:IV",
 		[("Rel_Left", -1)] = "Data!IV1",
 		[("Rel_Row", -1)] = "Data!65536:65536",
@@ -84,11 +82,11 @@ public class XlsWorkbookTests
 			Assert.Equal(expected.Sheets.Select(s => (s.Index, s.Name, s.Visibility, s.Kind)), source.Sheets.Select(s => (s.Index, s.Name, s.Visibility, s.Kind)));
 			Assert.All(source.Sheets, s => Assert.True(s.PartName is null && s.Problem is null && s.StreamOffset > 0 && s.HasLocator && s.Tables.Count == 0));
 
-			// Names as the twin lists them, each with its text, or none until the decompiler; a structured reference is its
-			// range in an .xls, and probe A's names their own (ProbeTexts). The patched copy's are compared by name and scope,
-			// since the tool added its names after Excel's.
+			// Names as the twin lists them, each with its text, decompiled (step 15b); a structured reference is its range in an
+			// .xls, and probe A's names their own (ProbeTexts). The patched copy's are compared by name and scope, since the
+			// tool added its names after Excel's.
 			Assert.Equal(
-				InOrder(file, expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, NotRendered.Contains(n.Name) ? "" : n.Name == "TableRef" ? "Tables!$B$2:$B$4" : ProbeText(file, n)))),
+				InOrder(file, expected.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Name == "TableRef" ? "Tables!$B$2:$B$4" : ProbeText(file, n)))),
 				InOrder(file, source.DefinedNames.Select(n => (n.Name, n.LocalSheetId, n.Hidden, n.Text))));
 
 			// The shared strings, as the twin's, in the twin's order.
@@ -106,18 +104,18 @@ public class XlsWorkbookTests
 		using var source = await OpenAsync(file, true);
 
 		// Excel lists the hidden names of a formula's newer functions, parameters and eta-reduced functions, which no .xlsx
-		// lists and decision 24 leaves out; and names without text wait for the decompiler.
+		// lists and decision 24 leaves out. Two names Excel shows alike (a built-in and a plain name of its text, which the
+		// follow-up made two names) are compared as lists, so that such a pair compares rather than throws (its review's R4).
 		var helpers = answers.Names.Where(n => n.Name.StartsWith("_xlfn.", StringComparison.Ordinal) || n.Name.StartsWith("_xlpm.", StringComparison.Ordinal) || n.Name.StartsWith("_xleta.", StringComparison.Ordinal)).ToList();
 		Assert.All(helpers, n => Assert.False(n.Visible));
-		var excel = answers.Names.Except(helpers).ToDictionary(n => n.Name, n => $"{(n.Visible ? "shown" : "hidden")} {n.RefersTo}");
-		var ours = source.DefinedNames.ToDictionary(
-			n => (n.LocalSheetId is { } sheet ? SheetLocation.Quote(source.Sheets[sheet].Name) + "!" : "") + (n.Name.StartsWith("_xlnm.", StringComparison.Ordinal) ? n.Name.Substring(6) : n.Name),
-			n => $"{(n.Hidden ? "hidden" : "shown")} ={n.Text}");
+		var excel = Lists(answers.Names.Except(helpers).Select(n => (n.Name, $"{(n.Visible ? "shown" : "hidden")} {n.RefersTo}")));
+		var ours = Lists(source.DefinedNames.Select(n => (
+			(n.LocalSheetId is { } sheet ? SheetLocation.Quote(source.Sheets[sheet].Name) + "!" : "") + (n.Name.StartsWith("_xlnm.", StringComparison.Ordinal) ? n.Name.Substring(6) : n.Name),
+			$"{(n.Hidden ? "hidden" : "shown")} ={n.Text}")));
 
 		Assert.Equal(excel.Keys.OrderBy(k => k, StringComparer.Ordinal), ours.Keys.OrderBy(k => k, StringComparer.Ordinal));
 		var differences = excel.Keys.Where(k => excel[k] != ours[k]).OrderBy(k => k, StringComparer.Ordinal).ToList();
-		var listed = file.EndsWith("messy.xls", StringComparison.Ordinal) ? NotRendered.Concat(file == "excel/messy.xls" ? ["Deleted"] : []).OrderBy(n => n, StringComparer.Ordinal).ToList()
-			: file.StartsWith("excel/builtin-", StringComparison.Ordinal) ? ["Data!Print_Titles"] : [];
+		List<string> listed = file == "excel/messy.xls" ? ["Deleted"] : [];
 		Assert.True(listed.SequenceEqual(differences), $"{file}: expected differences in [{string.Join(", ", listed)}], found:\n{string.Join("\n", differences.Select(k => $"{k}: ours {ours[k]}, Excel {excel[k]}"))}");
 	}
 
@@ -200,7 +198,7 @@ public class XlsWorkbookTests
 					"Data workbook shown =Data!$A$1:$D$10",
 					"_xlnm.Print_Area 0 shown =Data!$A$1:$D$10",
 					"_xlnm._FilterDatabase 4 hidden ='Q1 Orders'!$A$1:$B$4",
-					"Other workbook shown =",
+					"Other workbook shown =[1]First!$A$1",
 					"Gone workbook shown =#REF!",
 					"Text workbook shown =\"hi\"",
 				],
@@ -330,13 +328,13 @@ public class XlsWorkbookTests
 	public void ListsTheBuiltInNamesAsExcelShowsThem(string file)
 	{
 		// What a user sees of probe A's .xls and its patched copy: each defined name as Excel shows it (its answers' Name, the
-		// sheet quoted and _xlnm. gone), hidden or not, and what it refers to, Data's print titles, a union, waiting for the
-		// decompiler.
+		// sheet quoted and _xlnm. gone), hidden or not, and what it refers to, Data's print titles, a union, among them since
+		// step 15b.
 		var answers = ExcelAnswers.Load(file)!;
 		using var workbook = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
 
 		Assert.Equal(
-			answers.Names.Select(n => $"{n.Name} {(n.Visible ? "shown" : "hidden")} {(n.Name == "Data!Print_Titles" ? "=" : n.RefersTo)}").OrderBy(n => n, StringComparer.Ordinal),
+			answers.Names.Select(n => $"{n.Name} {(n.Visible ? "shown" : "hidden")} {n.RefersTo}").OrderBy(n => n, StringComparer.Ordinal),
 			workbook.DefinedNames.Select(n => $"{n} {(n.Hidden ? "hidden" : "shown")} ={n.RefersTo}").OrderBy(n => n, StringComparer.Ordinal));
 	}
 
@@ -419,6 +417,16 @@ public class XlsWorkbookTests
 	/// <returns>The names in order.</returns>
 	private static IEnumerable<(string Name, int? Scope, bool Hidden, string Text)> InOrder(string file, IEnumerable<(string Name, int? Scope, bool Hidden, string Text)> names) =>
 		file == PatchedCopy ? names.OrderBy(n => n.Name, StringComparer.Ordinal).ThenBy(n => n.Scope ?? -1) : names;
+
+	/// <summary>
+	/// Names by the key Excel shows them under, each key's descriptions joined in order: two names of one key (a built-in and
+	/// a plain name of its text, which an <c>.xls</c> lists apart since the <c>_xlnm.</c> follow-up) compare as a list, where a
+	/// dictionary of one each would throw on the second (the follow-up's review, R4).
+	/// </summary>
+	/// <param name="names">Each name's key and description.</param>
+	/// <returns>The descriptions by key.</returns>
+	internal static Dictionary<string, string> Lists(IEnumerable<(string Key, string Description)> names) =>
+		names.GroupBy(n => n.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => string.Join(" | ", g.Select(n => n.Description).OrderBy(d => d, StringComparer.Ordinal)), StringComparer.Ordinal);
 
 	[Theory]
 	[MemberData(nameof(WindowSizes))]

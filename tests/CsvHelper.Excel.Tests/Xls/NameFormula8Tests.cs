@@ -3,9 +3,9 @@ using CsvHelper.Excel.Tests.Biff;
 namespace CsvHelper.Excel.Tests.Xls;
 
 /// <summary>
-/// Decision 23's renderer of a name's formula in BIFF8's layout (Phase 10's step 12): each token it renders, with the text an
-/// <c>.xlsx</c> of the same workbook holds, on the <c>.xls</c> grid, and every other formula left without text for the
-/// decompiler.
+/// A defined name's text in BIFF8's layout: the cases of decision 23's renderer (Phase 10's step 12), each with the text an
+/// <c>.xlsx</c> of the same workbook holds, on the <c>.xls</c> grid, now rendered by the formula decompiler at a name's place
+/// (step 15b, which retired that renderer); a formula it refuses still has no text.
 /// </summary>
 public class NameFormula8Tests
 {
@@ -95,11 +95,10 @@ public class NameFormula8Tests
 	[Fact]
 	public void LeavesEverythingElseWithoutText()
 	{
-		// Another book's or the add-ins' sheets, a deleted sheet's cell, an extern sheet past the table, a token cut short or
-		// longer than its formula, BIFF12's layouts, functions and operators.
+		// Another book's or the add-ins' sheets, an extern sheet past the table, a token cut short or longer than its formula,
+		// BIFF12's layouts, a function whose arguments vary as a PtgFunc, and an operator short of its operands.
 		Assert.Null(Render(XlsBook.Ref3d(7, 0, 0)));
 		Assert.Null(Render(XlsBook.Ref3d(8, 0, 0)));
-		Assert.Null(Render(XlsBook.Ref3d(5, 0, 0)));
 		Assert.Null(Render(XlsBook.Ref3d(9, 0, 0)));
 		Assert.Null(Render(XlsBook.Ref3d(0, 0, 0).AsSpan(0, 6).ToArray()));
 		Assert.Null(Render(BiffBuilder.Concat(XlsBook.Ref3d(0, 0, 0), [0x03])));
@@ -109,10 +108,15 @@ public class NameFormula8Tests
 		Assert.Null(Render([0x41, 0x24, 0x00]));
 		Assert.Null(Render([0x1D, 2]));
 		Assert.Null(Render([]));
+
+		// A deleted sheet's cell, which decision 23's renderer left without text: #REF! alone, as Excel's .xlsx holds a cell's
+		// (session K2's fidelity probe, Errors!D3 and D4; a name's inferred from them), where COM shows #REF!A1 (step 15b).
+		Assert.Equal("#REF!", Render(XlsBook.Ref3d(5, 0, 0)));
 	}
 
-	/// <summary>Renders tokens in BIFF8's layout with the tests' extern sheets.</summary>
+	/// <summary>Renders a name's tokens in BIFF8's layout with the tests' extern sheets, at a name of the workbook's place.</summary>
 	/// <param name="tokens">The tokens.</param>
-	/// <returns>The text, or <see langword="null"/>.</returns>
-	private static string? Render(byte[] tokens) => NameFormula.TryRenderBiff8(tokens, Externs, Sheets);
+	/// <returns>The text, or <see langword="null"/> when the decompiler refuses it.</returns>
+	private static string? Render(byte[] tokens) =>
+		new FormulaDecompiler(new FormulaContext(FormulaLayout.Biff8, Sheets, [], Externs)).Render(tokens, [], FormulaPlace.Name(-1));
 }

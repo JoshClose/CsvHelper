@@ -374,7 +374,7 @@ internal static class XlsbSheets
 	/// <param name="index">The cell's index in the row.</param>
 	/// <returns>Whether it is written short.</returns>
 	public static bool IsShort(SpecRow row, int index) =>
-		index > 0 && row.Cells[index].Column == unchecked(row.Cells[index - 1].Column + 1) && (row.Number + row.Cells[index].Column) % 3 != 0;
+		index > 0 && row.Cells[index].Formula is null && row.Cells[index].Column == unchecked(row.Cells[index - 1].Column + 1) && (row.Number + row.Cells[index].Column) % 3 != 0;
 
 	/// <summary>
 	/// A short cell record's body from its full record's: without the cell's column, and a short error with the 3 bytes
@@ -392,6 +392,20 @@ internal static class XlsbSheets
 	/// <param name="shortForm">Whether it is written short (<see cref="IsShort"/>).</param>
 	private static void WriteCell(BiffBuilder builder, SpecCell cell, bool shortForm)
 	{
+		if (cell.Formula is { } formula)
+		{
+			// A formula's record (BrtFmlaNum: its saved number, grbitFlags, the formula); after a group's anchor, its BrtShrFmla.
+			var tokens = formula.Anchor is null ? SpecFormulas.Own(formula.Text, FormulaLayout.Biff12) : SpecFormulas.Member(formula.Anchor, FormulaLayout.Biff12);
+			var value = double.Parse(cell.Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+			builder.Record(Biff12Type.FormulaNumber, Concat(Cell(cell.Column, cell.Style), Double(value), UInt16(0), tokens.Parsed()));
+			if (formula.Range is not null)
+			{
+				builder.Record(Biff12Type.SharedFormula, Concat(Area(formula.Range), SpecFormulas.Shared(formula.Text, formula.Anchor!, FormulaLayout.Biff12).Parsed()));
+			}
+
+			return;
+		}
+
 		var (type, body) = FullRecord(cell);
 		if (shortForm)
 		{

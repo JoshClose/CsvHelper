@@ -105,8 +105,8 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <remarks>
 	/// An <c>.xlsx</c>, <c>.xlsm</c>, <c>.xltx</c>, <c>.xltm</c> or <c>.xlam</c> opens as <see cref="ExcelFileFormat.Xlsx"/>,
 	/// an <c>.xlsb</c> as <see cref="ExcelFileFormat.Xlsb"/>, and an <c>.xls</c> as <see cref="ExcelFileFormat.Xls"/>, encrypted
-	/// ones too, given their password (<see cref="ExcelReaderOptions.Password"/>); the binary formats' formulas read only as
-	/// their saved values (<see cref="ExcelFormulas.CachedValue"/>). An <c>.xls</c> sheet has 65,536 rows and 256 columns, so
+	/// ones too, given their password (<see cref="ExcelReaderOptions.Password"/>); the binary formats' formulas read as text
+	/// too, from their stored tokens (<see cref="ExcelFormulas.FormulaText"/>). An <c>.xls</c> sheet has 65,536 rows and 256 columns, so
 	/// an area past them throws <see cref="ArgumentException"/> (whole columns and rows, such as <c>B:F</c>, end at its last),
 	/// and an <c>.xls</c> lists no tables. Opening an <c>.xls</c> protected with XOR obfuscation throws
 	/// <see cref="NotSupportedException"/>.
@@ -146,7 +146,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
 	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
-	/// <exception cref="NotSupportedException">The file is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>), which CsvHelper.Excel reads only as their saved values.</exception>
+	/// <exception cref="NotSupportedException">The file is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
 	public static ExcelWorkbook Open(string path, ExcelReaderOptions? options = null) =>
@@ -165,7 +165,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less.</exception>
 	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
 	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
-	/// <exception cref="NotSupportedException">The stream is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>), which CsvHelper.Excel reads only as their saved values.</exception>
+	/// <exception cref="NotSupportedException">The stream is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	public static ExcelWorkbook Open(Stream stream, ExcelReaderOptions? options = null, bool leaveOpen = false) =>
 		SyncOrAsync.Result(OpenCoreAsync(stream, options, leaveOpen, false, CancellationToken.None));
@@ -180,7 +180,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less.</exception>
 	/// <exception cref="InvalidDataException">The file is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
 	/// <exception cref="ExcelPasswordException">The file is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
-	/// <exception cref="NotSupportedException">The file is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>), which CsvHelper.Excel reads only as their saved values.</exception>
+	/// <exception cref="NotSupportedException">The file is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
 	public static ValueTask<ExcelWorkbook> OpenAsync(string path, ExcelReaderOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -197,7 +197,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less.</exception>
 	/// <exception cref="InvalidDataException">The stream is not a workbook, a part can't be read, or a part passes a limit; or it is encrypted, and its encryption or package is damaged or fails its integrity check.</exception>
 	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
-	/// <exception cref="NotSupportedException">The stream is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs; or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>), which CsvHelper.Excel reads only as their saved values.</exception>
+	/// <exception cref="NotSupportedException">The stream is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	public static ValueTask<ExcelWorkbook> OpenAsync(Stream stream, ExcelReaderOptions? options = null, bool leaveOpen = false, CancellationToken cancellationToken = default) =>
 		OpenCoreAsync(stream, options, leaveOpen, true, cancellationToken);
@@ -211,7 +211,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	/// <exception cref="ArgumentException">The options name no sheet, table or defined name of the workbook, or a defined name that is no block of cells, or are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">The options' sheet index is out of range, a limit is 0 or less, or the header row they give (<see cref="ExcelHeaderRow.At"/>) is not in the range or defined name read.</exception>
-	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the workbook has none, or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>).</exception>
+	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the workbook has none.</exception>
 	/// <exception cref="InvalidDataException">The sheet's part is missing, or the styles or shared strings can't be read or pass a limit.</exception>
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -227,7 +227,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	/// <exception cref="ArgumentException">The workbook has no sheet of that name (the message lists its sheets), the options choose a sheet of their own (a table, a defined name, or a range that names its sheet), or they are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less, or the header row they give (<see cref="ExcelHeaderRow.At"/>) is not in the range or defined name read.</exception>
-	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>).</exception>
+	/// <exception cref="NotSupportedException">The sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidDataException">The sheet's part is missing, or the styles or shared strings can't be read or pass a limit.</exception>
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -246,7 +246,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="sheetIndex"/> is out of range, a limit of the options is 0 or less, or the header row they give (<see cref="ExcelHeaderRow.At"/>) is not in the range or defined name read.</exception>
 	/// <exception cref="ArgumentException">The options choose a sheet of their own (a table, a defined name, or a range that names its sheet), or are not valid.</exception>
-	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>).</exception>
+	/// <exception cref="NotSupportedException">The sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidDataException">The sheet's part is missing, or the styles or shared strings can't be read or pass a limit.</exception>
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -262,7 +262,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	/// <exception cref="ArgumentException">The sheet is another workbook's, the options choose a sheet of their own (a table, a defined name, or a range that names its sheet), or they are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less, or the header row they give (<see cref="ExcelHeaderRow.At"/>) is not in the range or defined name read.</exception>
-	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>).</exception>
+	/// <exception cref="NotSupportedException">The sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidDataException">The sheet's part is missing, or the styles or shared strings can't be read or pass a limit.</exception>
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -281,7 +281,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	/// <exception cref="ArgumentException">The options name no sheet, table or defined name of the workbook, or a defined name that is no block of cells, or are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">The options' sheet index is out of range, a limit is 0 or less, or the header row they give (<see cref="ExcelHeaderRow.At"/>) is not in the range or defined name read.</exception>
-	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the workbook has none, or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>).</exception>
+	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the workbook has none.</exception>
 	/// <exception cref="InvalidDataException">The sheet's part is missing, or the styles or shared strings can't be read or pass a limit.</exception>
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -298,7 +298,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	/// <exception cref="ArgumentException">The workbook has no sheet of that name, the options choose a sheet of their own, or they are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less, or the header row they give (<see cref="ExcelHeaderRow.At"/>) is not in the range or defined name read.</exception>
-	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>).</exception>
+	/// <exception cref="NotSupportedException">The sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidDataException">The sheet's part is missing, or the styles or shared strings can't be read or pass a limit.</exception>
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -318,7 +318,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="sheetIndex"/> is out of range, a limit of the options is 0 or less, or the header row they give (<see cref="ExcelHeaderRow.At"/>) is not in the range or defined name read.</exception>
 	/// <exception cref="ArgumentException">The options choose a sheet of their own (a table, a defined name, or a range that names its sheet), or are not valid.</exception>
-	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>).</exception>
+	/// <exception cref="NotSupportedException">The sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidDataException">The sheet's part is missing, or the styles or shared strings can't be read or pass a limit.</exception>
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
@@ -335,7 +335,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ObjectDisposedException">The workbook is disposed.</exception>
 	/// <exception cref="ArgumentException">The sheet is another workbook's, the options choose a sheet of their own (a table, a defined name, or a range that names its sheet), or they are not valid.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">A limit of the options is 0 or less, or the header row they give (<see cref="ExcelHeaderRow.At"/>) is not in the range or defined name read.</exception>
-	/// <exception cref="NotSupportedException">The sheet is not a worksheet, or the options read an <c>.xlsb</c>'s or an <c>.xls</c>'s formulas as text (<see cref="ExcelFormulas.FormulaText"/>).</exception>
+	/// <exception cref="NotSupportedException">The sheet is not a worksheet.</exception>
 	/// <exception cref="InvalidDataException">The sheet's part is missing, or the styles or shared strings can't be read or pass a limit.</exception>
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
