@@ -568,25 +568,31 @@ internal sealed class XlsWorkbook
 	/// <exception cref="InvalidDataException">The record isn't such a <c>BOF</c>.</exception>
 	private void CheckSheetBof(Biff8Records records, int type, ReadOnlySpan<byte> body)
 	{
-		var where = $"the substream of the sheet \"{current.Name}\" (its BoundSheet8's lbPlyPos), byte {current.Offset},";
 		if (type != Biff8Type.BeginOfFile)
 		{
-			throw RecordError.Create(records.Name, current.RecordOffset, $"{where} doesn't start with a BIFF8 BOF: its first record is of type 0x{type:X4}");
+			throw RecordError.Create(records.Name, current.RecordOffset, $"{Substream()} doesn't start with a BIFF8 BOF: its first record is of type 0x{type:X4}");
 		}
 
 		var bof = new Biff8Body(body, records, "a sheet's BOF");
 		var version = bof.ReadUInt16("version (vers)");
 		if (version != Biff8Type.Biff8Version)
 		{
-			throw RecordError.Create(records.Name, current.RecordOffset, $"{where} doesn't start with a BIFF8 BOF: its BOF is of version 0x{version:X4}");
+			throw RecordError.Create(records.Name, current.RecordOffset, $"{Substream()} doesn't start with a BIFF8 BOF: its BOF is of version 0x{version:X4}");
 		}
 
 		var kind = bof.ReadUInt16("substream's type (dt)");
 		if (kind is not (0x0010 or 0x0020 or 0x0040))
 		{
-			throw RecordError.Create(records.Name, current.RecordOffset, $"{where} starts with the BOF of a substream of type 0x{kind:X4}, not a worksheet's, chart's or macro sheet's");
+			throw RecordError.Create(records.Name, current.RecordOffset, $"{Substream()} starts with the BOF of a substream of type 0x{kind:X4}, not a worksheet's, chart's or macro sheet's");
 		}
 	}
+
+	/// <summary>
+	/// The sheet being walked's substream, for its errors: made only when one is thrown, so that an open of many sheets
+	/// allocates no message for each (step 18x's finding 1).
+	/// </summary>
+	/// <returns>The description, such as <c>the substream of the sheet "Data" (its BoundSheet8's lbPlyPos), byte 1234,</c>.</returns>
+	private string Substream() => $"the substream of the sheet \"{current.Name}\" (its BoundSheet8's lbPlyPos), byte {current.Offset},";
 
 	/// <summary>Lists a sheet, unless it is a VBA module: its kind by its type, and a worksheet's by its <c>WsBool</c>.</summary>
 	/// <param name="sheet">The sheet.</param>

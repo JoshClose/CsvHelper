@@ -199,7 +199,10 @@ internal static class Biff12Type
 /// <summary>
 /// Reads the fields of a BIFF12 record's body in order, each checked against the bytes the record has left: a field cut
 /// short, or a string longer than its record or than its type allows, throws <see cref="InvalidDataException"/> at the
-/// record (<see cref="Biff12Records.Error(string)"/>), before anything is allocated from its count.
+/// record (<see cref="Biff12Records.Error(string)"/>), before anything is allocated from its count. A string's count is
+/// named for its message (<c>field's length</c>) only when it throws, so that a read allocates nothing (step 18x's finding
+/// 1: the name was made for each string read, 56 bytes a text cell), through overloads of their own, so that the other
+/// readers, which every cell calls, keep the IL they had (step 18x's review, B1).
 /// </summary>
 internal ref struct Biff12Body
 {
@@ -265,7 +268,7 @@ internal ref struct Biff12Body
 	/// <param name="maxCharacters">The most characters the field can have.</param>
 	/// <returns>The string's UTF-16 bytes, in the body.</returns>
 	/// <exception cref="InvalidDataException">The count is past <paramref name="maxCharacters"/> or the record's bytes.</exception>
-	public ReadOnlySpan<byte> ReadCharacters(string field, int maxCharacters) => Characters(ReadUInt32(field + "'s length"), field, maxCharacters);
+	public ReadOnlySpan<byte> ReadCharacters(string field, int maxCharacters) => Characters(ReadLength(field), field, maxCharacters);
 
 	/// <summary>Reads a string (<c>XLWideString</c>), its lone surrogates made U+FFFD.</summary>
 	/// <param name="field">The field, for errors.</param>
@@ -281,10 +284,16 @@ internal ref struct Biff12Body
 	/// <exception cref="InvalidDataException">The count is past <paramref name="maxCharacters"/> or the record's bytes.</exception>
 	public string? ReadNullableString(string field, int maxCharacters = int.MaxValue)
 	{
-		var count = ReadUInt32(field + "'s length");
+		var count = ReadLength(field);
 
 		return count == uint.MaxValue ? null : Biff12Text.Decode(Characters(count, field, maxCharacters));
 	}
+
+	/// <summary>Reads a string's 4-byte count of characters, named for an error as the field's length (<c>name's length</c>).</summary>
+	/// <param name="field">The string's field, for errors.</param>
+	/// <returns>The count.</returns>
+	/// <exception cref="InvalidDataException">The record has fewer than 4 bytes left.</exception>
+	private uint ReadLength(string field) => BinaryPrimitives.ReadUInt32LittleEndian(Take(4, field, "'s length"));
 
 	/// <summary>Takes a string's characters, once its count is read.</summary>
 	/// <param name="count">The count of characters.</param>
@@ -312,6 +321,28 @@ internal ref struct Biff12Body
 		if (count > Remaining)
 		{
 			throw records.Error($"{record}'s {field} needs {count} bytes, and the record has {Remaining} left");
+		}
+
+		var bytes = body.Slice(position, (int)count);
+		position += (int)count;
+
+		return bytes;
+	}
+
+	/// <summary>
+	/// Takes the body's next bytes, a part of a field: <see cref="Take(long, string)"/>, the part joined to the field's name
+	/// only when the bytes are missing, for the string readers alone.
+	/// </summary>
+	/// <param name="count">The bytes.</param>
+	/// <param name="field">The field, for errors.</param>
+	/// <param name="part">The part of the field they are, for errors: <c>'s length</c>.</param>
+	/// <returns>The bytes, in the body.</returns>
+	/// <exception cref="InvalidDataException">The record has fewer bytes left.</exception>
+	private ReadOnlySpan<byte> Take(long count, string field, string part)
+	{
+		if (count > Remaining)
+		{
+			throw records.Error($"{record}'s {field}{part} needs {count} bytes, and the record has {Remaining} left");
 		}
 
 		var bytes = body.Slice(position, (int)count);

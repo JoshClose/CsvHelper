@@ -25,13 +25,40 @@ namespace CsvHelper.Excel.Aot;
 /// <see cref="ExcelStrings.Shared"/> and read back through the reader's chunks of shared strings; with hidden rows, which
 /// <see cref="ExcelReaderOptions.SkipHiddenRows"/> skips by a raw search; stored (<see cref="CompressionLevel.NoCompression"/>);
 /// and read under a <see cref="ExcelReaderOptions.MaxUncompressedSize"/> that trips in a worker of <c>ParallelEnumerate</c>.
-/// And Phase 10's step 18: corpus workbooks embedded as resources, the encrypted ones read through their passwords
-/// (<see cref="Embedded"/>).
+/// And Phase 10's step 18: corpus workbooks embedded as resources, the encrypted ones read through their passwords, and a
+/// plain <c>.xlsb</c> and <c>.xls</c> read with their formulas as text too (<see cref="Embedded"/>).
 /// </summary>
 internal static class Program
 {
 	/// <summary>Excel's export of <c>excel/basic.xlsx</c>'s <c>Data</c>, its first four rows and three columns, as its encrypted copies hold it.</summary>
 	private const string BasicRows = "Kind,Value,More\r\ntext,plain text,x\r\ninteger,42,\r\ndecimal,3.25,\r\n";
+
+	/// <summary>
+	/// Excel's export of <c>excel/text.xlsb</c>'s and <c>excel/text.xls</c>'s <c>Text!A32:B44</c> (the same in both, and in
+	/// <c>text.xlsx</c>'s): each formula's label, and its value.
+	/// </summary>
+	private const string TextRows =
+		"name,1\r\nquoted sheet,7\r\n3-D ref,21\r\n3-D range of sheets,#NAME?\r\nstructured,6\r\nstructured cols,13.5\r\nstructured headers,3\r\n" +
+		"structured all,4\r\nintersection,2\r\nunion,4\r\numinus,-1\r\nuplus,1\r\npercent op,0.01\r\n";
+
+	/// <summary>
+	/// <see cref="TextRows"/> with formulas as text, as <c>text.xlsx</c>'s twin stores them: a name, a quoted sheet, 3-D
+	/// references, a name joined to a reference by the range operator, structured references, the intersection and union
+	/// operators, the signs and <c>%</c>.
+	/// </summary>
+	private const string TextFormulas =
+		"name,=Rate*2\r\nquoted sheet,='Other Sheet'!A1\r\n3-D ref,=Data!A1+Data!$B$2\r\n3-D range of sheets,=SUM(Data:'Other Sheet'!A1)\r\n" +
+		"structured,=SUM(Orders[Qty])\r\nstructured cols,=SUM(Orders[[Qty]:[Price]])\r\nstructured headers,=COUNTA(Orders[#Headers])\r\nstructured all,=ROWS(Orders[#All])\r\n" +
+		"intersection,=K1:K2 K2:L2\r\nunion,\"=SUM((K1,K3))\"\r\numinus,=-K1\r\nuplus,=+K1\r\npercent op,=K1%\r\n";
+
+	/// <summary>
+	/// <see cref="TextFormulas"/> as <c>text.xls</c> holds them: its structured references as the ranges Excel saved them as
+	/// (the tests' listed differences, <c>FormulaTwinTests.XlsDifferences</c>), an <c>.xls</c> holding none.
+	/// </summary>
+	private const string TextXlsFormulas =
+		"name,=Rate*2\r\nquoted sheet,='Other Sheet'!A1\r\n3-D ref,=Data!A1+Data!$B$2\r\n3-D range of sheets,=SUM(Data:'Other Sheet'!A1)\r\n" +
+		"structured,=SUM(Data!$D$2:$D$4)\r\nstructured cols,=SUM(Data!$D$2:$E$4)\r\nstructured headers,=COUNTA(Data!$D$1:$F$1)\r\nstructured all,=ROWS(Data!$D$1:$F$4)\r\n" +
+		"intersection,=K1:K2 K2:L2\r\nunion,\"=SUM((K1,K3))\"\r\numinus,=-K1\r\nuplus,=+K1\r\npercent op,=K1%\r\n";
 
 	/// <summary>The start of the message of the exception a read past <see cref="ExcelReaderOptions.MaxUncompressedSize"/> throws in the sheet of lines.</summary>
 	private const string PastTheLimit = "Reading xl/worksheets/sheet1.xml takes the workbook past ExcelReaderOptions.MaxUncompressedSize";
@@ -51,8 +78,9 @@ internal static class Program
 	/// <summary>
 	/// The workbooks the app embeds (its csproj's <c>EmbeddedResource</c> items, by their corpus paths), each with its
 	/// password, if any, and what it reads as (<see cref="Embedded"/>): Phase 10's step 18p's four encrypted ones, three
-	/// copies of <c>excel/basic.xlsx</c>'s <c>Data</c> and Excel's one cell under its default password. Step 18x adds its
-	/// plain <c>.xlsb</c> and <c>.xls</c> as entries of no password, with their formulas' text.
+	/// copies of <c>excel/basic.xlsx</c>'s <c>Data</c> and Excel's one cell under its default password; and step 18x's plain
+	/// <c>excel/text.xlsb</c> and <c>excel/text.xls</c>, of no password, a block of their formulas read as values and as text,
+	/// so that the formula decompiler runs under NativeAOT in both layouts.
 	/// </summary>
 	private static readonly EmbeddedWorkbook[] EmbeddedWorkbooks =
 	[
@@ -60,6 +88,8 @@ internal static class Program
 		new("encrypted/libreoffice.xlsx", "secret", ExcelFileFormat.Xlsx, BasicRows),
 		new("encrypted/excel.xlsb", "secret", ExcelFileFormat.Xlsb, BasicRows),
 		new("encrypted/excel-velvet.xls", "VelvetSweatshop", ExcelFileFormat.Xls, "protected\r\n") { OpensWithout = true },
+		new("excel/text.xlsb", null, ExcelFileFormat.Xlsb, TextRows) { Range = "Text!A32:B44", FormulaCsv = TextFormulas },
+		new("excel/text.xls", null, ExcelFileFormat.Xls, TextRows) { Range = "Text!A32:B44", FormulaCsv = TextXlsFormulas },
 	];
 
 	/// <summary>Writes, checks and reads back the orders.</summary>
@@ -308,11 +338,11 @@ internal static class Program
 	/// <summary>
 	/// Phase 10's step 18 (recommendation 44 of the plan of steps 14 to 21): each embedded workbook
 	/// (<see cref="EmbeddedWorkbooks"/>) opened from its resource, with its password if it has one, its format checked, its
-	/// first rows read and converted to CSV as Excel exports them, and again with its formulas as text where the entry gives
-	/// them; and, for an encrypted one, a wrong password and none told apart by
+	/// first rows (or the block its entry gives) read and converted to CSV as Excel exports them, and again with its formulas
+	/// as text where the entry gives them; and, for an encrypted one, a wrong password and none told apart by
 	/// <see cref="ExcelPasswordException.PasswordGiven"/>, or opening, where Excel's default password encrypts the workbook.
 	/// So agile encryption's SHA-512, AES-256 and HMAC, standard encryption's SHA-1 and AES in ECB, an encrypted
-	/// <c>.xlsb</c>, and binary RC4's MD5 and RC4 run under NativeAOT.
+	/// <c>.xlsb</c>, binary RC4's MD5 and RC4, and the formula decompiler of both binary layouts run under NativeAOT.
 	/// </summary>
 	/// <param name="problems">Takes what doesn't read as it should.</param>
 	private static void Embedded(List<string> problems)
@@ -332,7 +362,7 @@ internal static class Program
 			var bytes = copy.ToArray();
 			var expected = embedded.Csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 			var columns = expected[0].Split(',').Length;
-			var area = new ExcelReaderOptions { Password = embedded.Password, Range = $"A1:{(char)('A' + columns - 1)}{expected.Length}", Csv = new CsvReaderOptions { HasHeader = false } };
+			var area = new ExcelReaderOptions { Password = embedded.Password, Range = embedded.Range ?? $"A1:{(char)('A' + columns - 1)}{expected.Length}", Csv = new CsvReaderOptions { HasHeader = false } };
 			try
 			{
 				using (var workbook = ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = embedded.Password }))
@@ -1113,11 +1143,17 @@ internal static class Program
 	/// <param name="Name">Its resource's name: its path in the corpus, such as <c>excel/encrypted.xlsx</c>.</param>
 	/// <param name="Password">Its password, or <see langword="null"/> for a workbook that isn't encrypted.</param>
 	/// <param name="Format">Its format.</param>
-	/// <param name="Csv">Its first sheet's first rows and columns, as Excel exports them to CSV.</param>
+	/// <param name="Csv">Its first sheet's first rows and columns, or the block its <see cref="Range"/> gives, as Excel exports them to CSV.</param>
 	private sealed record EmbeddedWorkbook(string Name, string? Password, ExcelFileFormat Format, string Csv)
 	{
 		/// <summary>The same rows converted with <see cref="ExcelFormulas.FormulaText"/>, or <see langword="null"/> when not checked.</summary>
 		public string? FormulaCsv { get; init; }
+
+		/// <summary>
+		/// The block read, with its sheet (<c>Text!A32:B44</c>), as <see cref="ExcelReaderOptions.Range"/> takes it; or
+		/// <see langword="null"/> for the first worksheet's from <c>A1</c>, as many rows and columns as <see cref="Csv"/> has.
+		/// </summary>
+		public string? Range { get; init; }
 
 		/// <summary>Whether it opens with no password and with a wrong one: Excel's default password encrypts it.</summary>
 		public bool OpensWithout { get; init; }

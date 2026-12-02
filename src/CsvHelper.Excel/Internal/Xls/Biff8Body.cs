@@ -9,7 +9,10 @@ namespace CsvHelper.Excel;
 /// <summary>
 /// Reads the fields of a BIFF8 record's body in order, each checked against the bytes the record has left: a field cut
 /// short, or a string longer than its record, throws <see cref="InvalidDataException"/> at the record
-/// (<see cref="Biff8Records.Error(string)"/>), before anything is allocated from its count.
+/// (<see cref="Biff8Records.Error(string)"/>), before anything is allocated from its count. A string's count and flags are
+/// named for their messages (<c>field's length</c>, <c>field's flags</c>) only when they throw, so that a read allocates
+/// nothing (step 18x's finding 1: the name was made for each string read, 48 bytes a text cell), through overloads of
+/// their own, so that the other readers, which every cell calls, keep the IL they had (step 18x's review, B1).
 /// </summary>
 internal ref struct Biff8Body
 {
@@ -81,7 +84,7 @@ internal ref struct Biff8Body
 	/// <exception cref="InvalidDataException">The flags byte or the characters are past the record.</exception>
 	public ReadOnlySpan<byte> ReadCharacters(int count, string field, out bool highByte)
 	{
-		highByte = (ReadByte(field + "'s flags") & 1) != 0;
+		highByte = (Take(1, field, "'s flags")[0] & 1) != 0;
 
 		return Take(highByte ? 2L * count : count, field);
 	}
@@ -92,7 +95,7 @@ internal ref struct Biff8Body
 	/// <exception cref="InvalidDataException">The string is past the record.</exception>
 	public string ReadShortString(string field)
 	{
-		var count = ReadByte(field + "'s length");
+		var count = Take(1, field, "'s length")[0];
 		var bytes = ReadCharacters(count, field, out var high);
 
 		return Biff8Text.Decode(bytes, high);
@@ -115,6 +118,28 @@ internal ref struct Biff8Body
 
 		return bytes;
 	}
+
+	/// <summary>
+	/// Takes the body's next bytes, a part of a field: <see cref="Take(long, string)"/>, the part joined to the field's name
+	/// only when the bytes are missing, for the string readers alone.
+	/// </summary>
+	/// <param name="count">The bytes.</param>
+	/// <param name="field">The field, for errors.</param>
+	/// <param name="part">The part of the field they are, for errors: <c>'s flags</c> or <c>'s length</c>.</param>
+	/// <returns>The bytes, in the body.</returns>
+	/// <exception cref="InvalidDataException">The record has fewer bytes left.</exception>
+	private ReadOnlySpan<byte> Take(long count, string field, string part)
+	{
+		if (count > Remaining)
+		{
+			throw records.Error($"{record}'s {field}{part} needs {count} bytes, and the record has {Remaining} left");
+		}
+
+		var bytes = body.Slice(position, (int)count);
+		position += (int)count;
+
+		return bytes;
+	}
 }
 
 /// <summary>
@@ -122,6 +147,8 @@ internal ref struct Biff8Body
 /// <see cref="Biff8Records.TryReadContinued"/> hands out, never joined into a buffer of its own: a field runs on from one
 /// record's body into the next one's, but a string's characters, which start again after a flags byte at each record's start
 /// (Latin-1 or UTF-16 by its bit 0), as [MS-XLS] 2.5.293 says. Every read is checked against the bytes the chain has left.
+/// A string's count and flags are named for their messages only when they throw, through overloads of their own
+/// (step 18x's finding 1 and its review, B1).
 /// </summary>
 internal ref struct ContinuedReader
 {
@@ -325,11 +352,30 @@ internal ref struct ContinuedReader
 	/// <exception cref="InvalidDataException">The string is past the records.</exception>
 	public string ReadUnicodeString(string field)
 	{
-		var count = ReadUInt16(field + "'s length");
-		var high = (ReadByte(field + "'s flags") & 1) != 0;
+		var count = ReadUInt16(field, "'s length");
+		var high = (ReadByte(field, "'s flags") & 1) != 0;
 
 		return ReadString(count, high, field);
 	}
+
+	/// <summary>Reads a byte of a field, from the next <c>Continue</c> when the body before has none left, the part joined to the field's name only when it is missing.</summary>
+	/// <param name="field">The field, for errors.</param>
+	/// <param name="part">The part of the field it is, for errors: <c>'s flags</c> or <c>'s length</c>.</param>
+	/// <returns>The value.</returns>
+	/// <exception cref="InvalidDataException">The records have no byte left.</exception>
+	private byte ReadByte(string field, string part)
+	{
+		NextPiece(field, 1, part);
+
+		return chain[position++];
+	}
+
+	/// <summary>Reads a 2-byte unsigned integer of a field, its bytes in one body or two, the part joined to the field's name only when one is missing.</summary>
+	/// <param name="field">The field, for errors.</param>
+	/// <param name="part">The part of the field it is, for errors: <c>'s length</c>.</param>
+	/// <returns>The value.</returns>
+	/// <exception cref="InvalidDataException">The records have fewer than 2 bytes left.</exception>
+	private ushort ReadUInt16(string field, string part) => (ushort)(ReadByte(field, part) | (ReadByte(field, part) << 8));
 
 	/// <summary>Moves into the next body when the one being read has no byte left.</summary>
 	/// <param name="field">The field being read, for errors.</param>
@@ -342,6 +388,28 @@ internal ref struct ContinuedReader
 			if (pieceEnd >= chain.Length)
 			{
 				throw records.Error($"{record}'s {field} needs {needed} more bytes, and the record and its Continue records have none left");
+			}
+
+			position = pieceEnd + Biff8Records.HeaderSize;
+			pieceEnd = position + BinaryPrimitives.ReadUInt16LittleEndian(chain.Slice(pieceEnd + 2));
+		}
+	}
+
+	/// <summary>
+	/// Moves into the next body when the one being read has no byte left, for a part of a field: <see cref="NextPiece(string, long)"/>,
+	/// the part joined to the field's name only when there is no next body, for the string readers alone.
+	/// </summary>
+	/// <param name="field">The field being read, for errors.</param>
+	/// <param name="needed">The bytes the field still needs, for errors.</param>
+	/// <param name="part">The part of the field being read, for errors: <c>'s flags</c> or <c>'s length</c>.</param>
+	/// <exception cref="InvalidDataException">There is no next body.</exception>
+	private void NextPiece(string field, long needed, string part)
+	{
+		while (position == pieceEnd)
+		{
+			if (pieceEnd >= chain.Length)
+			{
+				throw records.Error($"{record}'s {field}{part} needs {needed} more bytes, and the record and its Continue records have none left");
 			}
 
 			position = pieceEnd + Biff8Records.HeaderSize;

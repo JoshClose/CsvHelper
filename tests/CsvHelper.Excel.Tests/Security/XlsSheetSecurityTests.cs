@@ -310,14 +310,14 @@ public class XlsSheetSecurityTests
 			return allocated;
 		}
 
-		// The least of several reads of each size, a pause before each, until two in a row agree, the large size first
-		// (SettledAllocation, step 18p's review): on .NET 8 the unoptimized code of the budget's charge and the merged fill
-		// allocates 256 bytes a row until the runtime tiers it up, which takes time, not reads, so the test failed run alone;
-		// and another test's collection can trim the array pool the window is rented from, and a read that rents its 64 KB
-		// window anew counts it (65,560 bytes more for 20,000 rows under the budget, once, in the merge's run of CI's chunked
-		// step).
-		var (large, _) = SettledAllocation.Settled(() => AllocatedFor(20000));
-		var (small, _) = SettledAllocation.Settled(() => AllocatedFor(2000));
+		// The least of several reads of each size, a pause before each, until two in a row agree, the large size first, after
+		// the small size settled once as a warm-up, and again in up to four rounds while the two differ
+		// (SettledAllocation.Compared; step 18p's review, and step 18x's finding 8): on .NET 8 the unoptimized code of the
+		// budget's charge and the merged fill allocates 256 bytes a row until the runtime tiers it up, which takes time, not
+		// reads, so the test failed run alone; and another test's collection can trim the array pool the window is rented
+		// from, and a read that rents its 64 KB window anew counts it (65,560 bytes more for 20,000 rows under the budget,
+		// once, in the merge's run of CI's chunked step).
+		var ((large, _), (small, _), _) = SettledAllocation.Compared(() => AllocatedFor(20000), () => AllocatedFor(2000), 16 * 1024);
 #if NET
 		Assert.True(large - small < 16 * 1024, $"{path}: {small} bytes for 2,000 rows, {large} for 20,000");
 #endif

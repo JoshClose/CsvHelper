@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CsvHelper.Excel.Tests.Biff;
 using CsvHelper.Excel.Tests.Package;
 using CsvHelper.Excel.Tests.Xls;
@@ -227,20 +228,45 @@ public class XlsSecurityTests
 	[InlineData(true)]
 	public async Task OpensAHundredThousandSheetsAndNamesInSeconds(bool async)
 	{
+		// A ceiling only: a cheap quadratic passes it, which OpensSheetsAndNamesInTimeThatGrowsAsTheirCount catches.
 		const int Count = 100_000;
-		var sheets = Enumerable.Range(0, Count).Select(i => ("S" + i, 0, 0)).ToList();
-		var globals = new XlsGlobals(sheets)
-		{
-			Externals = Concat(XlsBook.Record(Biff8Type.SupportingBook, XlsBook.SelfBook(Count)), XlsBook.Record(Biff8Type.ExternSheet, XlsBook.ExternSheets((0, 0, 0)))),
-			// A name's scope is 2 bytes: the names scoped to the first 65,535 sheets in turn.
-			Names = [.. Enumerable.Range(0, Count).Select(i => XlsBook.Name(0, (i % ushort.MaxValue) + 1, "N" + i, XlsBook.Ref3d(0, 0, 0)))],
-		};
-		var sheet = XlsBook.EmptySheet();
-		var stream = XlsBook.Stream(globals, [.. Enumerable.Repeat(sheet, Count)]);
-		using var source = await TimedAsync("many", () => XlsBook.OpenAsync(XlsBook.Compound(stream), async), TimeSpan.FromSeconds(60));
+		using var source = await TimedAsync("many", () => XlsBook.OpenAsync(ScaleWorkbook(Count), async), TimeSpan.FromSeconds(60));
 
 		Assert.Equal(Count, source.Sheets.Count);
 		Assert.Equal(Count, source.DefinedNames.Count);
+	}
+
+	[Fact]
+	public async Task OpensSheetsAndNamesInTimeThatGrowsAsTheirCount()
+	{
+		// Step 18x's review, R1, as the .xlsb's (XlsbSecurityTests): the scale test's workbook at 12,500 and at 100,000 sheets
+		// and names, each open the least of three after a full collection, the small one opened once before to warm up, the
+		// collections' pauses during an open taken out of its time on .NET (on .NET Framework, which doesn't count them, the
+		// bound is 40): linear time grows about 8 times, a search of the sheets for each name's scope (some 3 x 10^9 steps at
+		// 100,000) far more. The bound of 20 is over twice linear's, for a host whose large opens run slow against the small
+		// ones, seconds apart, alone in TimedCollection; the machine's speed cancels in the ratio. One mode: the open is the
+		// same.
+		const int Count = 100_000;
+		var small = ScaleWorkbook(Count / 8);
+		var large = ScaleWorkbook(Count);
+		await OpenTimeAsync(small);
+		var few = TimeSpan.MaxValue;
+		var many = TimeSpan.MaxValue;
+		for (var i = 0; i < 3; i++)
+		{
+			few = Min(few, await OpenTimeAsync(small));
+			many = Min(many, await OpenTimeAsync(large));
+		}
+
+		var ratio = many.TotalMilliseconds / Math.Max(few.TotalMilliseconds, 0.001);
+#if NET
+		const double MostGrowth = 20;
+#else
+		const double MostGrowth = 40;
+#endif
+		Assert.True(ratio < MostGrowth, $"The open grows faster than the sheets and names: {few.TotalMilliseconds:N0} ms at {Count / 8:N0}, {many.TotalMilliseconds:N0} ms at {Count:N0}, {ratio:N1} times.");
+
+		static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
 	}
 
 	[Theory]
@@ -483,6 +509,47 @@ public class XlsSecurityTests
 		}
 
 		return await task;
+	}
+
+	/// <summary>
+	/// The scale tests' workbook: empty worksheets and as many names, each a 3-D reference to the first sheet, scoped to the
+	/// first 65,535 sheets in turn (a name's scope is 2 bytes).
+	/// </summary>
+	/// <param name="count">The sheets and names.</param>
+	/// <returns>The compound file's bytes.</returns>
+	private static byte[] ScaleWorkbook(int count)
+	{
+		var sheets = Enumerable.Range(0, count).Select(i => ("S" + i, 0, 0)).ToList();
+		var globals = new XlsGlobals(sheets)
+		{
+			Externals = Concat(XlsBook.Record(Biff8Type.SupportingBook, XlsBook.SelfBook(count)), XlsBook.Record(Biff8Type.ExternSheet, XlsBook.ExternSheets((0, 0, 0)))),
+			Names = [.. Enumerable.Range(0, count).Select(i => XlsBook.Name(0, (i % ushort.MaxValue) + 1, "N" + i, XlsBook.Ref3d(0, 0, 0)))],
+		};
+		var sheet = XlsBook.EmptySheet();
+
+		return XlsBook.Compound(XlsBook.Stream(globals, [.. Enumerable.Repeat(sheet, count)]));
+	}
+
+	/// <summary>Opens a workbook synchronously after a full collection, and checks its sheets.</summary>
+	/// <param name="workbook">The compound file's bytes.</param>
+	/// <returns>The time the open took, its disposal left out, and on .NET the collections' pauses during it.</returns>
+	private static async Task<TimeSpan> OpenTimeAsync(byte[] workbook)
+	{
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		GC.Collect();
+#if NET
+		var paused = GC.GetTotalPauseDuration();
+#endif
+		var timer = Stopwatch.StartNew();
+		using var source = await XlsBook.OpenAsync(workbook, false);
+		var elapsed = timer.Elapsed;
+#if NET
+		elapsed -= GC.GetTotalPauseDuration() - paused;
+#endif
+		Assert.Equal(source.DefinedNames.Count, source.Sheets.Count);
+
+		return elapsed;
 	}
 
 	/// <summary>The bytes the current thread has allocated, on .NET; 0 on .NET Framework, which doesn't count them.</summary>

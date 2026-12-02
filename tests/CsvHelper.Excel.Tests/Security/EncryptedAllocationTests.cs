@@ -12,11 +12,13 @@ namespace CsvHelper.Excel.Tests.Security;
 /// password and read through the public API to the end of its sheet, after its first record, through a reader's buffer of
 /// 4 KB, so that both sizes fill it many times past the measure's start. The packages decrypt segment by segment as the
 /// sheet's part inflates, and the <c>.xls</c> record by record as it is read: neither may allocate by the segment or the
-/// record. Each size's allocation is the least of several reads, a pause before each, until two in a row agree
-/// (<see cref="SettledAllocation.Settled"/>), the large size first: on .NET 8 the read path's unoptimized code allocates
-/// 256 bytes a row of the binary formats until the runtime tiers it up, which takes time, not reads (step 18p's review,
-/// B1); and another test's collection can trim the array pool a window is rented from (plan:13214). The test runs alone
-/// (<see cref="TimedCollection"/>). Measured on .NET, where a thread's allocations are counted; not on .NET Framework.
+/// record. Each size's allocation is the least of several reads, a pause before each, until two in a row agree, the large
+/// size first, after the small size settled once as a warm-up, and measured again, up to four rounds, while the two differ
+/// (<see cref="SettledAllocation.Compared"/>): on .NET 8 the read path's unoptimized code allocates 256 bytes a row of the
+/// binary formats until the runtime tiers it up, which takes time, not reads (step 18p's review, B1), and on a loaded
+/// machine can allocate the same in three reads in a row (step 18x's finding 8); and another test's collection can trim the
+/// array pool a window is rented from (plan:13214). The test runs alone (<see cref="TimedCollection"/>). Measured on .NET,
+/// where a thread's allocations are counted; not on .NET Framework.
 /// </summary>
 /// <param name="output">Shows each kind's allocation.</param>
 [Collection(TimedCollection.Name)]
@@ -60,13 +62,12 @@ public class EncryptedAllocationTests(ITestOutputHelper output)
 		var small = Workbook(kind, 2000);
 		var large = Workbook(kind, 20000);
 		Assert.True(large.Length > 5 * small.Length, $"{small.Length} bytes for 2,000 rows, {large.Length} for 20,000");
-		var (many, manyReads) = SettledAllocation.Settled(() => AllocatedFor(large, 20000));
-		var (few, fewReads) = SettledAllocation.Settled(() => AllocatedFor(small, 2000));
+		var ((many, manyReads), (few, fewReads), rounds) = SettledAllocation.Compared(() => AllocatedFor(large, 20000), () => AllocatedFor(small, 2000), Tolerance);
 #if NET
-		output.WriteLine($"{kind}: {few:N0} bytes for 2,000 rows ({small.Length:N0} bytes, {fewReads} reads), {many:N0} for 20,000 ({large.Length:N0} bytes, {manyReads} reads)");
+		output.WriteLine($"{kind}: {few:N0} bytes for 2,000 rows ({small.Length:N0} bytes, {fewReads} reads), {many:N0} for 20,000 ({large.Length:N0} bytes, {manyReads} reads), round {rounds}");
 		Assert.True(many - few < Tolerance, $"{kind}: {few:N0} bytes for 2,000 rows, {many:N0} for 20,000");
 #else
-		output.WriteLine($"{kind}: read at 2,000 and 20,000 rows; allocation not measured on .NET Framework ({fewReads} and {manyReads} reads)");
+		output.WriteLine($"{kind}: read at 2,000 and 20,000 rows; allocation not measured on .NET Framework ({fewReads} and {manyReads} reads, {rounds} round)");
 #endif
 	}
 
