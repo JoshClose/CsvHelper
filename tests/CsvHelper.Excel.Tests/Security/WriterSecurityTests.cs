@@ -63,8 +63,14 @@ public class WriterSecurityTests(ITestOutputHelper output)
 	/// </summary>
 	private const int Slack = MiB;
 
-	/// <summary>The longest a chunk's deflate waits at its gate (<see cref="ChunkGate"/>) before it goes on and the test fails: only a gate that is wrong waits that long.</summary>
-	private static readonly TimeSpan GateLimit = TimeSpan.FromSeconds(30);
+	/// <summary>
+	/// The longest a chunk's deflate waits at its gate (<see cref="ChunkGate"/>) while the test hands the writer nothing more,
+	/// before it goes on and the test fails: only a gate that is wrong holds a writer that long. It counts from the last
+	/// text handed, not from the chunk's first poll, since a loaded machine may run the writer slowly but on, and it allows
+	/// for a host the machine barely runs at all for a while: CI's net8.0 host once ran every test 25 times slower for
+	/// minutes, and a chunk of the first test it ran waited out the 30 seconds this limit was then, from its first poll.
+	/// </summary>
+	private static readonly TimeSpan GateLimit = TimeSpan.FromMinutes(2);
 
 	/// <summary>The threads a chunked sheet's stage has at most in the chunked tests: 4, or the suite mode's (<see cref="TestThreads"/>), which sizes their sheets.</summary>
 	private static readonly int StageThreadsAtMost = Math.Max(4, TestThreads.Count);
@@ -529,7 +535,7 @@ public class WriterSecurityTests(ITestOutputHelper output)
 	/// <param name="gate">The gate of its chunks, which recorded the stages its chunked parts made.</param>
 	private static void AssertReleased(ExcelWorkbookWriter workbook, ChunkGate gate)
 	{
-		Assert.False(gate.TimedOut, $"A chunk waited at its gate for {GateLimit.TotalSeconds} seconds: the gate is wrong.");
+		Assert.False(gate.TimedOut, $"{gate.TimeoutMessage}: the gate is wrong.");
 		Assert.Equal((0, 0), (workbook.Package.Zip.RentedBuffers, workbook.Package.Zip.HeldSegments));
 		Assert.All(gate.Stages.SelectMany(s => ((ThreadedDeflateStage)s).StartedThreads()), t => Assert.False(t.IsAlive, $"The stage's thread {t.Name} is alive after the workbook was disposed."));
 	}
@@ -616,8 +622,9 @@ public class WriterSecurityTests(ITestOutputHelper output)
 	/// would deflate nothing until the end, and its lag would be the sheet's. It doesn't deadlock: the writer waits only
 	/// with the stage full, its oldest chunk <c>s</c> and the <c>ChunksPerThread × threads - 1</c> after it cut, so it has
 	/// been handed more than <c>s + ChunksPerThread × threads - 1</c> chunks (the text handed falls short of the XML by
-	/// the rows' tags, far less than a chunk). A gate polls every millisecond, and goes on after <see cref="GateLimit"/>,
-	/// noting it (<see cref="TimedOut"/>). Set before the first part.
+	/// the rows' tags, far less than a chunk). A gate polls every millisecond, and goes on once the test has handed nothing
+	/// more for <see cref="GateLimit"/>, noting it (<see cref="TimedOut"/>, <see cref="TimeoutMessage"/>), and from then on
+	/// every gate is open. Set before the first part.
 	/// </summary>
 	private sealed class ChunkGate
 	{
@@ -633,8 +640,11 @@ public class WriterSecurityTests(ITestOutputHelper output)
 		/// <summary>Whether every byte has been handed, so that every chunk may deflate.</summary>
 		private volatile bool open;
 
-		/// <summary>Whether a chunk waited past <see cref="GateLimit"/>.</summary>
+		/// <summary>Whether a chunk waited past <see cref="GateLimit"/> with nothing more handed.</summary>
 		private volatile bool timedOut;
+
+		/// <summary>How the chunk that timed out waited, for the failure's message; <see langword="null"/> while none has.</summary>
+		private volatile string? timeout;
 
 		/// <summary>Gates a workbook's chunks, before its first part.</summary>
 		/// <param name="workbook">The workbook's writer.</param>
@@ -657,8 +667,11 @@ public class WriterSecurityTests(ITestOutputHelper output)
 		/// <summary>The stages the workbook's chunked parts made.</summary>
 		public List<DeflateStage> Stages => stages;
 
-		/// <summary>Whether a chunk waited past <see cref="GateLimit"/>, which only a wrong gate does.</summary>
+		/// <summary>Whether a chunk waited past <see cref="GateLimit"/> with nothing more handed, which only a wrong gate does.</summary>
 		public bool TimedOut => timedOut;
+
+		/// <summary>How the chunk that timed out waited: its sequence number, how long, and the gate's state; <see langword="null"/> while none has.</summary>
+		public string? TimeoutMessage => timeout;
 
 		/// <summary>Counts text handed to the writer: before the call that takes it.</summary>
 		/// <param name="bytes">The text's bytes of XML.</param>
@@ -670,17 +683,36 @@ public class WriterSecurityTests(ITestOutputHelper output)
 		/// <summary>
 		/// Waits on a stage's thread until chunk <paramref name="sequence"/> may deflate. It reads the stage's
 		/// <see cref="DeflateStage.MustWait"/> without the stage's lock, a count the writing thread changes: a stale read
-		/// only puts the chunk off to the next poll, while the writer waits with the count fixed.
+		/// only puts the chunk off to the next poll, while the writer waits with the count fixed. The limit counts from the
+		/// last change of the text handed: while the writer takes items it isn't held, however slowly it runs, and a wrong
+		/// gate holds it with nothing more handed. Once a chunk has timed out, every gate is open, so that a wrong gate
+		/// costs the test <see cref="GateLimit"/> once rather than for each chunk.
 		/// </summary>
 		/// <param name="stage">The stage.</param>
 		/// <param name="sequence">The chunk's sequence number.</param>
 		private void Wait(DeflateStage stage, long sequence)
 		{
 			var waited = Stopwatch.StartNew();
-			while (!open && !(stage.MustWait && Interlocked.Read(ref handed) >= (sequence + (DeflateSizes.ChunksPerThread * stage.Threads) - 1) * chunkSize))
+			var still = Stopwatch.StartNew();
+			var seen = Interlocked.Read(ref handed);
+			while (!open && !timedOut)
 			{
-				if (waited.Elapsed > GateLimit)
+				var now = Interlocked.Read(ref handed);
+				var needed = (sequence + (DeflateSizes.ChunksPerThread * stage.Threads) - 1) * chunkSize;
+				var full = stage.MustWait;
+				if (full && now >= needed)
 				{
+					return;
+				}
+
+				if (now != seen)
+				{
+					seen = now;
+					still.Restart();
+				}
+				else if (still.Elapsed > GateLimit)
+				{
+					timeout = $"Chunk {sequence} waited at its gate {waited.Elapsed.TotalSeconds:N1} seconds, the last {GateLimit.TotalSeconds} with nothing more handed ({now:N0} bytes, of {needed:N0}; the stage {(full ? "full" : "not full")}, at {stage.Threads} threads)";
 					timedOut = true;
 
 					return;
