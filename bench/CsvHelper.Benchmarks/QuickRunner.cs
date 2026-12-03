@@ -61,7 +61,7 @@ public static class QuickRunner
 				};
 
 				Console.WriteLine($"== {name} ({bytes / 1e6:F1} MB) ==");
-				foreach (var group in methods.GroupBy(x => x.Category))
+				foreach (var group in methods.Where(x => FormatsAttribute.RunsOn(x.Method, instance)).GroupBy(x => x.Category))
 				{
 					double? baseline = null;
 					foreach (var (method, category) in group.OrderByDescending(x => x.Method.GetCustomAttribute<BenchmarkAttribute>()!.Baseline))
@@ -110,8 +110,13 @@ public static class QuickRunner
 					excelWriter.KeepWritten = true;
 				}
 
+				if (instance is ICsvKeeper keeper)
+				{
+					keeper.KeepCsv = true;
+				}
+
 				Console.WriteLine($"== {name} ==");
-				var methods = type.GetMethods().Where(m => m.GetCustomAttribute<BenchmarkAttribute>() is not null)
+				var methods = type.GetMethods().Where(m => m.GetCustomAttribute<BenchmarkAttribute>() is not null && FormatsAttribute.RunsOn(m, instance))
 					.GroupBy(m => m.GetCustomAttribute<BenchmarkCategoryAttribute>()?.Categories.FirstOrDefault() ?? "");
 				foreach (var group in methods)
 				{
@@ -129,6 +134,7 @@ public static class QuickRunner
 						{
 							WriteBenchmarkBase writer => $"{result} bytes, content hash {Fnv(writer.Written):X16}",
 							ExcelWriteBenchmarkBase excel => Describe(excel.ReadBack()),
+							ICsvKeeper csv when group.Key == "ToCsv" => DescribeByValue(csv.KeptCsv),
 							_ => Describe(result),
 						};
 
@@ -277,6 +283,55 @@ public static class QuickRunner
 		null => "null",
 		_ => result.ToString() ?? "",
 	};
+
+	/// <summary>
+	/// Describes a CSV by value, for <see cref="ICsvKeeper"/>'s conversions: its records' count and a hash of their fields,
+	/// each that reads as a number (<see cref="NumberStyles.Float"/>, invariant) as that number, so that two notations of one
+	/// number (<c>5.74471429257873E-2</c> and <c>0.0574471429257873</c>) hash alike and two numbers don't; the other fields
+	/// as their text.
+	/// </summary>
+	/// <param name="csv">The CSV's UTF-8 bytes.</param>
+	/// <returns>The description.</returns>
+	internal static string DescribeByValue(byte[] csv)
+	{
+		var h = 14695981039346656037UL;
+		var records = 0L;
+		using var reader = CsvReader.Create(new MemoryStream(csv, writable: false), new CsvReaderOptions { HasHeader = false });
+		while (reader.Read())
+		{
+			records++;
+			for (var i = 0; i < reader.FieldCount; i++)
+			{
+				foreach (var c in Number(reader.GetString(i)))
+				{
+					h = (h ^ c) * 1099511628211UL;
+				}
+
+				h = (h ^ 0xFFFF) * 1099511628211UL;
+			}
+
+			h = (h ^ 0xFFFE) * 1099511628211UL;
+		}
+
+		return $"{records} records, by value hash {h:X16}";
+
+		// A number's one text: a decimal's without trailing zeros, else a double's shortest round trip; a field that isn't
+		// one as it is.
+		static string Number(string field)
+		{
+			if (decimal.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact))
+			{
+				return exact.ToString("G29", CultureInfo.InvariantCulture);
+			}
+
+			if (double.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+			{
+				return value.ToString("R", CultureInfo.InvariantCulture);
+			}
+
+			return field;
+		}
+	}
 
 	/// <summary>
 	/// Describes orders read with records at fault left out, as the import's and <c>GetRecords</c>' skipping give them, so

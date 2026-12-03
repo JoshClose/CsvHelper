@@ -1,6 +1,4 @@
 using System.Buffers.Binary;
-using CsvHelper.Excel.Tests.Compound;
-using CsvHelper.Excel.Tests.Package;
 using static CsvHelper.Excel.Tests.Biff.BiffBuilder;
 
 namespace CsvHelper.Excel.Tests.Biff;
@@ -10,9 +8,13 @@ namespace CsvHelper.Excel.Tests.Biff;
 /// bodies of the globals' records (<c>BOF</c>, <c>BoundSheet8</c>, <c>Format</c>, <c>XF</c>, <c>SupBook</c>,
 /// <c>ExternSheet</c>, <c>ExternName</c>, <c>Lbl</c>, the <c>SST</c> split into <c>Continue</c>s), a name's tokens in BIFF8's
 /// layout, and a whole <c>Workbook</c> stream of globals and sheets' substreams (<see cref="Stream(XlsGlobals, byte[][])"/>),
-/// in a compound file as Excel saves one (<see cref="Compound"/>).
+/// in a compound file as Excel saves one.
 /// </summary>
-internal static class XlsBook
+/// <remarks>
+/// This file is its record half, which the benchmarks link (Phase 10's step 19); the compound file with Excel's property
+/// sets (<c>Compound</c>) and the sources opened with xUnit's checks are the suite's half, <c>XlsBook.Suite.cs</c>.
+/// </remarks>
+internal static partial class XlsBook
 {
 	/// <summary>The type of a BIFF8 <c>BOF</c>'s substream: the globals.</summary>
 	public const int Globals = 0x0005;
@@ -213,17 +215,30 @@ internal static class XlsBook
 	}
 
 	/// <summary>
-	/// The shared strings as Excel writes them: an <c>SST</c> with its counts, then each string (<c>XLUnicodeRichExtendedString</c>:
-	/// its count, its flags, its runs' and phonetic bytes' counts when it has them, its characters, its runs, its phonetic
-	/// data), cut into <c>Continue</c>s of at most <paramref name="maxBody"/> bytes; a string's characters cut between two
-	/// records go on after a flags byte, the other fields with none.
+	/// The shared strings: an <c>SST</c> with its counts, then each string (<c>XLUnicodeRichExtendedString</c>: its count,
+	/// its flags, its runs' and phonetic bytes' counts when it has them, its characters, its runs, its phonetic data), cut
+	/// into <c>Continue</c>s of at most <paramref name="maxBody"/> bytes; a string's characters cut between two records go on
+	/// after a flags byte, the other fields with none. By default each record is filled and any field may be cut, a string's
+	/// header (its count, flags and counts) too, which the reader takes and Excel's files never hold. With
+	/// <paramref name="wholeStrings"/>, Excel's own rule: a string that fits whole in a record but not in the room left
+	/// starts a <c>Continue</c>, so that only a string longer than a record is cut, in its characters.
 	/// </summary>
+	/// <remarks>
+	/// Excel's rule is read from its saves in the corpus: the six <c>display/*.xls</c> Excel 365 saved end an <c>SST</c>
+	/// record 1 to 10 bytes short of 8,224 when the next string (9 to 17 bytes whole) doesn't fit, and start that string in
+	/// the next <c>Continue</c>; none of their strings is cut. <c>excel/legacy.xls</c> and
+	/// <c>excel/basic.xls</c> cut only their 32,767-character string, which starts in the room left and is cut in its
+	/// characters four times. <c>WritesTheSharedStringsAsExcelDoes</c> rebuilds all eight <c>SST</c>s byte for byte. A long
+	/// string whose header and first character don't fit in the room left starts a <c>Continue</c> here, as no header is
+	/// cut; no Excel file shows that case.
+	/// </remarks>
 	/// <param name="strings">The strings, each with its rich text runs and phonetic bytes, and whether it is written as UTF-16.</param>
 	/// <param name="maxBody">The most bytes of a record's body.</param>
 	/// <param name="unique">The strings the SST says it has (<c>cstUnique</c>); by default as many as are given.</param>
 	/// <param name="total">The cells the SST says use them (<c>cstTotal</c>); by default as many as are given.</param>
+	/// <param name="wholeStrings">Whether a string that fits in a record is kept whole in one, as Excel keeps it.</param>
 	/// <returns>The records' bytes.</returns>
-	public static byte[] SharedStrings(IReadOnlyList<SstString> strings, int maxBody = MaxExcelBody, int? unique = null, int? total = null)
+	public static byte[] SharedStrings(IReadOnlyList<SstString> strings, int maxBody = MaxExcelBody, int? unique = null, int? total = null, bool wholeStrings = false)
 	{
 		var records = new List<List<byte>> { new(Concat(Int32(total ?? strings.Count), Int32(unique ?? strings.Count))) };
 		void Put(byte[] bytes)
@@ -243,6 +258,15 @@ internal static class XlsBook
 		{
 			var wide = text.Utf16 ?? text.Text.Any(c => c > 0xFF);
 			var flags = (byte)((wide ? 1 : 0) | (text.Runs > 0 ? 0x08 : 0) | (text.Phonetic > 0 ? 0x04 : 0));
+			// Its header (count, flags and the counts it has) with its first character, and its whole size.
+			var header = 3 + (text.Runs > 0 ? 2 : 0) + (text.Phonetic > 0 ? 4 : 0) + (text.Text.Length == 0 ? 0 : wide ? 2 : 1);
+			var whole = 3 + (text.Runs > 0 ? 2 : 0) + (text.Phonetic > 0 ? 4 : 0) + (text.Text.Length * (wide ? 2 : 1)) + (4 * text.Runs) + text.Phonetic;
+			var room = maxBody - records[records.Count - 1].Count;
+			if (wholeStrings && (whole <= maxBody ? whole > room : header > room))
+			{
+				records.Add([]);
+			}
+
 			Put(UInt16(text.Text.Length));
 			Put([flags]);
 			if (text.Runs > 0)
@@ -369,59 +393,6 @@ internal static class XlsBook
 	/// <returns>The substream's bytes.</returns>
 	public static byte[] EmptySheet(bool dialog = false) =>
 		Substream(Worksheet, Record(Biff8Type.SheetFlags, UInt16(dialog ? 0x04D1 : 0x04C1)), Record(Biff8Type.Window2, new byte[18]));
-
-	/// <summary>A compound file of a <c>Workbook</c> stream, and the property sets Excel writes beside it.</summary>
-	/// <param name="workbook">The stream.</param>
-	/// <returns>The file's bytes.</returns>
-	public static byte[] Compound(byte[] workbook) =>
-		new TestCompoundFile().Add("Workbook", workbook).Add(Compounds.SummaryInformation, new byte[4096]).Add(Compounds.DocumentSummaryInformation, new byte[4096]).ToArray();
-
-	/// <summary>Opens a compound file's workbook as an <c>.xls</c>'s source, unwired from the open's dispatch until step 13.</summary>
-	/// <param name="file">The compound file's bytes.</param>
-	/// <param name="async">Whether to read asynchronously.</param>
-	/// <param name="options">The open's options, or <see langword="null"/> for the defaults.</param>
-	/// <param name="windowSize">The size the records' windows start at: their default, or small, so that small streams refill.</param>
-	/// <param name="decryptors">Makes a decryptor for each stream's records, or <see langword="null"/>.</param>
-	/// <param name="keys">What the decryptors share, which the source owns from its load (<see cref="XlsSource.LoadAsync"/>), or <see langword="null"/>.</param>
-	/// <returns>The source, which owns the compound file.</returns>
-	public static async Task<XlsSource> OpenAsync(
-		byte[] file, bool async, ExcelReaderOptions? options = null, int windowSize = Biff8Records.DefaultSize, Func<IBiff8Decryptor>? decryptors = null,
-		IDisposable? keys = null)
-	{
-		var settings = options ?? ExcelReaderOptions.Default;
-		var compound = await Compounds.OpenAsync(file, async, settings.Limits);
-		try
-		{
-			Assert.True(compound.TryFindStream(CompoundFile.RootId, "Workbook", out var stream));
-
-			return await Packages.Run(async, a => XlsSource.LoadAsync(compound, stream, settings, a, CancellationToken.None, windowSize, decryptors, keys));
-		}
-		catch
-		{
-			compound.Dispose();
-
-			throw;
-		}
-	}
-
-	/// <summary>Opens a corpus file as an <c>.xls</c>'s source.</summary>
-	/// <param name="file">The file, relative to the corpus folder, such as <c>excel/legacy.xls</c>.</param>
-	/// <param name="async">Whether to read asynchronously.</param>
-	/// <param name="options">The open's options, or <see langword="null"/> for the defaults.</param>
-	/// <param name="windowSize">The size the records' windows start at.</param>
-	/// <returns>The source.</returns>
-	public static Task<XlsSource> OpenFileAsync(string file, bool async, ExcelReaderOptions? options = null, int windowSize = Biff8Records.DefaultSize) =>
-		OpenAsync(File.ReadAllBytes(Corpus.CorpusFiles.PathOf(file)), async, options, windowSize);
-
-	/// <summary>Reads a corpus file's <c>Workbook</c> stream whole.</summary>
-	/// <param name="file">The file, relative to the corpus folder.</param>
-	/// <returns>The stream's bytes.</returns>
-	public static async Task<byte[]> WorkbookStreamAsync(string file)
-	{
-		using var compound = await Compounds.OpenAsync(File.ReadAllBytes(Corpus.CorpusFiles.PathOf(file)), false);
-
-		return await Compounds.ReadAsync(compound, "Workbook", false);
-	}
 
 	/// <summary>Each record of a <c>Workbook</c> stream, read as a BIFF8 dumper reads it: its offset, its type and its body.</summary>
 	/// <param name="stream">The stream's bytes.</param>

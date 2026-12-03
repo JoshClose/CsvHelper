@@ -687,6 +687,37 @@ public class XlsWorkbookTests
 	}
 
 	[Theory]
+	[InlineData("display/conditions.xls")]
+	[InlineData("display/dates.xls")]
+	[InlineData("display/elapsed.xls")]
+	[InlineData("display/fractions.xls")]
+	[InlineData("display/halves9.xls")]
+	[InlineData("display/sections.xls")]
+	[InlineData("excel/basic.xls")]
+	[InlineData("excel/legacy.xls")]
+	public async Task WritesTheSharedStringsAsExcelDoes(string file)
+	{
+		// Excel's rule for an SST's Continues (step 19x's review, R1), rebuilt byte for byte from what each string holds: the
+		// six display copies Excel 365 saved end a record short when the next string, which fits in a record, doesn't fit in
+		// the room left, and start it in the next Continue; legacy.xls and basic.xls cut only their 32,767-character string,
+		// in its characters, from the room left. The builder's default, every record filled, differs from the display copies.
+		var stream = await XlsBook.WorkbookStreamAsync(file);
+		var records = XlsBook.Records(stream).ToList();
+		var sst = records.FindIndex(r => r.Type == Biff8Type.SharedStrings);
+		var chain = records.Skip(sst).TakeWhile((r, i) => i == 0 || r.Type == Biff8Type.Continue).ToList();
+		var last = chain[chain.Count - 1];
+		var excel = stream.AsSpan(chain[0].Offset, last.Offset + 4 + last.Body.Length - chain[0].Offset).ToArray();
+		var (strings, total) = SstStrings(chain.Select(r => r.Body).ToList());
+
+		Assert.True(chain.Count > 1, $"{file}: one record");
+		Assert.Equal(excel, XlsBook.SharedStrings(strings, total: total, wholeStrings: true));
+		if (file.StartsWith("display/", StringComparison.Ordinal))
+		{
+			Assert.NotEqual(excel, XlsBook.SharedStrings(strings, total: total));
+		}
+	}
+
+	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
 	public async Task RefusesAnEncryptedStreamWithoutADecryptor(bool async)

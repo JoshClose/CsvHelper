@@ -58,22 +58,23 @@ public static class ExcelEncryptedData
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// Today, the corpus's own pairs, which their producers saved both ways: Excel 365's RC4 CryptoAPI with 128-bit keys
-	/// (68 KB) and LibreOffice's binary RC4 (24 KB). Their reads are mostly the open's fixed work.
+	/// The corpus's own pairs, which their producers saved both ways: Excel 365's RC4 CryptoAPI with 128-bit keys (68 KB) and
+	/// LibreOffice's binary RC4 (24 KB). Their reads are mostly the open's fixed work.
 	/// </para>
 	/// <para>
-	/// The closing window also wants the design's "RC4 CryptoAPI <c>.xls</c> against its plain twin" at the benchmarks' scale:
-	/// lane X's <c>.xls</c> copies of the bench data (65,535 records), each a line here, encrypted and cached by
-	/// <see cref="EncryptedXlsPath"/>, such as
-	/// <c>new("Orders", OrdersXlsPath, () =&gt; EncryptedXlsPath("orders-65535-cryptoapi-", TestEncryptor.ExcelXls, OrdersXlsPath)),</c>
-	/// with <c>OrdersXlsPath</c> lane X's cached copy's path, and the same with <see cref="TestEncryptor.LibreOfficeXls"/> for
-	/// binary RC4.
+	/// The design's "RC4 CryptoAPI <c>.xls</c> against its plain twin" at the benchmarks' scale: the <c>.xls</c> copy of the
+	/// orders (<see cref="ExcelBinaryData.OrdersXlsPath"/>, 65,535 records, a <c>Workbook</c> stream of about 16 MB) against
+	/// itself encrypted by <see cref="EncryptedXlsPath"/> with <see cref="TestEncryptor.ExcelXls"/> (<c>Orders</c>: RC4
+	/// CryptoAPI, 128-bit keys, Excel's) and with <see cref="TestEncryptor.LibreOfficeXls"/> (<c>OrdersLibreOffice</c>: binary
+	/// RC4), each cached under the key.
 	/// </para>
 	/// </remarks>
 	internal static IReadOnlyList<XlsPairSource> XlsPairs { get; } =
 	[
 		new("Excel", () => CorpusPath("excel/basic.xls"), () => CorpusPath("encrypted/excel.xls")),
 		new("LibreOffice", () => CorpusPath("libreoffice/typed.xls"), () => CorpusPath("encrypted/libreoffice.xls")),
+		new("Orders", ExcelBinaryData.OrdersXlsPath, () => EncryptedXlsPath("orders-65535-cryptoapi-", TestEncryptor.ExcelXls, ExcelBinaryData.OrdersXlsPath)),
+		new("OrdersLibreOffice", ExcelBinaryData.OrdersXlsPath, () => EncryptedXlsPath("orders-65535-rc4-", TestEncryptor.LibreOfficeXls, ExcelBinaryData.OrdersXlsPath)),
 	];
 
 	/// <summary>Writes every encrypted workbook the benchmarks read that the cache doesn't hold under this build's key.</summary>

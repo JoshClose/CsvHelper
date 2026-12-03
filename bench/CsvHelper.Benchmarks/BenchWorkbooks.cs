@@ -26,6 +26,7 @@ public static class BenchWorkbooks
 		ExcelDataGenerator.OrdersPath(ExcelDataGenerator.OrderRows);
 		ExcelDataGenerator.OrdersPath(100_000);
 		ExcelDataGenerator.OrdersWithErrorsPath(ExcelDataGenerator.OrderRows);
+		ExcelBinaryData.Ensure();
 		ExcelEncryptedData.Ensure();
 	}
 

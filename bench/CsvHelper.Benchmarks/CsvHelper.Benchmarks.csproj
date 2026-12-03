@@ -50,14 +50,27 @@
 		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Encryptor\TestEncryptor.cs" Link="Encryption\TestEncryptor.cs" />
 	</ItemGroup>
 
+	<!-- The record half of the tests' BIFF12 and BIFF8 builders, and their formulas' tokens (Phase 10's step 19), with which
+	     ExcelBinaryWorkbook writes the .xlsb and .xls copies of the benchmarks' data: the records the tests check against
+	     Excel's own files. -->
+	<ItemGroup>
+		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Biff\BiffBuilder.cs" Link="Biff\BiffBuilder.cs" />
+		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Biff\FormulaBuilder.cs" Link="Biff\FormulaBuilder.cs" />
+		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Biff\XlsBook.cs" Link="Biff\XlsBook.cs" />
+		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Biff\XlsbPackage.cs" Link="Biff\XlsbPackage.cs" />
+		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Biff\XlsbSheets.cs" Link="Biff\XlsbSheets.cs" />
+		<Compile Include="..\..\tests\CsvHelper.Excel.Tests\Biff\XlsSheets.cs" Link="Biff\XlsSheets.cs" />
+	</ItemGroup>
+
 	<!-- NCsvPerf's package assets data (see Data/README.md), read from the output folder. -->
 	<ItemGroup>
 		<None Include="Data\**" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
-	<!-- The source of the workbook generators and their data, whose hash keys the cache: a change to it writes the workbooks again. -->
+	<!-- The source of the workbook generators and their data, whose hash keys the cache: a change to it writes the workbooks again.
+	     Among them the binary copies' writer and data, and the record half of the BIFF builders they write with (Phase 10's step 19). -->
 	<ItemGroup>
-		<EmbeddedResource Include="ExcelDataGenerator.cs;ExcelTextWorkbook.cs;ExcelTypedWorkbook.cs;ExcelOrders.cs;OrderRecord.cs;ExcelReport.cs;ExcelReportWorkbook.cs" LogicalName="ExcelGenerator/%(Filename)%(Extension)" />
+		<EmbeddedResource Include="ExcelDataGenerator.cs;ExcelTextWorkbook.cs;ExcelTypedWorkbook.cs;ExcelOrders.cs;OrderRecord.cs;ExcelReport.cs;ExcelReportWorkbook.cs;ExcelBinaryWorkbook.cs;ExcelBinaryData.cs;..\..\tests\CsvHelper.Excel.Tests\Biff\BiffBuilder.cs;..\..\tests\CsvHelper.Excel.Tests\Biff\FormulaBuilder.cs;..\..\tests\CsvHelper.Excel.Tests\Biff\XlsBook.cs;..\..\tests\CsvHelper.Excel.Tests\Biff\XlsbPackage.cs;..\..\tests\CsvHelper.Excel.Tests\Biff\XlsbSheets.cs;..\..\tests\CsvHelper.Excel.Tests\Biff\XlsSheets.cs" LogicalName="ExcelGenerator/%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<!-- The encrypted workbooks' generator, and the tests' encryptor and compound file it writes them with (Phase 10's step

@@ -303,16 +303,18 @@ public class ExcelEncryptedLayoutRead
 
 /// <summary>
 /// An encrypted <c>.xls</c> against its plain twin (Phase 10's step 19): each pair of <see cref="ExcelEncryptedData.XlsPairs"/>
-/// opened and its first sheet read, every field as a string. Today the corpus's own files, which their producers saved both
-/// ways: <c>Excel</c>, the design's RC4 CryptoAPI file (Excel 365, 128-bit keys, 68 KB), and <c>LibreOffice</c>, binary RC4
-/// (24 KB). Their twins' records are the encrypted files' records, body for body, but for the <c>FilePass</c> and the offsets
-/// it moves (the corpus's twin relation), so the difference is the password's check (a few hashes, no spin) and the records'
-/// decryption.
+/// opened and its first sheet read, every field as a string. The corpus's own files, which their producers saved both ways:
+/// <c>Excel</c>, the design's RC4 CryptoAPI file (Excel 365, 128-bit keys, 68 KB), and <c>LibreOffice</c>, binary RC4
+/// (24 KB); and the <c>.xls</c> copy of the benchmarks' orders (65,535 records, lane X's half of step 19) encrypted by the
+/// tests' encryptor, <c>Orders</c> with Excel's RC4 CryptoAPI and <c>OrdersLibreOffice</c> with binary RC4. Their twins'
+/// records are the encrypted files' records, body for body, but for the <c>FilePass</c> and the offsets it moves (the
+/// corpus's twin relation, and the encryptor's), so the difference is the password's check (a few hashes, no spin) and the
+/// records' decryption.
 /// </summary>
 /// <remarks>
 /// The corpus's files are small, so each of their reads is mostly the open's fixed work: their ratios are small files'
-/// opens, and <see cref="ExcelXlsDecrypt"/> gives the decryption's rate over 16 MiB. The closing window wants lane X's
-/// <c>.xls</c> copies of the bench data (65,535 records) here too, each one line of <see cref="ExcelEncryptedData.XlsPairs"/>.
+/// opens, and <see cref="ExcelXlsDecrypt"/> gives the decryption's rate over 16 MiB. The orders' pairs are the design's
+/// "RC4 CryptoAPI <c>.xls</c> against its plain twin" at the benchmarks' scale, the read's decryption beside its other work.
 /// </remarks>
 [MemoryDiagnoser]
 public class ExcelEncryptedXlsRead
