@@ -844,7 +844,10 @@ public class CellConversionTests
 			while (reader.Read())
 			{
 				var text = texts[index++];
-				var expected = RoundSignificant(decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture), digits);
+
+				// At Excel's 15 digits a text halfway rounds as its double does (CellRoundingTests), and otherwise as decimal
+				// arithmetic on the text.
+				var expected = digits == 15 ? Fifteen(text) : RoundSignificant(decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture), digits);
 				Assert.True(expected == reader.Parse<decimal>(0), $"{text} at {digits} digits: {expected} read as {reader.Parse<decimal>(0)}");
 				var whole = expected == decimal.Truncate(expected) && expected >= long.MinValue && expected <= long.MaxValue;
 				Assert.True(whole == reader.TryParse<long>(0, out var number), $"{text} at {digits} digits as long");
@@ -932,6 +935,17 @@ public class CellConversionTests
 	/// <summary>The shortest text of the serial of <paramref name="day"/> plus <paramref name="milliseconds"/>.</summary>
 	private static string Serial(long day, long milliseconds) =>
 		((day * 86_400_000 + milliseconds) / 86_400_000.0).ToString("R", CultureInfo.InvariantCulture);
+
+	/// <summary>A number's text rounded to 15 significant digits as its double is, by <see cref="ExactRounding"/>.</summary>
+	/// <param name="text">The text.</param>
+	/// <returns>The rounded number.</returns>
+	private static decimal Fifteen(string text)
+	{
+		Assert.True(CsvParse.TryDouble(Encoding.ASCII.GetBytes(text), CultureInfo.InvariantCulture, out var value));
+		var (significand, exponent) = ExactRounding.Round(value, 15);
+
+		return decimal.Parse(ExactRounding.Text(value < 0, significand, exponent), NumberStyles.Float, CultureInfo.InvariantCulture);
+	}
 
 	/// <summary>Rounds to <paramref name="digits"/> significant digits, half away from zero, with decimal arithmetic.</summary>
 	private static decimal RoundSignificant(decimal value, int digits)

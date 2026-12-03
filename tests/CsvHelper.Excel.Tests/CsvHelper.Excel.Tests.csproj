@@ -96,6 +96,11 @@
 		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\StagingFolder.cs" Link="Corpus\StagingFolder.cs" />
 	</ItemGroup>
 
+	<!-- Core's tests' reference of a double rounded by its exact value, for the rounding of numbers read from every format. -->
+	<ItemGroup>
+		<Compile Include="..\CsvHelper.Tests\ExactRounding.cs" Link="Conversion\ExactRounding.cs" />
+	</ItemGroup>
+
 	<!-- The benchmarks' workbook writers of text and of the report, and NCsvPerf's data, for the tests that check the writers
 	     against Excel's files. -->
 	<ItemGroup>

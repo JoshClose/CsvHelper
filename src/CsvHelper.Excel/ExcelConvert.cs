@@ -24,7 +24,7 @@ namespace CsvHelper.Excel;
 /// <para>
 /// Each field is the text <see cref="CsvReader.GetString(int)"/> gets, copied without a string: text as stored;
 /// numbers to <see cref="ExcelReaderOptions.SignificantDigits"/>, 15 by default, as Excel shows them, so that
-/// <c>0.30000000000000004</c> is <c>0.3</c>; dates and times in ISO 8601 (<c>2024-01-15</c>,
+/// <c>0.30000000000000004</c> is <c>0.3</c> in every format; dates and times in ISO 8601 (<c>2024-01-15</c>,
 /// <c>2024-01-15T10:30:00</c>, <c>10:30:00</c>); durations as <c>[h]:mm:ss</c>; booleans as <c>TRUE</c> and
 /// <c>FALSE</c>; errors as <see cref="ExcelReaderOptions.ErrorCells"/> says; and formulas as their saved values, or their
 /// text with <see cref="ExcelFormulas.FormulaText"/>. A number, date, duration or boolean cell is written as a value of its

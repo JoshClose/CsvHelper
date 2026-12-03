@@ -39,6 +39,22 @@ internal static class CsvCells
 	// The digits of a number that conversions keep: more than the 28 of decimal's significant digits, and Excel's 17.
 	private const int MaxDigits = 40;
 
+	// The significant digits Excel keeps of a number, to which a number cell rounds as its double does (RoundCell).
+	private const int ExcelDigits = 15;
+
+	// The power of ten of a number's last digit that Number.Read reads exactly, either way: far past every type's range (a
+	// double's 10^308 and 10^-324, decimal's 10^28), so a number past it reads as at it, with room left for the arithmetic
+	// on it. The exponent of a rounded text written with more digits than MaxExponentDigits keeps the stored text.
+	private const int MaxExponent = 1 << 30;
+
+	// The most digits of an exponent that TryRound writes: 10^9 is below MaxExponent by more than the digits Number holds.
+	private const int MaxExponentDigits = 9;
+
+	// The value of an exponent's digits past which Number.Read adds no more of them: no text can offset it back to within
+	// MaxExponent, since a span holds fewer than 2^31 digits. The double parser, FastFloat, saturates the same way, at
+	// 2^28.
+	private const long SaturatedExponent = 1L << 32;
+
 	private const string Hidden = " (IncludeValuesInExceptions is off, so its value is not shown)";
 
 	// Days from 0001-01-01: to the day before serial 1 of the 1900 date system, to the day that serial 61 and later count
@@ -190,6 +206,8 @@ internal static class CsvCells
 	/// in the stored text's notation (with an exponent when it has one, its letter, an explicit <c>+</c> and its number of
 	/// digits kept), and without zeros at the end of a fraction. So to 15 digits <c>0.30000000000000004</c> is <c>0.3</c>,
 	/// <c>1234567.8910000001</c> is <c>1234567.891</c> and <c>1.2345678901234568E+17</c> is <c>1.23456789012346E+17</c>.
+	/// At Excel's 15 digits, a text exactly halfway rounds as its double does (<see cref="RoundCell"/>): the shortest text
+	/// <c>9.615446724749845</c> is <c>9.61544672474984</c>, as Excel's <c>9.6154467247498445</c> of the same double is.
 	/// </summary>
 	/// <param name="s">The stored text of the cell (UTF-8).</param>
 	/// <param name="keep">The significant digits to keep, at least 1.</param>
@@ -197,8 +215,9 @@ internal static class CsvCells
 	/// <param name="length">The length of the text.</param>
 	/// <returns>
 	/// Whether the number was rounded; <see langword="false"/>, and the stored text stands, for a number of
-	/// <paramref name="keep"/> significant digits or fewer, for text that is not a number, and for rounded text longer
-	/// than <paramref name="destination"/> (which can be one byte longer than the stored text, for a carry).
+	/// <paramref name="keep"/> significant digits or fewer, for text that is not a number, for rounded text longer
+	/// than <paramref name="destination"/> (which can be one byte longer than the stored text, for a carry), and for a
+	/// number whose exponent would have more than 9 digits, far past every type's range.
 	/// </returns>
 	public static bool TryRound(ReadOnlySpan<byte> s, int keep, Span<byte> destination, out int length)
 	{
@@ -217,7 +236,7 @@ internal static class CsvCells
 			return false;
 		}
 
-		number.Round(keep);
+		RoundCell(ref number, s, keep);
 		number.TrimZeros();
 		var e = s.IndexOfAny((byte)'e', (byte)'E');
 
@@ -355,7 +374,7 @@ internal static class CsvCells
 			return Failure.Text;
 		}
 
-		number.Round(keep);
+		RoundCell(ref number, s, keep);
 		number.TrimZeros();
 		if (number.Count == 0)
 		{
@@ -445,7 +464,7 @@ internal static class CsvCells
 
 		if (significantDigits is { } keep)
 		{
-			number.Round(keep);
+			RoundCell(ref number, s, keep);
 		}
 
 		number.TrimZeros();
@@ -1014,17 +1033,28 @@ internal static class CsvCells
 	/// <param name="stored">The stored exponent after its letter, such as <c>+17</c> or <c>-05</c>.</param>
 	/// <param name="destination">Receives the text.</param>
 	/// <param name="length">The length of the text.</param>
-	/// <returns>Whether the text fits <paramref name="destination"/>.</returns>
+	/// <returns>
+	/// Whether the text fits <paramref name="destination"/> and its exponent has at most <see cref="MaxExponentDigits"/>
+	/// digits.
+	/// </returns>
 	private static bool TryWriteExponent(ref Number number, byte letter, ReadOnlySpan<byte> stored, Span<byte> destination, out int length)
 	{
 		length = 0;
 		var count = number.Count;
 		var exponent = number.Exponent + count - 1;
+		var digits = Digits(Math.Abs((long)exponent));
+
+		// Past every type's range, where Number reads a number as at MaxExponent: the stored text stands.
+		if (digits > MaxExponentDigits)
+		{
+			return false;
+		}
+
 		var signed = stored.Length > 0 && stored[0] is (byte)'+' or (byte)'-';
 		var plus = signed && stored[0] == (byte)'+';
 		var storedDigits = stored.Slice(signed ? 1 : 0);
 		var padded = storedDigits.Length > 1 && storedDigits[0] == (byte)'0';
-		var width = Math.Max(Digits(Math.Abs((long)exponent)), padded ? storedDigits.Length : 1);
+		var width = Math.Max(digits, padded ? storedDigits.Length : 1);
 		var needed = (number.Negative ? 1 : 0) + count + (count > 1 ? 1 : 0) + 1 + (exponent < 0 || plus ? 1 : 0) + width;
 		if (needed > destination.Length)
 		{
@@ -1112,6 +1142,90 @@ internal static class CsvCells
 	}
 
 	/// <summary>
+	/// Rounds a number cell's digits to <paramref name="keep"/> significant digits, half away from zero by its text, as
+	/// <see cref="Number.Round"/> does; but at Excel's 15 digits a text exactly halfway (the digits past the 15th a 5 and
+	/// zeros) rounds as the double it holds does (<see cref="RoundsHalfUp"/>). So a number rounds once, from its double's
+	/// exact value, whatever text holds it: an <c>.xlsb</c>'s and an <c>.xls</c>'s shortest text, which can be the halfway
+	/// point that its double lies above or below, and an <c>.xlsx</c>'s 17 digits.
+	/// </summary>
+	/// <param name="number">The digits read from the text, more than <paramref name="keep"/> of them or not.</param>
+	/// <param name="s">The text they were read from.</param>
+	/// <param name="keep">The significant digits to keep, at least 1.</param>
+	/// <remarks>
+	/// The text's other digits round as the double does: a double's shortest text, and a correctly rounded text of 17
+	/// digits, rounded at the 16th digit or before, lie on the same side of each halfway point as the double, but for a text
+	/// that is the point itself. So only that text asks the double: a shortest text of 16 digits ending in 5, about one
+	/// double of full precision in twenty, and a 17-digit text ending in 50, about one in a hundred. Any other number costs
+	/// this method one test of its digit at <paramref name="keep"/>, and one in ten, whose digit there is a 5, one call to
+	/// see the digits after it. At other counts than 15, which Excel doesn't round to, the text's rule stands; so it does
+	/// for a text whose digits past the 16th aren't all 0, whose side of the half they tell (for a double's 17 digits, the
+	/// double's side). For a text not taken from its double that can differ from Excel: <c>7.6760829033465651</c> rounds up
+	/// by its digits, where Excel, reading the double whose 17 digits are <c>7.6760829033465647</c>, shows
+	/// <c>7.67608290334656</c>.
+	/// </remarks>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static void RoundCell(ref Number number, ReadOnlySpan<byte> s, int keep)
+	{
+		if (keep == ExcelDigits && keep < number.Count && number.Digits[keep] == 5 && !RoundsHalfUp(ref number, s))
+		{
+			number.Truncate(keep);
+
+			return;
+		}
+
+		number.Round(keep);
+	}
+
+	/// <summary>
+	/// Whether a number whose 16th significant digit is a 5 rounds up to Excel's 15 digits as the double its text holds
+	/// does: up when a digit past the 5 isn't 0, as the text says; when the digits are exactly halfway, up only when the
+	/// double's exact value is above the half (<see cref="ExactDecimal.Compare(double, ulong, int)"/>), and a double that
+	/// is exactly the half down, toward zero, as Excel takes a double to 15 digits (CsvHelper.Excel's displayed text,
+	/// <c>Digits.Of</c>). A text past a double's range, which no double holds, keeps the text's rule: up. For 15 digits
+	/// only: the half, 16 digits, is a <see cref="ulong"/>.
+	/// </summary>
+	/// <param name="number">The digits read from the text, more than 15 of them, the 16th a 5.</param>
+	/// <param name="s">The text they were read from.</param>
+	/// <returns>Whether the digits round up.</returns>
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static bool RoundsHalfUp(ref Number number, ReadOnlySpan<byte> s)
+	{
+		if (number.Inexact)
+		{
+			return true;
+		}
+
+		for (var i = ExcelDigits + 1; i < number.Count; i++)
+		{
+			if (number.Digits[i] != 0)
+			{
+				return true;
+			}
+		}
+
+		if (!CsvParse.TryDouble(s, CultureInfo.InvariantCulture, out var value))
+		{
+			return true;
+		}
+
+		var magnitude = Math.Abs(value);
+		if (!(magnitude > 0) || double.IsInfinity(magnitude))
+		{
+			return true;
+		}
+
+		// The half: the kept digits and the 5, as an integer of 16 digits, and the power of ten of the 5, which the digit
+		// reader and the double parser read alike; a decimal far from its double compares by its size.
+		var half = 0UL;
+		for (var i = 0; i <= ExcelDigits; i++)
+		{
+			half = (half * 10) + number.Digits[i];
+		}
+
+		return ExactDecimal.Compare(magnitude, half, number.Exponent + number.Count - 1 - ExcelDigits) > 0;
+	}
+
+	/// <summary>
 	/// The significant digits of a number in invariant form (<c>-1.5E-05</c>): the number is
 	/// <c>Digits[0..Count)</c> times <c>10^Exponent</c>, with no leading zeros, and is negative when <see cref="Negative"/> is set.
 	/// </summary>
@@ -1143,7 +1257,12 @@ internal static class CsvCells
 		/// <summary>Whether digits past the room for them that were not zero were dropped, so the digits are less than the number.</summary>
 		public bool Inexact { get; private set; }
 
-		/// <summary>Reads <c>[+-]digits[.digits][(e|E)[+-]digits]</c>, with at least one digit before the exponent.</summary>
+		/// <summary>
+		/// Reads <c>[+-]digits[.digits][(e|E)[+-]digits]</c>, with at least one digit before the exponent: the grammar of
+		/// the double parser, <see cref="FastFloat"/>. The power of ten is exact, its digits' offset and its exponent's
+		/// digits however many there are (<c>0.</c>, a million zeros and <c>1E+1000004</c> is 1000), up to <see cref="MaxExponent"/> either
+		/// way; a number past it, far beyond every type's range, reads as at it.
+		/// </summary>
 		/// <param name="s">The text.</param>
 		/// <returns>Whether all of <paramref name="s"/> has that form.</returns>
 		public bool Read(ReadOnlySpan<byte> s)
@@ -1187,11 +1306,11 @@ internal static class CsvCells
 				}
 
 				var start = i;
-				var exponent = 0;
+				var exponent = 0L;
 				for (; i < s.Length && IsDigit(s[i]); i++)
 				{
-					// Far past any type's range; more digits change nothing.
-					if (exponent < 100_000)
+					// Saturates where no digits' offset can bring it back: more digits change nothing.
+					if (exponent < SaturatedExponent)
 					{
 						exponent = (exponent * 10) + (s[i] - '0');
 					}
@@ -1202,7 +1321,9 @@ internal static class CsvCells
 					return false;
 				}
 
-				Exponent += negative ? -exponent : exponent;
+				// The digits' offset is exact (a span's length bounds it), and so is their sum up to MaxExponent.
+				var total = Exponent + (negative ? -exponent : exponent);
+				Exponent = total > MaxExponent ? MaxExponent : total < -MaxExponent ? -MaxExponent : (int)total;
 			}
 
 			return i == s.Length;
@@ -1255,6 +1376,15 @@ internal static class CsvCells
 			Digits[0] = 1;
 			Exponent += Count;
 			Count = 1;
+		}
+
+		/// <summary>Keeps <paramref name="keep"/> significant digits and drops the rest: rounds them down, toward zero.</summary>
+		/// <param name="keep">The digits to keep, from 0 to <see cref="Count"/>.</param>
+		public void Truncate(int keep)
+		{
+			Inexact = false;
+			Exponent += Count - keep;
+			Count = keep;
 		}
 
 		/// <summary>Moves trailing zeros into the exponent.</summary>

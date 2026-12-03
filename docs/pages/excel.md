@@ -160,8 +160,10 @@ Text cells read as CSV fields do, in the reader's culture. The table's text is a
 format; [`Text = Formatted`](#displayed-text) reads text as Excel shows it, and the other targets read the same.
 
 - **Numbers.** Excel often stores 17 significant digits where it shows 15: `=0.1+0.2` is `0.30000000000000004`.
-  `decimal` and integer targets round a number to 15 significant digits, half away from zero, as Excel shows it, so
-  that it reads as `0.3`; `SignificantDigits` sets the digits (1 to 28), and `null` reads the stored number exactly.
+  `decimal` and integer targets round a number to 15 significant digits as Excel shows it, so that it reads as `0.3`:
+  by its double's exact value, which a stored text exactly halfway can't tell, and a double exactly halfway toward zero.
+  So an `.xlsx`, an `.xlsb` and an `.xls` holding the same number read it alike. `SignificantDigits` sets the digits (1
+  to 28; other counts round the stored text half away from zero), and `null` reads the stored number exactly.
   `double` and `float` targets and text are never rounded.
 - **Dates and times.** A number is a date when its format is one: the built-in date formats, and format codes with
   date or time tokens. A duration format (`[h]:mm:ss`) makes it a duration, whose text is `36:00:00`. Excel's 1900 date

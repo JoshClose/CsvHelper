@@ -36,12 +36,6 @@ internal readonly struct Digits
 	/// <summary>The smallest normal double: Excel holds a smaller one as 0 (5E-324 shows <c>0</c>, its <c>Value2</c> 0).</summary>
 	private const double MinNormal = 2.2250738585072014E-308;
 
-	/// <summary>The 32-bit words of the integers the exact comparison multiplies: 1,280 bits, past the 841 it needs.</summary>
-	private const int Words = 40;
-
-	/// <summary>5^13, the largest power of five in 32 bits.</summary>
-	private const uint FivePower13 = 1_220_703_125;
-
 	/// <summary>The powers of ten that fit in a <see cref="ulong"/>.</summary>
 	private static readonly ulong[] Powers =
 	[
@@ -105,7 +99,7 @@ internal readonly struct Digits
 		var kept = significand / Powers[dropped];
 		var rest = significand % Powers[dropped];
 		var half = 5 * Powers[dropped - 1];
-		if (rest > half || (rest == half && IsAbove(abs, significand, last)))
+		if (rest > half || (rest == half && ExactDecimal.Compare(abs, significand, last) > 0))
 		{
 			kept++;
 		}
@@ -272,168 +266,5 @@ internal readonly struct Digits
 		}
 
 		exponent = integerDigits - 1 - first + power;
-	}
-
-	/// <summary>Whether a double is above a decimal, exactly: <c>c × 2^e</c> against <c>m × 10^k</c>, in integers on the stack.</summary>
-	/// <param name="value">The double, positive and finite.</param>
-	/// <param name="decimalSignificand">The decimal's significand, below 10^17.</param>
-	/// <param name="decimalExponent">The decimal's power of ten, of its last digit.</param>
-	/// <returns>Whether the double is greater.</returns>
-	private static bool IsAbove(double value, ulong decimalSignificand, int decimalExponent)
-	{
-		var bits = (ulong)BitConverter.DoubleToInt64Bits(value);
-		var biased = (int)(bits >> 52) & 0x7FF;
-		var fraction = bits & 0x000F_FFFF_FFFF_FFFFUL;
-		var binarySignificand = biased == 0 ? fraction : fraction | (1UL << 52);
-		var binaryExponent = (biased == 0 ? 1 : biased) - 1075;
-
-		// c × 2^e against m × 5^k × 2^k: the power of five goes to the side whose exponent is positive, then the smaller
-		// power of two is taken from both.
-		Span<uint> left = stackalloc uint[Words];
-		Span<uint> right = stackalloc uint[Words];
-		var leftLength = Set(left, binarySignificand);
-		var rightLength = Set(right, decimalSignificand);
-		if (decimalExponent >= 0)
-		{
-			rightLength = MultiplyByPowerOfFive(right, rightLength, decimalExponent);
-		}
-		else
-		{
-			leftLength = MultiplyByPowerOfFive(left, leftLength, -decimalExponent);
-		}
-
-		if (binaryExponent > decimalExponent)
-		{
-			leftLength = ShiftLeft(left, leftLength, binaryExponent - decimalExponent);
-		}
-		else if (decimalExponent > binaryExponent)
-		{
-			rightLength = ShiftLeft(right, rightLength, decimalExponent - binaryExponent);
-		}
-
-		return Compare(left, leftLength, right, rightLength) > 0;
-	}
-
-	/// <summary>Sets an integer of words to a <see cref="ulong"/>.</summary>
-	/// <param name="words">The words, least significant first.</param>
-	/// <param name="value">The value.</param>
-	/// <returns>How many words it takes: 0 for zero.</returns>
-	private static int Set(Span<uint> words, ulong value)
-	{
-		words[0] = (uint)value;
-		words[1] = (uint)(value >> 32);
-
-		return words[1] != 0 ? 2 : words[0] != 0 ? 1 : 0;
-	}
-
-	/// <summary>Multiplies an integer of words by a power of five.</summary>
-	/// <param name="words">The words, least significant first.</param>
-	/// <param name="length">How many words it takes.</param>
-	/// <param name="power">The power, 0 or more.</param>
-	/// <returns>How many words the product takes.</returns>
-	private static int MultiplyByPowerOfFive(Span<uint> words, int length, int power)
-	{
-		for (; power >= 13; power -= 13)
-		{
-			length = Multiply(words, length, FivePower13);
-		}
-
-		var factor = 1u;
-		for (; power > 0; power--)
-		{
-			factor *= 5;
-		}
-
-		return Multiply(words, length, factor);
-	}
-
-	/// <summary>Multiplies an integer of words by a word.</summary>
-	/// <param name="words">The words, least significant first.</param>
-	/// <param name="length">How many words it takes.</param>
-	/// <param name="factor">The factor.</param>
-	/// <returns>How many words the product takes.</returns>
-	private static int Multiply(Span<uint> words, int length, uint factor)
-	{
-		var carry = 0UL;
-		for (var i = 0; i < length; i++)
-		{
-			var product = ((ulong)words[i] * factor) + carry;
-			words[i] = (uint)product;
-			carry = product >> 32;
-		}
-
-		if (carry != 0)
-		{
-			words[length++] = (uint)carry;
-		}
-
-		return length;
-	}
-
-	/// <summary>Shifts an integer of words left by some bits.</summary>
-	/// <param name="words">The words, least significant first.</param>
-	/// <param name="length">How many words it takes.</param>
-	/// <param name="bits">The bits, 1 or more.</param>
-	/// <returns>How many words the result takes.</returns>
-	private static int ShiftLeft(Span<uint> words, int length, int bits)
-	{
-		if (length == 0)
-		{
-			return 0;
-		}
-
-		var whole = bits / 32;
-		var part = bits % 32;
-		if (part == 0)
-		{
-			for (var i = length - 1; i >= 0; i--)
-			{
-				words[i + whole] = words[i];
-			}
-		}
-		else
-		{
-			words[length + whole] = words[length - 1] >> (32 - part);
-			for (var i = length - 1; i > 0; i--)
-			{
-				words[i + whole] = (words[i] << part) | (words[i - 1] >> (32 - part));
-			}
-
-			words[whole] = words[0] << part;
-			length++;
-		}
-
-		words.Slice(0, whole).Clear();
-		length += whole;
-		while (length > 0 && words[length - 1] == 0)
-		{
-			length--;
-		}
-
-		return length;
-	}
-
-	/// <summary>Compares two integers of words.</summary>
-	/// <param name="left">The first, least significant word first.</param>
-	/// <param name="leftLength">How many words it takes, without leading zeros.</param>
-	/// <param name="right">The second.</param>
-	/// <param name="rightLength">How many words it takes, without leading zeros.</param>
-	/// <returns>Less than 0, 0 or more than 0, as the first is less, equal or greater.</returns>
-	private static int Compare(ReadOnlySpan<uint> left, int leftLength, ReadOnlySpan<uint> right, int rightLength)
-	{
-		if (leftLength != rightLength)
-		{
-			return leftLength - rightLength;
-		}
-
-		for (var i = leftLength - 1; i >= 0; i--)
-		{
-			if (left[i] != right[i])
-			{
-				return left[i] < right[i] ? -1 : 1;
-			}
-		}
-
-		return 0;
 	}
 }

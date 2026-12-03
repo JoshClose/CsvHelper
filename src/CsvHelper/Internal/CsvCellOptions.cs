@@ -22,7 +22,9 @@ internal sealed record CsvCellOptions
 
 	/// <summary>
 	/// The significant digits that <see cref="decimal"/> and integer targets round a number to, half away from zero, as
-	/// Excel displays numbers (15); <see langword="null"/> reads the stored text exactly.
+	/// Excel displays numbers (15); <see langword="null"/> reads the stored text exactly. At 15 only, a stored text exactly
+	/// halfway rounds as the double it holds does, by its exact value, and a double exactly halfway toward zero, as Excel
+	/// takes a double to 15 digits, so that a double's shortest text and its 17 digits round alike.
 	/// </summary>
 	/// <exception cref="ArgumentOutOfRangeException">The value is not from 1 to 28, or null.</exception>
 	public int? SignificantDigits

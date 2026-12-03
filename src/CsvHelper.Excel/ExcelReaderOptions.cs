@@ -215,13 +215,30 @@ public sealed record ExcelReaderOptions
 	public ExcelErrorCells ErrorCells { get; init; } = ExcelErrorCells.Text;
 
 	/// <summary>
-	/// The significant digits that <see cref="decimal"/> and integer targets round a number cell to, half away from zero,
-	/// as Excel displays numbers: 15 by default, so that <c>0.30000000000000004</c> reads as 0.3 and
+	/// The significant digits that <see cref="decimal"/> and integer targets round a number cell to, as Excel displays
+	/// numbers: 15 by default, so that <c>0.30000000000000004</c> reads as 0.3 and
 	/// <c>3.0000000000000004</c> as 3. From 1 to 28, or <see langword="null"/> to read the stored number exactly.
 	/// </summary>
 	/// <remarks>
+	/// <para>
 	/// <see cref="double"/> and <see cref="float"/> targets, and text cells, are never rounded. An integer target takes a
 	/// number that is whole after rounding; a 17-digit ID stored as a number reads rounded, as Excel shows it.
+	/// </para>
+	/// <para>
+	/// At 15, a number whose text was taken from its double, as Excel's 17 digits in an <c>.xlsx</c> and an <c>.xlsb</c>'s
+	/// or an <c>.xls</c>'s shortest round trip are, rounds as Excel takes the double to 15 digits: by its exact binary
+	/// value, and a double exactly halfway toward zero, as <see cref="ExcelText.Formatted"/> takes it. So the formats
+	/// round alike at 15: 9.6154467247498445, stored by an <c>.xlsx</c> and read as 9.615446724749845 from an <c>.xlsb</c>,
+	/// is 9.61544672474984 in both. A text whose digits past the 16th aren't all 0 rounds by its own digits, which for a
+	/// text not taken from its double can differ from Excel: 7.6760829033465651 is 7.67608290334657, where Excel, reading
+	/// its double (7.6760829033465647), shows 7.67608290334656.
+	/// </para>
+	/// <para>
+	/// At other counts a number rounds by its text's digits, half away from zero, so the same double can round apart in an
+	/// <c>.xlsx</c> and in a binary workbook: at 14, 5.0015895044568497 (an <c>.xlsx</c>'s 17 digits) is 5.0015895044568,
+	/// and 5.00158950445685 (the shortest text of the same double, as an <c>.xlsb</c> or an <c>.xls</c> reads it) is
+	/// 5.0015895044569.
+	/// </para>
 	/// </remarks>
 	public int? SignificantDigits { get; init; } = 15;
 
