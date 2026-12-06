@@ -41,6 +41,7 @@ namespace CsvHelper.Benchmarks;
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 [CategoriesColumn]
 [Config(typeof(FormatsConfig))]
+[FixedInvocations]
 public class ExcelBinaryFormulaRead
 {
 	/// <summary>The options of <see cref="CsvHelper_FormulaText"/>.</summary>

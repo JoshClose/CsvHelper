@@ -48,6 +48,7 @@ namespace CsvHelper.Benchmarks;
 [MemoryDiagnoser]
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 [CategoriesColumn]
+[FixedInvocations("Format=Xls", "Sylvan_Rows", "Sylvan_Strings", "Sylvan_Records")]
 public class ExcelBinaryPackageAssetsRead : ReadBenchmarkBase
 {
 	/// <summary>The options of the FillMergedCells category.</summary>
@@ -373,6 +374,7 @@ public class ExcelBinaryPackageAssetsRead : ReadBenchmarkBase
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 [CategoriesColumn]
 [Config(typeof(FormatsConfig))]
+[FixedInvocations("Format=Xls")]
 public class ExcelBinaryOrdersRead : ReadBenchmarkBase, ICsvKeeper
 {
 	/// <summary>The binary copy.</summary>

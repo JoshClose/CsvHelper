@@ -1,5 +1,7 @@
+using System.Reflection;
 using BenchmarkDotNet.Columns;
 using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Filters;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
@@ -44,6 +46,89 @@ public static class BenchConfig
 			.AddColumn(new ThroughputColumn())
 			.AddValidator(AffinityValidator.Default)
 			.WithSummaryStyle(SummaryStyle.Default.WithRatioStyle(RatioStyle.Trend));
+	}
+}
+
+/// <summary>
+/// Runs the cases of a benchmark class that it names at <see cref="Invocations"/> operations an iteration
+/// (<see cref="FixedJob"/>), and the class's other cases on <see cref="BenchConfig.BaseJob"/> as before: for calls of about
+/// 10 to 250 ms, whose operations an iteration BenchmarkDotNet would choose from how long the first, unoptimized, calls
+/// took, so that two runs of a case could differ (window W6's record, "Found" and its recommendation 4).
+/// </summary>
+/// <remarks>
+/// <para>
+/// Without an <c>InvocationCount</c> or an <c>UnrollFactor</c>, BenchmarkDotNet 0.15.8 times a first call
+/// (<c>EngineFactory.CreateReadyToRun</c>): when it takes over <c>IterationTime</c> / 1.5 (333 ms at the default 500 ms),
+/// it times a second, and when that does too, the case runs one operation an iteration with no pilot, 19 calls in all, too
+/// few for a method called once a call to reach Tier 1; else its pilot counts up from 2 operations until an iteration takes
+/// <c>MinIterationTime</c> (500 ms), timing calls that may not be optimized yet. In W6 a call of 35 ms ran 2 operations an
+/// iteration in one run and 11 in another, one of 80 ms 1 and 7.
+/// </para>
+/// <para>
+/// With an <c>InvocationCount</c> there is one first call and no pilot (<c>EnginePilotStage.GetStage</c>), so every run
+/// makes the same calls: the first, 4 warm-ups and 12 iterations of 20 operations, and the memory diagnoser's iteration
+/// of 20, 341 in all, 81 of them before the first measured iteration. Under Dynamic PGO a method of these assemblies
+/// reaches Tier 1 after 30 calls when it has loops and after twice 30 when it hasn't (Tier 0, Tier 0 instrumented), and
+/// a method compiled ReadyToRun after twice 30 (Tier 1 instrumented between): the 60th call falls in the third warm-up.
+/// In W6's re-timing the fourth warm-up was still slower than the run's median in 41 of the 47 cases, and the first
+/// measured iteration over it by more than 2% in 9, which the median leaves out. An <c>UnrollFactor</c> of 1 lets the
+/// count be any number (it must be a multiple of the factor, 16 by default) and calls the benchmark once a loop step;
+/// the overhead isn't evaluated. BenchmarkDotNet's own choices for long calls are those two.
+/// </para>
+/// <para>
+/// A class's attribute, not a benchmark's: BenchmarkDotNet adds a benchmark's own configuration to its class's jobs as
+/// resolved, which the console's settings (a mutator job, <c>ConfigParser.GetBaseJob</c>) have changed, so that a
+/// benchmark's attribute would add its two jobs a second time, and its cases would run twice.
+/// </para>
+/// <para>
+/// BenchmarkDotNet groups a ratio's cases by job as well as by parameters and category, so that a case on
+/// <see cref="FixedJob"/> whose category's baseline runs on <see cref="BenchConfig.BaseJob"/> has no ratio in the summary.
+/// </para>
+/// </remarks>
+/// <param name="cases">
+/// The cases it names: those of a parameter's value, as <c>Name=Value</c> (<c>Format=Xls</c>), and those of a benchmark, by
+/// its name. A case any one of them names runs at the fixed count; none names every case.
+/// </param>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class FixedInvocationsAttribute(params string[] cases) : Attribute, IConfigSource
+{
+	/// <summary>The operations an iteration of the cases the attribute names.</summary>
+	public const int Invocations = 20;
+
+	/// <summary>
+	/// Gets the job of the cases the attribute names: <see cref="BenchConfig.BaseJob"/> at <see cref="Invocations"/>
+	/// operations an iteration, with an unroll factor of 1 and the overhead not evaluated.
+	/// </summary>
+	public static Job FixedJob { get; } = BenchConfig.BaseJob
+		.WithInvocationCount(Invocations)
+		.WithUnrollFactor(1)
+		.WithEvaluateOverhead(false)
+		.WithId($"Ops{Invocations}");
+
+	/// <summary>Gets the cases the attribute names, each as <c>Name=Value</c> or a benchmark's name; empty for every case.</summary>
+	public IReadOnlyList<string> Cases { get; } = cases;
+
+	/// <summary>
+	/// Gets the configuration: <see cref="BenchConfig.BaseJob"/> and <see cref="FixedJob"/>, which take the default job's
+	/// place, and a filter that leaves each case on one of them, as <see cref="Names"/> says.
+	/// </summary>
+	public IConfig Config { get; } = ManualConfig.CreateEmpty()
+		.AddJob(BenchConfig.BaseJob, FixedJob)
+		.AddFilter(new SimpleFilter(benchmark => Names(benchmark) == (benchmark.Job.Id == FixedJob.Id)));
+
+	/// <summary>Whether a case runs at <see cref="Invocations"/> operations an iteration: whether its class's attribute names it.</summary>
+	/// <param name="benchmark">The case.</param>
+	/// <returns>Whether it runs on <see cref="FixedJob"/>.</returns>
+	public static bool Names(BenchmarkCase benchmark)
+	{
+		if (benchmark.Descriptor.Type.GetCustomAttribute<FixedInvocationsAttribute>() is not { } attribute)
+		{
+			return false;
+		}
+
+		return attribute.Cases.Count == 0
+			|| attribute.Cases.Contains(benchmark.Descriptor.WorkloadMethod.Name)
+			|| benchmark.Parameters.Items.Any(p => attribute.Cases.Contains($"{p.Name}={p.Value}"));
 	}
 }
 

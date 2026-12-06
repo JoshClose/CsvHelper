@@ -317,6 +317,7 @@ public class ExcelEncryptedLayoutRead
 /// "RC4 CryptoAPI <c>.xls</c> against its plain twin" at the benchmarks' scale, the read's decryption beside its other work.
 /// </remarks>
 [MemoryDiagnoser]
+[FixedInvocations("Pair=Orders", "Pair=OrdersLibreOffice")]
 public class ExcelEncryptedXlsRead
 {
 	/// <summary>The options of a read with the password.</summary>
