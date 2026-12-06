@@ -254,7 +254,7 @@ public sealed record ExcelReaderOptions
 
 	/// <summary>
 	/// The password that opens an encrypted workbook, used whole: any string, the empty one included. <see langword="null"/>
-	/// by default, for none. A workbook that isn't encrypted ignores it, as Excel does.
+	/// by default, for none. A workbook that isn't encrypted ignores it.
 	/// </summary>
 	/// <remarks>
 	/// <para>
@@ -262,19 +262,20 @@ public sealed record ExcelReaderOptions
 	/// entry points); a reader's options, given to <see cref="ExcelWorkbook.OpenReader(ExcelReaderOptions?)"/>, don't change
 	/// it, since the workbook is open already. The workbook doesn't keep it: the options it keeps for its readers have none,
 	/// and the keys made from it are cleared once they aren't needed: a package's at the open, and an <c>.xls</c>'s when the
-	/// workbook is disposed, since its readers decrypt as they read. It is never in a message or in <see cref="ToString"/>,
+	/// workbook is disposed, since its readers decrypt as they read. It is never in a message or in <c>ToString()</c>,
 	/// which says only whether one is set.
 	/// </para>
 	/// <para>
 	/// When it doesn't open the workbook, or none is given, Excel's default password, <c>VelvetSweatshop</c>, is tried, as
 	/// Excel tries it; then the open throws <see cref="ExcelPasswordException"/>, whose
 	/// <see cref="ExcelPasswordException.PasswordGiven"/> says which case it is. Each password tried costs the encryption's
-	/// spin, on the caller's thread: Excel's is 100,000 hashes of SHA-512, tens of milliseconds on .NET and more on .NET
-	/// Framework. An asynchronous open's token cancels it. An <c>.xls</c>'s encryption has no spin: a try is a few hashes.
+	/// spin, on the caller's thread: Excel's is 100,000 hashes of SHA-512, about 20 milliseconds on .NET and about 64 on
+	/// .NET Framework. An asynchronous open's token cancels it. An <c>.xls</c>'s encryption has no spin: a try is a few
+	/// hashes.
 	/// </para>
 	/// <para>
 	/// Encrypted <c>.xlsx</c>, <c>.xlsm</c>, <c>.xltx</c>, <c>.xltm</c>, <c>.xlam</c> and <c>.xlsb</c> workbooks are read: agile
-	/// encryption (AES with SHA-1 or SHA-2, as Excel 2010 and later, LibreOffice and other tools write it), whose integrity is
+	/// encryption (AES with SHA-1 or SHA-2, as Excel 2010 and later and other tools write it), whose integrity is
 	/// checked once, at the open, over the file as it is then; and standard encryption (AES, as Excel 2007 and LibreOffice
 	/// write it), which has no integrity check. So are encrypted <c>.xls</c> workbooks: binary RC4 (MD5's keys, as LibreOffice
 	/// and Apache POI write it, and Excel for its default password), and RC4 CryptoAPI with SHA-1 and keys of 40 to 128 bits

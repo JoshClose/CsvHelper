@@ -156,7 +156,7 @@
 			{
 				"icon": "file-excel",
 				"title": "Excel",
-				"text": "CsvHelper.Excel reads and writes .xlsx workbooks with the same records: a sheet reads as a CsvReader and writes as a CsvWriter, with typed cells and constant memory; it converts to and from CSV, and writes import templates.",
+				"text": "CsvHelper.Excel reads .xlsx, .xlsb and .xls workbooks, password-protected ones too, and writes .xlsx, with the same records: a sheet reads as a CsvReader and writes as a CsvWriter, with typed cells and constant memory; it converts to and from CSV, and writes import templates.",
 				"link": "excel"
 			},
 			{

@@ -269,6 +269,11 @@ public static class ExcelConvert
 	/// <see cref="ExcelRowLimit.Throw"/>, or a value that <see cref="ExcelWriterOptions.LongNumbers"/> or
 	/// <see cref="ExcelWriterOptions.OutOfRangeDates"/> says to throw for), naming its cell.
 	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>, from <see cref="CsvToExcelOptions.Sheet"/> or
+	/// <see cref="ExcelWriterOptions.Sheets"/>), and the platform or the system's cryptography policy refuses SHA-512, which
+	/// hashes it.
+	/// </exception>
 	/// <exception cref="IOException">A file can't be opened or created.</exception>
 	/// <exception cref="UnauthorizedAccessException">The workbook can't be written with the caller's permissions.</exception>
 	public static void ToExcel(string csvPath, string excelPath, CsvToExcelOptions? options = null) =>
@@ -294,6 +299,11 @@ public static class ExcelConvert
 	/// <see cref="ExcelRowLimit.Throw"/>, or a value that <see cref="ExcelWriterOptions.LongNumbers"/> or
 	/// <see cref="ExcelWriterOptions.OutOfRangeDates"/> says to throw for), naming its cell.
 	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>, from <see cref="CsvToExcelOptions.Sheet"/> or
+	/// <see cref="ExcelWriterOptions.Sheets"/>), and the platform or the system's cryptography policy refuses SHA-512, which
+	/// hashes it.
+	/// </exception>
 	/// <exception cref="IOException">A stream can't be read or written.</exception>
 	public static void ToExcel(Stream csv, Stream excel, CsvToExcelOptions? options = null) =>
 		SyncOrAsync.Wait(ToExcelCoreAsync(csv, excel, options, false, WriteInferredAsync, false, CancellationToken.None));
@@ -316,6 +326,11 @@ public static class ExcelConvert
 	/// more than 32,767 characters, a field past column <c>XFD</c>, a record past row 1,048,576 with
 	/// <see cref="ExcelRowLimit.Throw"/>, or a value that <see cref="ExcelWriterOptions.LongNumbers"/> or
 	/// <see cref="ExcelWriterOptions.OutOfRangeDates"/> says to throw for), naming its cell.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>, from <see cref="CsvToExcelOptions.Sheet"/> or
+	/// <see cref="ExcelWriterOptions.Sheets"/>), and the platform or the system's cryptography policy refuses SHA-512, which
+	/// hashes it.
 	/// </exception>
 	/// <exception cref="IOException">A file can't be opened or created.</exception>
 	/// <exception cref="UnauthorizedAccessException">The workbook can't be written with the caller's permissions.</exception>
@@ -344,6 +359,11 @@ public static class ExcelConvert
 	/// more than 32,767 characters, a field past column <c>XFD</c>, a record past row 1,048,576 with
 	/// <see cref="ExcelRowLimit.Throw"/>, or a value that <see cref="ExcelWriterOptions.LongNumbers"/> or
 	/// <see cref="ExcelWriterOptions.OutOfRangeDates"/> says to throw for), naming its cell.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>, from <see cref="CsvToExcelOptions.Sheet"/> or
+	/// <see cref="ExcelWriterOptions.Sheets"/>), and the platform or the system's cryptography policy refuses SHA-512, which
+	/// hashes it.
 	/// </exception>
 	/// <exception cref="IOException">A stream can't be read or written.</exception>
 	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
@@ -375,6 +395,11 @@ public static class ExcelConvert
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with; <typeparamref name="T"/> has no record
 	/// reader or writer, or its Excel attributes are not valid; or a record can't be written, naming its cell.
 	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>, from <see cref="CsvToExcelOptions.Sheet"/> or
+	/// <see cref="ExcelWriterOptions.Sheets"/>), and the platform or the system's cryptography policy refuses SHA-512, which
+	/// hashes it.
+	/// </exception>
 	/// <exception cref="IOException">A file can't be opened or created.</exception>
 	/// <exception cref="UnauthorizedAccessException">The workbook can't be written with the caller's permissions.</exception>
 	public static void ToExcel<[DynamicallyAccessedMembers(MemberFormats.Members)] T>(string csvPath, string excelPath, CsvToExcelOptions? options = null) =>
@@ -401,6 +426,11 @@ public static class ExcelConvert
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with; <typeparamref name="T"/> has no record
 	/// reader or writer, or its Excel attributes are not valid; or a record can't be written, naming its cell.
 	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>, from <see cref="CsvToExcelOptions.Sheet"/> or
+	/// <see cref="ExcelWriterOptions.Sheets"/>), and the platform or the system's cryptography policy refuses SHA-512, which
+	/// hashes it.
+	/// </exception>
 	/// <exception cref="IOException">A stream can't be read or written.</exception>
 	public static void ToExcel<[DynamicallyAccessedMembers(MemberFormats.Members)] T>(Stream csv, Stream excel, CsvToExcelOptions? options = null) =>
 		SyncOrAsync.Wait(ToExcelCoreAsync(csv, excel, options, true, WriteRecordsAsync<T>, false, CancellationToken.None));
@@ -426,6 +456,11 @@ public static class ExcelConvert
 	/// <exception cref="InvalidOperationException">
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with; <typeparamref name="T"/> has no record
 	/// reader or writer, or its Excel attributes are not valid; or a record can't be written, naming its cell.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>, from <see cref="CsvToExcelOptions.Sheet"/> or
+	/// <see cref="ExcelWriterOptions.Sheets"/>), and the platform or the system's cryptography policy refuses SHA-512, which
+	/// hashes it.
 	/// </exception>
 	/// <exception cref="IOException">A file can't be opened or created.</exception>
 	/// <exception cref="UnauthorizedAccessException">The workbook can't be written with the caller's permissions.</exception>
@@ -454,6 +489,11 @@ public static class ExcelConvert
 	/// <exception cref="InvalidOperationException">
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with; <typeparamref name="T"/> has no record
 	/// reader or writer, or its Excel attributes are not valid; or a record can't be written, naming its cell.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>, from <see cref="CsvToExcelOptions.Sheet"/> or
+	/// <see cref="ExcelWriterOptions.Sheets"/>), and the platform or the system's cryptography policy refuses SHA-512, which
+	/// hashes it.
 	/// </exception>
 	/// <exception cref="IOException">A stream can't be read or written.</exception>
 	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>

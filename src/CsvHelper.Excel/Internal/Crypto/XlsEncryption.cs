@@ -54,7 +54,7 @@ internal sealed class XlsEncryption
 {
 	/// <summary>The message of an <c>.xls</c> protected with XOR obfuscation (decision 19).</summary>
 	public const string XorNotDecrypted =
-		"The workbook is an .xls protected with XOR obfuscation, Excel 95's weak password protection, which CsvHelper.Excel doesn't decrypt: " +
+		"The workbook is an .xls protected with XOR obfuscation, the weak protection older Excel versions offered, which CsvHelper.Excel doesn't decrypt: " +
 		"it decrypts an .xls's binary RC4 and RC4 CryptoAPI encryption, as Excel 97 to 365, LibreOffice and Apache POI encrypt.";
 
 	/// <summary><c>FilePass</c>'s encryption type of XOR obfuscation.</summary>

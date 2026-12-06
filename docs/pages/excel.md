@@ -1,21 +1,22 @@
 ---
 title: Excel
 icon: file-excel
-description: Read and write Excel workbooks (.xlsx) with CsvHelper.Excel, where a sheet reads as a CsvReader and writes as a CsvWriter, with typed cells, CsvHelper's record mapping and constant memory, without an Excel library; convert workbooks to CSV and CSV to workbooks; and write import templates, whose uploads import with every cell at fault named.
+description: Read Excel workbooks (.xlsx, .xlsb and .xls, password-protected ones too) and write .xlsx with CsvHelper.Excel, where a sheet reads as a CsvReader and writes as a CsvWriter, with typed cells, CsvHelper's record mapping and constant memory, without an Excel library; convert workbooks to CSV and CSV to workbooks; and write import templates, whose uploads import with every cell at fault named.
 ---
 
 # Excel
 
-The CsvHelper.Excel package reads and writes Excel workbooks (`.xlsx`). A sheet reads as a plain `CsvReader` and writes
-as a plain `CsvWriter`, so everything that works for CSV works for a sheet: [`[CsvRecord]`](records.html) types,
-dynamic records, `CsvDataReader`, [CsvHelper.Linq](linq.html) and `ParallelEnumerate`.
+The CsvHelper.Excel package reads Excel workbooks (`.xlsx`, `.xlsb` and `.xls`, password-protected ones too) and writes
+`.xlsx`. A sheet reads as a plain `CsvReader` and writes as a plain `CsvWriter`, so everything that works for CSV works
+for a sheet: [`[CsvRecord]`](records.html) types, dynamic records, `CsvDataReader`, [CsvHelper.Linq](linq.html) and
+`ParallelEnumerate`.
 
 - **Typed cells.** Numbers, dates, booleans and errors read as what they are, in any culture, and write as Excel's own
   cells: a number is a number Excel can sum, a date is a date, and `00123` stays text.
-- **Constant memory.** Rows stream from and into the zip package as they are read or written, so a sheet of a million
-  rows takes the memory of a few (with a workbook's shared strings, which a reader holds while it reads).
-- **No Excel library.** The package reads and writes the file format itself, with `System.IO.Compression`; Excel doesn't
-  need to be installed.
+- **Constant memory.** Rows stream from the file and into the zip package as they are read or written, so a sheet of a
+  million rows takes the memory of a few (with a workbook's shared strings, which a reader holds while it reads).
+- **No Excel library.** The package reads and writes the file formats itself, with `System.IO.Compression`; Excel
+  doesn't need to be installed.
 - **Import templates.** A record type's template has a dropdown or a check for each column, and a locked header; the
   import of a filled one names every cell at fault, by its place.
 
@@ -129,16 +130,14 @@ over 128 bytes aren't pooled, and typed reads and the conversion to CSV make no 
 in reads that use each string and drop it, and a few percent in a sheet of about a thousand rows whose values repeat
 only a few times.
 
-The file can be an `.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xlam`, `.xlsb` or `.xls`. One protected by a password opens
-with it (`ExcelReaderOptions.Password`) when CsvHelper.Excel decrypts its encryption: a package's AES with SHA-1 or
-SHA-2, as Excel and LibreOffice write it, or an `.xls`'s binary RC4 or RC4 CryptoAPI with SHA-1. An Excel 5.0/95
-workbook, an `.xls` protected with XOR obfuscation, a workbook protected by rights management, and any other encryption
-(another cipher, chaining or hash, a third-party module, a certificate instead of a password, or an algorithm the
-system's cryptography policy refuses, as FIPS mode can refuse the MD5 that an `.xls`'s binary RC4 needs) throw
-`NotSupportedException`, as do the older and look-alike files Excel opens: Excel 2.x-4.0 files, XML Spreadsheet 2003
-files, and HTML, which web applications' Excel exports often are. Any other file that isn't a workbook throws
-`InvalidDataException`. A stream that can seek is read from its start; one that can't, such as a request body, is copied
-to a temporary file first. A file is opened so that Excel can still save it while it is read.
+The file can be an `.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xlam`, `.xlsb` or `.xls`, told by its bytes, not its name
+([Workbook formats](#workbook-formats)). One protected by a password opens with it, `ExcelReaderOptions.Password`, when
+CsvHelper.Excel decrypts its encryption ([Password-protected workbooks](#password-protected-workbooks)). Excel 5.0/95
+workbooks, Excel 2.x-4.0 files, XML Spreadsheet 2003 files and HTML, as some web applications' Excel exports are,
+throw `NotSupportedException` saying what they are, and so do the encryptions CsvHelper.Excel doesn't decrypt. Any
+other file that isn't a workbook throws `InvalidDataException`. A stream that can seek is read from its start; one that
+can't, such as a request body, is copied to a temporary file first. A file is opened so that Excel can still save it
+while it is read.
 
 ### Cells and types
 
@@ -175,7 +174,8 @@ format; [`Text = Formatted`](#displayed-text) reads text as Excel shows it, and 
   goes to `OnRecordError` with the cell's location.
 - **Formulas** read as the value the file saved with them (`ExcelFormulas.CachedValue`, the default), or as their text,
   `=` and the formula (`FormulaText`). The reader doesn't compute formulas: a formula saved without a value, as some
-  libraries write them, is an empty cell.
+  libraries write them, is an empty cell. Under `FormulaText`, an `.xlsb`'s and an `.xls`'s formulas read as the text an
+  `.xlsx` of the workbook holds ([Workbook formats](#workbook-formats)).
 
 ```csharp
 var options = new ExcelReaderOptions
@@ -340,6 +340,9 @@ Hidden rows and columns are read as any other by default, since hidden data is s
 A merged range stores its value in its top-left cell, and its other cells are empty. `FillMergedCells` reads each cell
 of a merged range as its top-left cell, as Excel shows the range.
 
+An `.xlsb`'s and an `.xls`'s hidden rows and columns are read as Excel reads them. In an `.xls`, a row's record written
+after its cells can make a read that skips hidden rows throw ([Workbook formats](#workbook-formats)).
+
 ### Dynamic records, data readers and LINQ
 
 A sheet's reader is a `CsvReader`, so the rest of CsvHelper works on it:
@@ -390,17 +393,197 @@ using (var reader = ExcelReader.FromFile("orders.xlsx"))
 - **What stays sequential:** a sheet's first megabyte, and the whole sheet at a degree under 2, under
   `Formulas = FormulaText`, with merged cells that `FillMergedCells` fills, and in UTF-16. So does a sheet without cell
   references, as CsvHelper.Excel and SpreadCheetah write them, under a `Table`, or a `Range` or defined name that bounds
-  its rows (`B5:F200`, not `B:F`).
+  its rows (`B5:F200`, not `B:F`). An `.xlsb`'s or `.xls`'s sheet is read on one thread, its records mapped on the
+  workers.
 - **Errors** are those of a sequential read: the records before an error are returned, and then it is thrown, with its
   cell.
 
+### Workbook formats
+
+A workbook's format is told by its bytes, not its file's name, and `ExcelWorkbook.Format` says which it is:
+
+| `Format` | Files | What it is |
+| --- | --- | --- |
+| `Xlsx` | `.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xlam` | Office Open XML: a zip package of XML parts |
+| `Xlsb` | `.xlsb` | Excel's binary workbook: a zip package of binary records |
+| `Xls` | `.xls`, and its template and add-in, `.xlt` and `.xla` | Excel 97-2003's workbook (BIFF8): a compound file of binary records |
+
+An `.xlsb` and an `.xls` read through every option and method an `.xlsx` reads through: sheets, ranges, defined names,
+an `.xlsb`'s tables, the header search, hidden rows and columns, merged cells, `Text = Formatted`, formulas as text,
+the import, the conversion to CSV, `ParallelEnumerate`, `CsvDataReader` and LINQ. Excel's saves of one workbook in the
+three formats read alike, but for what follows. CsvHelper.Excel writes `.xlsx` only.
+
+- **A number's text.** An `.xlsx` stores a number as text, often the 17 significant digits Excel writes; an `.xlsb` and
+  an `.xls` store the number itself, whose text is the shortest that reads back as it. So under `Text = Raw` a number's
+  text can differ between the saves of one workbook: `1.0000000000000001E-5` in the `.xlsx` is `1E-05` in its `.xlsb`.
+  Typed reads, `decimal`'s 15 significant digits and `Text = Formatted` agree. `ExcelConvert.ToCsv` writes the same 15
+  digits from each, in its stored text's notation: a number below 0.1 can be `5.74471429257873E-2` from an `.xlsx` and
+  `0.0574471429257873` from its `.xlsb`.
+- **Formulas as text.** An `.xlsb` and an `.xls` store a formula as tokens, which `Formulas = FormulaText` reads as the
+  text an `.xlsx` of the workbook holds, numbers to 15 significant digits as Excel writes them there. An `.xls` holds
+  what its format can, and its formulas read as it holds them: Excel saves a structured reference there as a range
+  (`SUM(Data!$D$2:$D$4)`), `[@Qty]` outside its table as `#REF!`, and a function it can't save there, such as `LET` or
+  `LAMBDA`, as `#VALUE!`. The text is the file's where Excel shows a formula otherwise, such as `[#This Row]` as `@`, or
+  a deleted sheet's `#REF!` as `#REF!A1`. A formula whose tokens have no known `.xlsx` text throws `CsvFormatException`
+  naming the cell and the token: a macro command, which only a macro sheet holds; a form no file of
+  Excel's is known to hold, such as a structured reference with a space inside its brackets and no column
+  (`T[ #Data ]`, `T[  ]`); or damage.
+- **Errors.** An `.xls` keeps `#GETTING_DATA`, which an `.xlsx` and an `.xlsb` save as `#N/A`. The newer errors
+  (`#SPILL!`, `#CALC!`, `#FIELD!`, `#CONNECT!`, `#BLOCKED!` and `#UNKNOWN!`) read as `#VALUE!`: an `.xls` stores them
+  so, and an `.xlsx` and an `.xlsb` store `#VALUE!` with metadata from which Excel shows the newer error. A number
+  stored as NaN or an infinity reads as `#NUM!`, as Excel shows it in an `.xls`. An error code outside the format's list
+  throws `CsvFormatException` naming the cell and the code; Excel refuses the file for two such codes tried (0x2C and
+  0xFF), and shows a third (0x01) as `#VALUE!`.
+- **The `.xls` grid** has 65,536 rows and 256 columns, `A` to `IV`. Whole columns and rows end there, as Excel writes
+  them in an `.xls` (`B:F` is `B1:F65536`), and a `Range` past the grid throws `ArgumentException`.
+- **Tables.** An `.xls` lists no tables, though Excel saves them there and lists them: its `Tables` are empty, and
+  `Table` throws `ArgumentException`, saying that the workbook is an `.xls`; read the table's cells by `Range`. An
+  `.xlsx`'s and an `.xlsb`'s tables are listed by their ids, the order Excel listed them in for every workbook checked,
+  so an `.xlsx` and its `.xlsb` list them alike.
+- **Hidden rows and columns** read as Excel reads them: in both binary formats, a row is hidden by its flag or a height
+  of 0, and a column by its flag or a width of 0; the rows a sheet has no record of are hidden when its default row is,
+  and the columns no column record covers when its default width is 0.
+- **An `.xls` row's record after its cells.** An `.xls` gives each row's height and hidden state in a `Row` record,
+  which Excel writes before the row's cells and other writers can write after them, or after a later row's. By then the
+  row has been taken as the sheet's default row has it. With `SkipHiddenRows`, a late record that hides the row, or
+  shows a row the default hides, throws `CsvFormatException` naming the row, since Excel hides a row by such a record,
+  and the read can't go back to skip it; a row above the cells read is passed over. Without `SkipHiddenRows`, a late
+  record changes nothing that is read.
+- **Short cell records.** An `.xlsb`'s cell record holds its column. The format also has short records without one,
+  which Excel doesn't write but reads, each in the column after the cell before it: they read so. Three forms throw
+  `CsvFormatException` naming the row: a short cell first in its row, which Excel and LibreOffice place in different
+  columns; a short error cell of other than 8 bytes, which Excel refused at each size tried; and a short rich-text cell
+  (record 61), which Excel removes by repairing the file.
+- **Sheets and names.** Dialog sheets and macro sheets are listed by their kinds, with no cells to read, and VBA
+  modules aren't listed. LibreOffice saves a chartsheet in an `.xls` as a worksheet holding a chart, which reads as
+  a worksheet, as Excel lists it. Defined names read as Excel's `.xlsx` save of the workbook names them: built-in names,
+  such as `Print_Area`, from their codes or texts, and an `.xls`'s code that names no built-in as `_Builtin0`, which one
+  sheet can have several of: `DefinedNames` lists each, and `DefinedName = "_Builtin0"` reads the sheet's first. The
+  hidden names a binary workbook keeps for newer functions, which no `.xlsx` lists, are left out.
+- **An `.xls`'s text.** Its one-byte strings read as Latin-1, as the format says, whatever code page the file names.
+  Excel reads them so under the code pages 1200 and 1252; other code pages weren't checked.
+- **Smaller differences.** A stored subnormal number, such as `5E-324`, reads as stored, where Excel shows `0` from an
+  `.xlsb`. An `.xls`'s empty sheet has no `Dimension` (`null`), where an `.xlsx`'s is `A1`. A damaged `.xls` cell's
+  shared-string index is named in its error as the file holds it, unsigned: `4294967295` where an `.xlsx`'s says `-1`.
+- **Sizes and limits.** An `.xlsb`'s shared strings are UTF-16, about twice the size of its `.xlsx`'s (66,788 bytes
+  against 34,479 in Excel's saves of one workbook), and are held under `MaxPartSize`, so they reach it at about half the
+  text. An `.xls` isn't compressed: `MaxPartSize` bounds what is held of it (its lists of sheets, formats and names,
+  its shared strings and merged ranges, and any one record), and `MaxUncompressedSize` what its readers make beyond
+  its records.
+- **On several threads.** `ParallelEnumerate` maps an `.xlsb`'s or `.xls`'s records on its workers, and reads the sheet
+  on one thread. With `FillMergedCells`, an `.xls` sheet's records are first read to its end, for its merged ranges,
+  which come after its cells.
+- **Speed.** A million orders read as records from an `.xlsb` in about 72% of the time of their `.xlsx`, and 65,535
+  from an `.xls` in about half the time of theirs.
+
+These aren't read, and throw `NotSupportedException` saying what the file is: Excel 5.0/95 workbooks (BIFF5), Excel
+2.x-4.0 files (BIFF2 to BIFF4), XML Spreadsheet 2003 files (SpreadsheetML), and HTML, as some web applications' Excel
+exports are. Saved as `.xlsx`, they read. The encryptions that aren't decrypted are under
+[Password-protected workbooks](#password-protected-workbooks).
+
+### Password-protected workbooks
+
+A workbook encrypted with a password to open opens with it, in each format:
+
+```csharp
+using var reader = ExcelReader.FromFile("orders.xlsx", new ExcelReaderOptions { Password = "secret" });
+```
+
+| Encryption | Formats | Written by, of the tools checked |
+| --- | --- | --- |
+| Agile: AES-128, -192 or -256 (CBC), with SHA-1, SHA-256, SHA-384 or SHA-512 | packages: `.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xlam`, `.xlsb` | Excel (AES-256 and SHA-512), Apache POI, msoffcrypto-tool |
+| Standard: AES-128, -192 or -256 (ECB), with SHA-1 | packages | Excel 2007, LibreOffice (AES-128), Apache POI |
+| RC4 CryptoAPI, with SHA-1 and keys of 40 to 128 bits | `.xls` | Excel (128 bits), Apache POI (40 bits) |
+| Binary RC4, with MD5 | `.xls` | LibreOffice, Apache POI, and Excel for its default password |
+
+- **The password** is read once, when the workbook opens: a reader's options, given to `OpenReader`, don't change it.
+  Any string is a password, used whole, the empty one included. Excel takes 1 to 255 UTF-16 code units: it saved one of
+  255 `a`s and a short one ending in U+1F600, a character of two units, and refused to save 256 `a`s, or 254 `a`s and
+  U+1F600. Whether it takes 255 units that hold such a character wasn't tried. A workbook that isn't encrypted ignores
+  the password.
+- **What is kept.** The workbook doesn't keep the password, and the keys made from it are cleared once they aren't
+  needed: a package's at the open, and an `.xls`'s when the workbook is disposed, since its readers decrypt as they
+  read. The decrypted bytes pass through the read's buffers as a plain workbook's do, and aren't cleared.
+  `ExcelReaderOptions.ToString()` says only whether a password is set.
+- **Excel's default password.** When the password doesn't open the workbook, or none is given, Excel's default
+  password, `VelvetSweatshop`, is tried, as Excel tries it. Excel encrypts an `.xls` with it when the workbook's
+  structure is protected with a password (the same workbook's `.xlsx` and `.xlsb` aren't encrypted), and opens such a
+  file without asking, as CsvHelper.Excel does, with no password or a wrong one.
+- **A password to modify** encrypts nothing: a workbook with passwords to open and to modify opens with the password to
+  open, and the password to modify, given as the password, is a wrong one.
+- **The integrity check.** Agile encryption has an HMAC over the whole package, checked once, at the open, over the file
+  as it is then, and a workbook that fails it throws `InvalidDataException`. A process that writes the file while the
+  workbook is open can change it after the check. Standard encryption and an `.xls`'s have no integrity check: a changed
+  byte changes what is read, or reads as damage.
+- **The format** (`ExcelWorkbook.Format`) is the one inside the encryption: Excel's encrypted `.xlsb` is `Xlsb`.
+- **An encrypted `.xls`'s readers** share one decryptor, so use them one at a time, as any workbook's readers: two at
+  once can read wrong values, with no exception.
+- **LibreOffice's encrypted `.xls` with a chart,** which Excel refuses ("Office has detected a problem with this file"),
+  reads: LibreOffice leaves 16-byte runs of the chart's records unencrypted, and CsvHelper.Excel reads no chart record
+  and checks no reserved field. Such a run in a sheet's cell record would read as a wrong value, not an error; none has
+  been seen.
+
+A workbook no password opens throws `ExcelPasswordException`, an `IOException`, whose `PasswordGiven` says whether a
+password was given ("The password doesn't open the workbook.") or none ("The workbook is encrypted and needs a password
+to open: set ExcelReaderOptions.Password."). Its message never holds the password. A user interface asks for the
+password and opens the workbook again with it:
+
+```csharp
+try
+{
+    using var workbook = ExcelWorkbook.Open(stream, options, leaveOpen: true);
+}
+catch (ExcelPasswordException e)                         // e.PasswordGiven: a wrong password, or none
+{
+    options = options with { Password = AskForPassword() };   // and open the stream again
+}
+```
+
+A failed open leaves a seekable stream open, so that it opens again; a stream that can't seek was copied to a
+temporary file, which the failed open deleted, so it has to be given again. A workbook that its password opens, but
+that is damaged or fails its integrity check, throws `InvalidDataException`.
+
+These throw `NotSupportedException` naming what they are:
+
+- **XOR obfuscation** (`.xls`), which Excel opens. Apache POI's XOR files can't be read back, by POI either, and a
+  4 KB test file of POI's is the one readable sample found.
+- **A package's other ciphers and hashes:** 3DES, DES, RC2, AES in CFB, and MD5, which Apache POI writes when asked and
+  Excel opens (3DES, RC2, CFB and MD5 were tried). An `.xls`'s CryptoAPI encryption with another algorithm or hash than
+  RC4 and SHA-1, such as AES, or RC4 with MD5.
+- **A third-party encryption module, and a certificate** in place of a password.
+- **Rights management** (Information Rights Management, or a sensitivity label that encrypts), which needs its user's
+  Microsoft 365 credentials: only Office opens it. CsvHelper.Excel tells it by the stream names the specification
+  gives, which no real file has been checked against.
+- **An algorithm the system's cryptography policy refuses,** as Windows' FIPS mode can refuse MD5, and with it binary
+  RC4: LibreOffice's encrypted `.xls` and Excel's `VelvetSweatshop` ones. No FIPS policy was tried.
+
+**Costs.** Each password tried costs its encryption's spin, a hash repeated, in the open, on the caller's thread: an
+asynchronous open's token cancels it, and a synchronous open can't be canceled. A wrong password costs two spins, the
+second `VelvetSweatshop`'s, and no password one.
+
+- Excel's agile encryption hashes 100,000 times with SHA-512: about 20 ms on .NET 10, 18 ms on .NET 8, and 64 ms on
+  .NET Framework.
+- LibreOffice's standard encryption hashes 50,000 times with SHA-1: about 5 ms on .NET 10.
+- An `.xls`'s encryption has no spin: a try is a few hashes, and isn't canceled.
+- The integrity check reads the whole package once more at the open: about 56 ms on .NET 10 for a workbook of 53.4 MB,
+  a million rows of NCsvPerf's package data.
+- Then the read decrypts as it goes: that workbook's read takes about 1.04 times the time of the plain workbook's, and
+  an `.xls`'s read of 65,535 orders about twice the time of its plain twin's, with RC4 CryptoAPI or binary RC4.
+
+**Limits.** A spin count over 10,000,000, the specification's most, is refused before any hashing, so a password tried
+costs at most about a hundred of Excel's spins. `EncryptionInfo`, the encryption's description, is held under
+`MaxPartSize`. Decrypted bytes aren't counted against `MaxUncompressedSize`; what a package's parts inflate to is. A
+crafted agile package can make its decryption slower in proportion to its size: a salt of 64 KB, the largest the format
+allows, adds a hash of 64 KB to each 4 KB decrypted.
+
 ### Untrusted workbooks
 
-A workbook is a zip package, and a crafted one can inflate a few kilobytes into gigabytes. The reader streams sheets,
-and two limits bound everything else:
+An `.xlsx` or `.xlsb` is a zip package, and a crafted one can inflate a few kilobytes into gigabytes. The reader streams
+sheets, and two limits bound everything else, in every format:
 
 - `MaxPartSize` (256 MiB by default): the most a part held in memory may inflate to (the workbook, styles and shared
-  strings), and the largest single cell of a sheet.
+  strings; an `.xls`'s lists of sheets, formats and names, its shared strings and merged ranges, and any one record),
+  and the largest single cell of a sheet.
 - `MaxUncompressedSize` (4 GiB by default): the most the whole workbook may inflate to, across every reader of it,
   including the copy of a stream that can't seek and the fields that repeated shared strings and empty cells add.
 
@@ -415,6 +598,13 @@ it mutated workbooks, which it reads or rejects with these exceptions.
   give `FillMergedCells` those ranges.
 - **Under `ParallelEnumerate`,** `MaxUncompressedSize` can stop a read up to a segment of the sheet and a 64 KB read
   window away from where a sequential read stops.
+- **A compound file** (an `.xls`, or a password-protected workbook) is read through a map of its sectors, a bit for each
+  sector its input's length gives, held while the workbook is open; its directory and its table of small streams are
+  held under `MaxPartSize`. A seekable stream's `Length` comes from whoever serves it, as an HTTP range stream's content
+  length does: one that claims more than the stream holds costs up to 256 MB, for about 1 TB claimed, and a longer
+  claim is refused before anything is allocated.
+- **A password's spin** and an encryption's description have limits of their own
+  ([Password-protected workbooks](#password-protected-workbooks)).
 
 ## Writing
 
@@ -662,8 +852,9 @@ merged cells, errors, formulas and text), written as `ExcelToCsvOptions.Csv` say
 copied as UTF-8 without a string; by default (`Text = Raw`):
 
 - text as it is;
-- numbers to 15 significant digits, as Excel shows them, so that `0.30000000000000004` is `0.3`; `SignificantDigits =
-  null` writes the stored number;
+- numbers to 15 significant digits, as Excel shows them, so that `0.30000000000000004` is `0.3`, in the stored text's
+  notation, which can differ between an `.xlsx` and an `.xlsb` or `.xls` ([Workbook formats](#workbook-formats));
+  `SignificantDigits = null` writes the stored number;
 - dates and times in ISO 8601 (`2024-01-15`, `2024-01-15T10:30:00`), durations as `36:00:00`, booleans as `TRUE` and
   `FALSE`, and errors as `ErrorCells` says.
 
@@ -880,7 +1071,8 @@ random salt. `[ExcelSheet]` has no password, since an attribute's text is in the
 - A protected sheet can't have a `Table`, since Excel doesn't add rows to a table on a protected sheet, and a `Password`
   needs `Protect`: either throws `ArgumentException`.
 - **Large sheets.** `Protect` adds about 3% to 9% to the time of writing a large sheet, since every cell below the
-  header, and each empty cell between them, names its unlocked style. A password's hash takes about 19 ms, once a sheet.
+  header, and each empty cell between them, names its unlocked style. A password's hash takes about 22 ms on .NET 10,
+  18 ms on .NET 8 and 64 ms on .NET Framework, once a sheet.
 
 ### Importing
 
@@ -925,8 +1117,9 @@ and native AOT applications: `[CsvRecord]` types use their generated code, and `
 `[CsvFormat]` are read by reflection over the members that the annotations of `WriteSheet<T>` and `AddSheet<T>` keep.
 C#'s `dynamic` and CsvHelper.Linq's queries need code generated at run time, as for CSV
 ([Target frameworks](target-frameworks.html#trimming-and-native-aot)). `ParallelEnumerate`, the parallel write methods
-and `CompressionThreads` work there as anywhere. `Text = Formatted` works as anywhere too, but with
-`InvariantGlobalization`, which native AOT apps often set, its names are English.
+and `CompressionThreads` work there as anywhere, and so do `.xlsb`, `.xls` and password-protected workbooks.
+`Text = Formatted` works as anywhere too, but with `InvariantGlobalization`, which native AOT apps often set, its names
+are English.
 
 On .NET Standard and .NET Framework, `DateOnly` and `TimeOnly` don't exist, and an `ExcelFormula` member reads through
 `[CsvConverter(typeof(ExcelFormulaConverter))]`.
@@ -948,6 +1141,7 @@ On .NET Standard and .NET Framework, `DateOnly` and `TimeOnly` don't exist, and 
 | `SignificantDigits` | 15 | The digits `decimal` and integer targets round numbers to. |
 | `PoolStrings` | `true` | Whether a column's equal strings are one instance. |
 | `Csv` | `CsvReaderOptions.Default` | The options of the readers. |
+| `Password` | none | The password that opens an encrypted workbook. |
 | `MaxPartSize`, `MaxUncompressedSize` | 256 MiB, 4 GiB | The limits of what a workbook inflates to. |
 
 `ExcelWriterOptions`, for `ExcelWorkbookWriter`:

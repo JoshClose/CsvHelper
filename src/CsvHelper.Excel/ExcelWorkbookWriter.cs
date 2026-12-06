@@ -211,6 +211,10 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// (it is discarded, and the sheet completed with the records before it), <see cref="ExcelSheetOptions.Columns"/> names
 	/// a column the header doesn't have (the header is discarded so), or <typeparamref name="T"/> has no record writer.
 	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's cryptography
+	/// policy refuses SHA-512, which hashes it.
+	/// </exception>
 	/// <exception cref="ObjectDisposedException">The workbook writer has been disposed.</exception>
 	public void WriteSheet<[DynamicallyAccessedMembers(MemberFormats.Members)] T>(string name, IEnumerable<T> records, ExcelSheetOptions? options = null)
 	{
@@ -240,6 +244,10 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// <exception cref="InvalidOperationException">
 	/// Another sheet's writer is open, <typeparamref name="T"/>'s Excel attributes are not valid, or a record can't be
 	/// written.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's cryptography
+	/// policy refuses SHA-512, which hashes it.
 	/// </exception>
 	/// <exception cref="ObjectDisposedException">The workbook writer has been disposed.</exception>
 	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
@@ -272,6 +280,10 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// <exception cref="InvalidOperationException">
 	/// Another sheet's writer is open, <typeparamref name="T"/>'s Excel attributes are not valid, or a record can't be
 	/// written.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's cryptography
+	/// policy refuses SHA-512, which hashes it.
 	/// </exception>
 	/// <exception cref="ObjectDisposedException">The workbook writer has been disposed.</exception>
 	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
@@ -359,6 +371,10 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// completed with the records before it.
 	/// </exception>
 	/// <exception cref="CsvFormatException">The reader's: a record is malformed and its options say to throw.</exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's cryptography
+	/// policy refuses SHA-512, which hashes it.
+	/// </exception>
 	/// <exception cref="ObjectDisposedException">The workbook writer or the reader has been disposed.</exception>
 	public void WriteSheet(string name, CsvReader csv, ExcelSheetOptions? options = null, int inferTypes = 1000)
 	{
@@ -389,6 +405,10 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// a field or record can't be written.
 	/// </exception>
 	/// <exception cref="CsvFormatException">The reader's: a record is malformed and its options say to throw.</exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's cryptography
+	/// policy refuses SHA-512, which hashes it.
+	/// </exception>
 	/// <exception cref="ObjectDisposedException">The workbook writer or the reader has been disposed.</exception>
 	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
 	public ValueTask WriteSheetAsync(string name, CsvReader csv, ExcelSheetOptions? options = null, int inferTypes = 1000, CancellationToken cancellationToken = default)
@@ -461,6 +481,10 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// (<see cref="CsvWriterOptions.HasHeader"/> is off) and <see cref="ExcelSheetOptions.Columns"/> names columns, which
 	/// only a header's names find.
 	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's cryptography
+	/// policy refuses SHA-512, which hashes it.
+	/// </exception>
 	/// <exception cref="ObjectDisposedException">The workbook writer has been disposed.</exception>
 	public CsvWriter AddSheet(string name, ExcelSheetOptions? options = null)
 	{
@@ -520,6 +544,10 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// <see cref="ExcelSheetAttribute"/> or <see cref="ExcelColumnAttribute"/>s are not valid; or the sheet has no header
 	/// (<see cref="CsvWriterOptions.HasHeader"/> is off) and <see cref="ExcelSheetOptions.Columns"/> names a column that
 	/// <typeparamref name="T"/>'s record writer doesn't write in its header.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's cryptography
+	/// policy refuses SHA-512, which hashes it.
 	/// </exception>
 	/// <exception cref="ObjectDisposedException">The workbook writer has been disposed.</exception>
 	public CsvWriter AddSheet<[DynamicallyAccessedMembers(MemberFormats.Members)] T>(string name, ExcelSheetOptions? options = null) =>

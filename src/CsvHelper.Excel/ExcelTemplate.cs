@@ -52,6 +52,10 @@ public static class ExcelTemplate
 	/// writer, its Excel attributes are not valid, or its <see cref="ExcelSheetAttribute"/> has a table; or
 	/// <see cref="ExcelSheetOptions.Columns"/> names a column that <typeparamref name="T"/>'s header doesn't have.
 	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet's look has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's
+	/// cryptography policy refuses SHA-512, which hashes it.
+	/// </exception>
 	/// <exception cref="IOException">The file can't be created.</exception>
 	/// <exception cref="UnauthorizedAccessException">The workbook can't be written with the caller's permissions.</exception>
 	public static void Create<[DynamicallyAccessedMembers(MemberFormats.Members)] T>(string path, ExcelTemplateOptions? options = null) =>
@@ -73,6 +77,10 @@ public static class ExcelTemplate
 	/// writer, its Excel attributes are not valid, or its <see cref="ExcelSheetAttribute"/> has a table; or
 	/// <see cref="ExcelSheetOptions.Columns"/> names a column that <typeparamref name="T"/>'s header doesn't have.
 	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet's look has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's
+	/// cryptography policy refuses SHA-512, which hashes it.
+	/// </exception>
 	/// <exception cref="IOException">The stream can't be written.</exception>
 	public static void Create<[DynamicallyAccessedMembers(MemberFormats.Members)] T>(Stream stream, ExcelTemplateOptions? options = null) =>
 		SyncOrAsync.Wait(CreateCoreAsync<T>(stream, options, false, CancellationToken.None));
@@ -93,6 +101,10 @@ public static class ExcelTemplate
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with; <typeparamref name="T"/> has no record
 	/// writer, its Excel attributes are not valid, or its <see cref="ExcelSheetAttribute"/> has a table; or
 	/// <see cref="ExcelSheetOptions.Columns"/> names a column that <typeparamref name="T"/>'s header doesn't have.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet's look has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's
+	/// cryptography policy refuses SHA-512, which hashes it.
 	/// </exception>
 	/// <exception cref="IOException">The file can't be created.</exception>
 	/// <exception cref="UnauthorizedAccessException">The workbook can't be written with the caller's permissions.</exception>
@@ -120,6 +132,10 @@ public static class ExcelTemplate
 	/// The CsvHelper loaded is not the version this CsvHelper.Excel was built with; <typeparamref name="T"/> has no record
 	/// writer, its Excel attributes are not valid, or its <see cref="ExcelSheetAttribute"/> has a table; or
 	/// <see cref="ExcelSheetOptions.Columns"/> names a column that <typeparamref name="T"/>'s header doesn't have.
+	/// </exception>
+	/// <exception cref="NotSupportedException">
+	/// The sheet's look has a password (<see cref="ExcelSheetOptions.Password"/>), and the platform or the system's
+	/// cryptography policy refuses SHA-512, which hashes it.
 	/// </exception>
 	/// <exception cref="IOException">The stream can't be written.</exception>
 	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
