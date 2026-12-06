@@ -96,7 +96,10 @@ internal static class ParsedFormula
 	/// <param name="table">Whether it is a <c>PtgTbl</c>, a data table's.</param>
 	/// <param name="row">The anchor's 0-based row.</param>
 	/// <param name="column">The anchor's 0-based column.</param>
-	/// <returns>Whether the formula is one such token, whole; a formula that isn't renders through the decompiler, which refuses a <c>PtgExp</c> elsewhere.</returns>
+	/// <returns>
+	/// Whether the formula is one such token, whole, its BIFF12 anchor within the grid and its <c>PtgExtraCol</c> there; a
+	/// formula that isn't renders through the decompiler, which refuses the token, alone or not, saying why.
+	/// </returns>
 	public static bool TryReadAnchor(ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra, FormulaLayout layout, out bool table, out int row, out int column)
 	{
 		table = false;

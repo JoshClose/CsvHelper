@@ -296,6 +296,41 @@ internal sealed class FormulaDecompiler
 	/// <returns>The failure, to throw.</returns>
 	private FormulaFault Fault(ReadOnlySpan<byte> tokens, int at, string what) => new($"its formula's {TokenName(tokens, at)} at byte {at} {what}");
 
+	/// <summary>
+	/// The failure of a group's token alone (a <c>PtgExp</c>, or a data table's <c>PtgTbl</c>). A reader takes such a cell to
+	/// its group when <see cref="ParsedFormula.TryReadAnchor"/> reads its anchor, so the token reaches the decompiler only
+	/// when that fails (BIFF12's anchor past the grid, or without its <c>PtgExtraCol</c>) or in a formula that isn't a cell's
+	/// own (a name's, a group's); the failure says which, where it once said "isn't alone" (step 18x's finding 2, corrected
+	/// with step 21).
+	/// </summary>
+	/// <param name="tokens">The tokens: the one token, 5 bytes.</param>
+	/// <param name="extra">The extra data.</param>
+	/// <returns>The failure, to throw.</returns>
+	private FormulaFault AloneFault(ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra)
+	{
+		if (biff12)
+		{
+			var stored = UInt32(tokens, 1);
+			if (stored > lastRow)
+			{
+				return Fault(tokens, 0, $"points at its group's anchor at row {(long)stored + 1}, past the grid's {lastRow + 1}");
+			}
+
+			if (extra.Length < 4)
+			{
+				return Fault(tokens, 0, $"needs its PtgExtraCol's 4 bytes, and its formula's extra data has {extra.Length} left");
+			}
+
+			var column = UInt32(extra, 0);
+			if (column > lastColumn)
+			{
+				return Fault(tokens, 0, $"points at its group's anchor at column {(long)column + 1}, past the grid's {lastColumn + 1}");
+			}
+		}
+
+		return Fault(tokens, 0, "is alone, and has no text of its own: a cell of a group holds it as its whole formula, for its group's formula, and nothing else does");
+	}
+
 	/// <summary>The layout's specification, for errors: "[MS-XLS]'s" or "[MS-XLSB]'s".</summary>
 	private string Specification => biff12 ? "[MS-XLSB]'s" : "[MS-XLS]'s";
 
@@ -354,7 +389,7 @@ internal sealed class FormulaDecompiler
 			{
 				case 0x01:
 				case 0x02:
-					throw Fault(tokens, start, "isn't alone: a cell of a group holds it as its whole formula, for its group's formula, and nothing else does");
+					throw start == 0 && position == tokens.Length ? AloneFault(tokens, extra) : Fault(tokens, start, "isn't alone: a cell of a group holds it as its whole formula, for its group's formula, and nothing else does");
 				case >= 0x03 and <= 0x11:
 					kind = NodeKind.Binary;
 					operands = 2;
@@ -801,7 +836,7 @@ internal sealed class FormulaDecompiler
 					break;
 				case NodeKind.Array:
 					WriteSpaces(tokens, node.Spaces, node.SpaceCount, SpacesAll);
-					WriteArray(extra, node.Info);
+					WriteArray(tokens, node.Token, extra, node.Info);
 					top--;
 
 					break;
@@ -1457,10 +1492,12 @@ internal sealed class FormulaDecompiler
 	}
 
 	/// <summary>Writes an array constant from its <c>PtgExtraArray</c>: <c>{1,2;3,4}</c>.</summary>
+	/// <param name="tokens">The tokens, for a failure's name.</param>
+	/// <param name="token">The <c>PtgArray</c>'s offset, which a failure names.</param>
 	/// <param name="extra">The extra data.</param>
 	/// <param name="from">Where its <c>PtgExtraArray</c> starts, its values checked by <see cref="ArraySize"/>.</param>
 	/// <exception cref="FormulaFault">A value can't be rendered.</exception>
-	private void WriteArray(ReadOnlySpan<byte> extra, int from)
+	private void WriteArray(ReadOnlySpan<byte> tokens, int token, ReadOnlySpan<byte> extra, int from)
 	{
 		var rows = biff12 ? (long)UInt32(extra, from) : UInt16(extra, from + 1) + 1L;
 		var columns = biff12 ? (long)UInt32(extra, from + 4) : extra[from] + 1L;
@@ -1480,7 +1517,7 @@ internal sealed class FormulaDecompiler
 					Write((byte)',');
 				}
 
-				position += WriteValue(extra, position);
+				position += WriteValue(tokens, token, extra, position);
 			}
 		}
 
@@ -1488,11 +1525,13 @@ internal sealed class FormulaDecompiler
 	}
 
 	/// <summary>Writes an array constant's value (<c>SerAr</c>).</summary>
+	/// <param name="tokens">The tokens, for a failure's name.</param>
+	/// <param name="token">The <c>PtgArray</c>'s offset, which a failure names (step 18x's finding 3, corrected with step 21).</param>
 	/// <param name="extra">The extra data.</param>
 	/// <param name="at">The value's offset: its type byte.</param>
 	/// <returns>The value's size, its type byte included.</returns>
 	/// <exception cref="FormulaFault">The value is an error that is no error's, a boolean other than 0 or 1, or a NaN or an infinity.</exception>
-	private int WriteValue(ReadOnlySpan<byte> extra, int at)
+	private int WriteValue(ReadOnlySpan<byte> tokens, int token, ReadOnlySpan<byte> extra, int at)
 	{
 		var type = extra[at];
 		var number = biff12 ? 0x00 : 0x01;
@@ -1503,7 +1542,7 @@ internal sealed class FormulaDecompiler
 			Span<byte> digits = stackalloc byte[FormulaNumber.MaxLength];
 			if (!FormulaNumber.TryFormat(BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(extra.Slice(at + 1))), digits, out var written))
 			{
-				throw new FormulaFault("its formula's array constant has a NaN or an infinity, which no formula holds");
+				throw Fault(tokens, token, "has a NaN or an infinity, which no formula holds");
 			}
 
 			Write(digits.Slice(0, written));
@@ -1515,7 +1554,7 @@ internal sealed class FormulaDecompiler
 		{
 			if (extra[at + 1] > 1)
 			{
-				throw new FormulaFault($"its formula's array constant has a boolean of {extra[at + 1]}, not 0 or 1");
+				throw Fault(tokens, token, $"has a boolean of {extra[at + 1]}, not 0 or 1");
 			}
 
 			Write(extra[at + 1] == 1 ? "TRUE"u8 : "FALSE"u8);
@@ -1525,7 +1564,7 @@ internal sealed class FormulaDecompiler
 
 		if (type == error)
 		{
-			var text = FormulaConstants.Error(extra[at + 1]) ?? throw new FormulaFault($"its formula's array constant has error 0x{extra[at + 1]:X2}, which isn't one of Excel's");
+			var text = FormulaConstants.Error(extra[at + 1]) ?? throw Fault(tokens, token, $"has error 0x{extra[at + 1]:X2}, which isn't one of Excel's");
 			WriteAscii(text);
 
 			return biff12 ? 5 : 9;

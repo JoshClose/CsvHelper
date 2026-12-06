@@ -174,7 +174,14 @@ public class FormulaCellSecurityTests(ITestOutputHelper output)
 							_ => new FormulaBuilder(layout).Raw([0x01, .. FormulaBuilder.UInt32(0)]),
 						};
 						record = Cell(biff12, row, column, exp.Tokens, exp.Extra);
-						refusal = "its formula's PtgExp at byte 0 isn't alone: a cell of a group holds it as its whole formula, for its group's formula, and nothing else does";
+
+						// Each said why, where all three said "isn't alone" (step 18x's finding 2, corrected with step 21).
+						refusal = shape switch
+						{
+							0 => "its formula's PtgExp at byte 0 points at its group's anchor at row 1048577, past the grid's 1048576",
+							1 => "its formula's PtgExp at byte 0 points at its group's anchor at column 16385, past the grid's 16384",
+							_ => "its formula's PtgExp at byte 0 needs its PtgExtraCol's 4 bytes, and its formula's extra data has 0 left",
+						};
 					}
 					else
 					{

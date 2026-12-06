@@ -154,8 +154,9 @@ internal sealed class SharedStrings
 
 	/// <summary>
 	/// What is wrong with a cell whose shared string the table doesn't have, as a clause for the cell's error: the one place
-	/// the binary formats' scanners take it from. <see cref="SheetScanner"/> keeps its own copy until Phase 10's step 16
-	/// moves it onto <see cref="RowAssembler"/>; the assembler's suite compares the formats' messages, so the two can't drift.
+	/// the binary formats' scanners take it from. <see cref="SheetScanner"/> keeps its own copy (Phase 10's step 16, which
+	/// moved it onto <see cref="RowAssembler"/>, wasn't kept); the assembler's suite compares the formats' messages, so the
+	/// two can't drift.
 	/// </summary>
 	/// <param name="index">The string's index the cell gives.</param>
 	/// <returns>The clause, such as "it is shared string 5, past the last of xl/sharedStrings.xml, 3".</returns>

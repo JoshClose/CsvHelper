@@ -31,11 +31,13 @@ public class DecompilerFuzzTests(ITestOutputHelper output)
 	/// <summary>A failure that names a token: its name, its offset, and what is wrong with it.</summary>
 	private static readonly Regex Named = new(@"^its formula's (?<name>.+?) at byte (?<at>\d+) (?<what>.+)$", RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
-	/// <summary>A failure of the formula as a whole, or of an array constant's value, which names no offset.</summary>
+	/// <summary>
+	/// A failure of the formula as a whole, which names no offset. An array constant's value's failure names its
+	/// <c>PtgArray</c> and its offset (step 18x's finding 3, corrected with step 21), so <see cref="Named"/> takes it.
+	/// </summary>
 	private static readonly Regex Whole = new(
 		@"^its formula( has no tokens|'s tokens, \d+ bytes, pass 16,384|'s tokens give no value|'s tokens leave \d+ values, not one|'s text passes 65,536 bytes" +
-		@"|'s extra data, \d+ bytes, isn't the \d+ its tokens take: a PtgMemArea without its PtgExtraMem, before an array constant, isn't read" +
-		@"|'s array constant has (a NaN or an infinity, which no formula holds|a boolean of \d+, not 0 or 1|error 0x[0-9A-F]{2}, which isn't one of Excel's))$",
+		@"|'s extra data, \d+ bytes, isn't the \d+ its tokens take: a PtgMemArea without its PtgExtraMem, before an array constant, isn't read)$",
 		RegexOptions.CultureInvariant);
 
 	/// <summary>UTF-8 that throws on bytes that aren't, for checking a rendering.</summary>

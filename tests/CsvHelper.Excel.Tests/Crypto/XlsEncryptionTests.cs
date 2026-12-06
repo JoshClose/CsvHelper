@@ -414,7 +414,7 @@ public class XlsEncryptionTests
 	/// <returns>The message.</returns>
 	private static string Unsupported(string what) =>
 		$"The workbook is an .xls encrypted with {what} (CryptoAPI), which CsvHelper.Excel doesn't decrypt: it decrypts an .xls's binary RC4, and RC4 " +
-		"CryptoAPI with SHA-1, as Excel 97 to 365, LibreOffice and Apache POI encrypt.";
+		"CryptoAPI with SHA-1, as Excel, LibreOffice and Apache POI encrypt.";
 
 	/// <summary>A decryptor of a given base: RC4 CryptoAPI's, 128 bits.</summary>
 	/// <returns>The decryptor.</returns>

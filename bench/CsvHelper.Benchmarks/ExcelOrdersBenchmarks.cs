@@ -177,6 +177,7 @@ internal readonly struct ExcelDataReaderOrderSource(EdrReader reader) : IOrderSo
 /// MiniExcel isn't here. Its <c>Query&lt;T&gt;</c> fills properties, and <see cref="OrderRecord"/>'s members are
 /// fields; with the same members as properties, MiniExcel 1.46.0 reads <c>ShippedAt</c> without its milliseconds and at
 /// the local offset, another instant, so it doesn't give the same orders.
+/// </para>
 /// </remarks>
 [MemoryDiagnoser]
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]

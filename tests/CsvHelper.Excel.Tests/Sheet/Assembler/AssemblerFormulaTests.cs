@@ -9,8 +9,8 @@ namespace CsvHelper.Excel.Tests.Sheet.Assembler;
 /// through <see cref="RowAssembler"/>, in every <see cref="AssemblyMode"/>, which <see cref="Assembled"/> holds to one
 /// outcome: an area below a group's anchor or beside it, the anchor's row hidden, a merged range's top-left cell an anchor,
 /// and a fill that ends before an anchor's row (<see cref="RowFate.Full"/>), which reads the anchor and its group again.
-/// The two copies of the placement rules (<see cref="SheetScanner"/>'s and <see cref="RowAssembler"/>'s) stay until step 16,
-/// so the suite holds them together here too. The fake format, which reads no formula, holds only the saved values.
+/// The two copies of the placement rules (<see cref="SheetScanner"/>'s and <see cref="RowAssembler"/>'s) stay, step 16 not
+/// kept, so the suite holds them together here too. The fake format, which reads no formula, holds only the saved values.
 /// </summary>
 public class AssemblerFormulaTests
 {

@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace CsvHelper.Excel;
 
 /// <summary>
-/// Agile encryption ([MS-OFFCRYPTO] 2.3.4.10 to 2.3.4.15), as Excel 2010 and later, LibreOffice, Apache POI and
+/// Agile encryption ([MS-OFFCRYPTO] 2.3.4.10 to 2.3.4.15), as Excel 2010 and later, Apache POI and
 /// msoffcrypto-tool write it: the <c>EncryptionInfo</c> stream's XML descriptor, read and checked; the password's keys and
 /// verifier; the secret key; and the integrity check, an HMAC over the whole package.
 /// </summary>
@@ -391,7 +391,7 @@ internal sealed class AgileEncryption : PackageEncryption
 		{
 			throw new NotSupportedException(
 				$"The workbook is encrypted with {EncryptedPackage.Shown(cipher)} ({EncryptedPackage.Shown(chaining)}, {EncryptedPackage.Shown(hash)}), which CsvHelper.Excel " +
-				"doesn't decrypt: it decrypts AES in CBC mode with SHA-1 or SHA-2, as Excel and LibreOffice encrypt.");
+				"doesn't decrypt: it decrypts AES in CBC mode with SHA-1 or SHA-2, as Excel, Apache POI and msoffcrypto-tool encrypt.");
 		}
 
 		return algorithm;

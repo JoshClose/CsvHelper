@@ -465,9 +465,10 @@ public class ExcelOrdersToExcel : CsvToExcelBenchmarkBase
 	private bool staged;
 
 	/// <summary>
-	/// A stage of <see cref="CsvHelper_ToExcel"/>: the conversion's own work on each field, without its writer. It reads
-	/// the CSV's records as the conversion does, decides the columns' types from the first 1,000 as it does, and puts each
-	/// field of a typed column into the form the sink reads for its type (<c>ColumnTypes.Format</c>), with no sink.
+	/// A stage of <see cref="CsvToExcelBenchmarkBase.CsvHelper_ToExcel"/>: the conversion's own work on each field, without
+	/// its writer. It reads the CSV's records as the conversion does, decides the columns' types from the first 1,000 as it
+	/// does, and puts each field of a typed column into the form the sink reads for its type (<c>ColumnTypes.Format</c>),
+	/// with no sink.
 	/// </summary>
 	/// <returns>The total length of what the sink would be handed, plus one for each form handed over as a double.</returns>
 	[Benchmark]
@@ -502,7 +503,7 @@ public class ExcelOrdersToExcel : CsvToExcelBenchmarkBase
 		return length;
 	}
 
-	/// <summary><see cref="CsvHelper_ToExcelText"/> without compression: every field a text cell.</summary>
+	/// <summary><see cref="CsvToExcelBenchmarkBase.CsvHelper_ToExcelText"/> without compression: every field a text cell.</summary>
 	/// <returns>The bytes written.</returns>
 	[Benchmark(Baseline = true)]
 	[BenchmarkCategory("Stored")]
@@ -514,7 +515,7 @@ public class ExcelOrdersToExcel : CsvToExcelBenchmarkBase
 		return stream.Count;
 	}
 
-	/// <summary><see cref="CsvHelper_ToExcel"/> without compression: the columns' types inferred.</summary>
+	/// <summary><see cref="CsvToExcelBenchmarkBase.CsvHelper_ToExcel"/> without compression: the columns' types inferred.</summary>
 	/// <returns>The bytes written.</returns>
 	[Benchmark]
 	[BenchmarkCategory("Stored")]

@@ -87,7 +87,7 @@ public class AgileEncryptionTests
 
 		var e = Assert.Throws<NotSupportedException>(() => ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }));
 
-		Assert.Equal($"The workbook is encrypted with {named}, which CsvHelper.Excel doesn't decrypt: it decrypts AES in CBC mode with SHA-1 or SHA-2, as Excel and LibreOffice encrypt.", e.Message);
+		Assert.Equal($"The workbook is encrypted with {named}, which CsvHelper.Excel doesn't decrypt: it decrypts AES in CBC mode with SHA-1 or SHA-2, as Excel, Apache POI and msoffcrypto-tool encrypt.", e.Message);
 	}
 
 	[Fact]

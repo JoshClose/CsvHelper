@@ -14,8 +14,8 @@ namespace CsvHelper.Excel;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The rules</b> are <see cref="SheetScanner"/>'s, copied (that scanner keeps its own until Phase 10's step 16, and one
-/// suite holds the two to the same records): its "Placement", "Areas", "Hidden rows and columns", "Merged cells" and
+/// <b>The rules</b> are <see cref="SheetScanner"/>'s, copied (that scanner keeps its own, Phase 10's step 16 not kept, and
+/// one suite holds the two to the same records): its "Placement", "Areas", "Hidden rows and columns", "Merged cells" and
 /// "Styles". A row is a record when it has a value, or, with empty rows kept, always; rows missing before it are empty
 /// records then, or records of merged fills; a valued cell in field <c>k</c> first adds an empty field for each field
 /// skipped since the row's last; a row with a value is padded to the field count of the first record with a value (or of

@@ -178,7 +178,7 @@ public class EncryptedCorpusTests
 	[InlineData("encrypted/poi-agile-md5.xlsx", "AES (ChainingModeCBC, MD5)")]
 	public async Task RefusesTheEncryptionsItDoesntDecrypt(string file, string named)
 	{
-		var message = $"The workbook is encrypted with {named}, which CsvHelper.Excel doesn't decrypt: it decrypts AES in CBC mode with SHA-1 or SHA-2, as Excel and LibreOffice encrypt.";
+		var message = $"The workbook is encrypted with {named}, which CsvHelper.Excel doesn't decrypt: it decrypts AES in CBC mode with SHA-1 or SHA-2, as Excel, Apache POI and msoffcrypto-tool encrypt.";
 		var path = CorpusFiles.PathOf(file);
 
 		// With its password, or none: the encryption is read before any password is tried.

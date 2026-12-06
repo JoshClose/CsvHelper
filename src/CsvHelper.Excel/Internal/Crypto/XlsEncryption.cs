@@ -55,7 +55,7 @@ internal sealed class XlsEncryption
 	/// <summary>The message of an <c>.xls</c> protected with XOR obfuscation (decision 19).</summary>
 	public const string XorNotDecrypted =
 		"The workbook is an .xls protected with XOR obfuscation, the weak protection older Excel versions offered, which CsvHelper.Excel doesn't decrypt: " +
-		"it decrypts an .xls's binary RC4 and RC4 CryptoAPI encryption, as Excel 97 to 365, LibreOffice and Apache POI encrypt.";
+		"it decrypts an .xls's binary RC4 and RC4 CryptoAPI encryption, as Excel, LibreOffice and Apache POI encrypt.";
 
 	/// <summary><c>FilePass</c>'s encryption type of XOR obfuscation.</summary>
 	private const ushort XorType = 0;
@@ -319,7 +319,7 @@ internal sealed class XlsEncryption
 	/// <returns>The exception.</returns>
 	private static NotSupportedException Unsupported(string what) =>
 		new($"The workbook is an .xls encrypted with {what} (CryptoAPI), which CsvHelper.Excel doesn't decrypt: it decrypts an .xls's binary RC4, and " +
-			"RC4 CryptoAPI with SHA-1, as Excel 97 to 365, LibreOffice and Apache POI encrypt.");
+			"RC4 CryptoAPI with SHA-1, as Excel, LibreOffice and Apache POI encrypt.");
 
 	/// <summary>The exception for a <c>FilePass</c> record that breaks its layout.</summary>
 	/// <param name="detail">What is wrong, as a clause.</param>

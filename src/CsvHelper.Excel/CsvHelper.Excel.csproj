@@ -11,14 +11,14 @@
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<RootNamespace>CsvHelper.Excel</RootNamespace>
 		<AssemblyName>CsvHelper.Excel</AssemblyName>
-		<Description>Excel workbooks (.xlsx) for CsvHelper: streaming reads and writes of typed cells with CsvHelper's record mapping, in constant memory and without an Excel library; conversion to and from CSV; and import templates, whose uploads import with every cell at fault named.</Description>
+		<Description>Excel workbooks for CsvHelper: streaming reads of .xlsx, .xlsb and .xls, password-protected ones too, and writes of .xlsx, with typed cells, CsvHelper's record mapping and constant memory, without an Excel library; conversion to and from CSV; and import templates, whose uploads import with every cell at fault named.</Description>
 	</PropertyGroup>
 
 	<PropertyGroup>
 		<Authors>Josh Close</Authors>
 		<Copyright>Copyright © 2009-2026 Josh Close</Copyright>
 		<PackageId>CsvHelper.Excel</PackageId>
-		<PackageTags>excel;xlsx;spreadsheet;csvhelper</PackageTags>
+		<PackageTags>excel;xlsx;xlsb;xls;spreadsheet;csvhelper</PackageTags>
 		<PackageIcon>Icon.png</PackageIcon>
 		<PackageProjectUrl>https://joshclose.github.io/CsvHelper/</PackageProjectUrl>
 		<PackageReleaseNotes>https://joshclose.github.io/CsvHelper/changelog.html</PackageReleaseNotes>
