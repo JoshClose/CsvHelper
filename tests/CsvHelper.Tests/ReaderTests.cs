@@ -33,6 +33,26 @@ public class ReaderTests
 	[Fact]
 	public void Simple() => Expect("a,b,c\n1,2,3\n", null, ["a", "b", "c"], ["1", "2", "3"]);
 	[Fact]
+	public void NumericLookingIdentifiersKeepTheirText()
+	{
+		using var reader = CsvReader.FromText("ExternalID,Site,Status\n001,North workshop,Open\n1,East branch,Open\n010,West depot,Closed\n");
+		var textIds = new List<string>();
+		var numericIds = new List<int>();
+		while (reader.Read())
+		{
+			string id = reader.GetString("ExternalID");
+			Assert.Equal(id, reader.Parse<string>("ExternalID"));
+			textIds.Add(id);
+			numericIds.Add(reader.Parse<int>("ExternalID"));
+		}
+
+		Assert.Equal(new[] { "001", "1", "010" }, textIds);
+		Assert.Equal(new[] { 1, 1, 10 }, numericIds);
+		Assert.Equal(3, textIds.Distinct(StringComparer.Ordinal).Count());
+		Assert.Equal(2, numericIds.Distinct().Count());
+	}
+
+	[Fact]
 	public void Crlf() => Expect("a,b\r\n1,2\r\n", null, ["a", "b"], ["1", "2"]);
 	[Fact]
 	public void CrOnly() => Expect("a,b\r1,2\r", null, ["a", "b"], ["1", "2"]);
