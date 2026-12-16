@@ -411,8 +411,9 @@ checked against the SIMD ones. The differences between the .NET builds (`net10.0
   later write them, not as .NET Framework's 15-digit `ToString()`. Parsing is exactly rounded, except for inputs the
   fast parser leaves to the BCL (thousands separators, other cultures, more than 19 significant digits right on a
   rounding boundary): .NET Framework's `double.Parse` is not always exactly rounded.
-- **C# version.** The options are records with `init` properties: setting them needs C# 9 or later in the calling
-  project (`<LangVersion>latest</LangVersion>` works for .NET Framework projects too).
+- **C# version.** The options are records with `init` properties and the `[CsvRecord]` generator writes C# 9 code, so
+  a project that sets options or has `[CsvRecord]` types needs C# 9 or later. .NET Standard, .NET Framework and .NET
+  Core 3.x projects default to an older version: add `<LangVersion>latest</LangVersion>` to the project file.
 - **Speed.** Without SIMD, and with the slower spans of the `System.Memory` package, expect about a quarter of the
   .NET 10 speed. On an Intel Core i7-12800H, reading 52 MB of the PackageAssets data as strings took 89 ms on .NET
   Framework 4.8 x64 (23 ms on .NET 10). Scanning alone ran at 1.5 GB/s (7.2 GB/s on .NET 10), `ParallelEnumerate` at

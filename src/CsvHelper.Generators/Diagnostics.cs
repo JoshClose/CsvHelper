@@ -66,7 +66,7 @@ internal static class Diagnostics
 	/// </summary>
 	public static readonly DiagnosticDescriptor LanguageVersionTooLow = new(
 		"CSVH007", "C# 9 or later needed",
-		"The code generated for [CsvRecord] or [CsvConverter] type '{0}' needs C# 9 or later (LangVersion)",
+		"The code generated for [CsvRecord] or [CsvConverter] type '{0}' needs C# 9 or later; .NET Standard, .NET Framework and .NET Core 3.x projects default to an older version, so add <LangVersion>latest</LangVersion> to the project file",
 		Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
 	/// <summary>

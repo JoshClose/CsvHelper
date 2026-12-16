@@ -8,8 +8,11 @@ the versions in between for the old side ([32](../v32.0.0/migration.md), for exa
 side is the same.
 
 What you need: .NET 8 or later, .NET Standard 2.0 or 2.1 (.NET 5 to 7, Mono, Unity), or .NET Framework 4.7 or later (4.6.2 is
-no longer supported); C# 9 or later, since the options have `init` properties; and a Roslyn 4.3 compiler or later
-(the .NET 6.0.400 SDK, Visual Studio 2022 17.3) for the source generator, which comes in the package.
+no longer supported); C# 9 or later, since the options have `init` properties and the source generator writes C# 9
+code (add `<LangVersion>latest</LangVersion>` to .NET Standard and .NET Framework projects, which default to C# 7.3
+or 8);
+and a Roslyn 4.3 compiler or later (the .NET 6.0.400 SDK, Visual Studio 2022 17.3) for the source generator, which
+comes in the package.
 
 ## At a glance
 

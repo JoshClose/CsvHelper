@@ -49,8 +49,9 @@ dotnet build -c Release
 ```
 <!-- endif -->
 
-The options are records with `init` properties, so a project that sets them needs C# 9 or later
-(`<LangVersion>latest</LangVersion>` works for .NET Framework projects too). The `[CsvRecord]` source generator needs
+A project that sets options or has `[CsvRecord]` types needs C# 9 or later: the options are records with `init`
+properties, and the source generator writes C# 9 code. .NET Standard, .NET Framework and .NET Core 3.x projects default
+to an older version, so add `<LangVersion>latest</LangVersion>` to their project file. The source generator also needs
 a Roslyn 4.3 compiler or later (the .NET 6.0.400 SDK, Visual Studio 2022 17.3).
 
 ## Read a file
