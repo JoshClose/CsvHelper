@@ -1503,7 +1503,7 @@ The generator reports problems when you compile:
 | CSVH004 | The type is generic, a `ref struct`, file-local or not accessible from its whole assembly, or it contains itself through [nested records](#nested-records). |
 | CSVH005 | Warning: `[CsvColumn]` is on a member that cannot be set. |
 | CSVH006 | A `required` member has `[CsvIgnore]`. |
-| CSVH007 | The project uses C# 8 or earlier. |
+| CSVH007 | The project uses C# 8 or earlier. Add `<LangVersion>latest</LangVersion>` to the project file. |
 | CSVH008 | The [fixed-width layout](#fixed-width-records) is not valid: a column has no width or two, a width has no index, or the type has nested records. |
 | CSVH009 | A [converter](#converters-csvconverter) cannot be used. On a member: it does not implement `ICsvConverter<T>` for the member's type, or has no parameterless constructor. On a type: it does not derive from `CsvRecordMapper<T>`, has no `(CsvReader)` constructor, or the type also has `[CsvRecord]`. On the assembly: it implements no `ICsvConverter<T>`, has no parameterless constructor, or converts a type that another converter of the assembly converts. A member or type with two `[CsvConverter]`s. |
 | CSVH010 | Warning: an attribute does not apply to its member, such as `[CsvFormat]` on an `int`, several formats for a type without `ParseExact(string, string[], IFormatProvider)`, `Prefix` on a member that is not a nested record, or `Width` on a collection, and is ignored. |
@@ -1515,9 +1515,11 @@ For example, a member of a type without a static `Parse` fails the build with
 
 ## Setup and requirements
 
-The generator needs C# 9 and a Roslyn 4.3 compiler or later (the .NET 6.0.400 SDK, Visual Studio 2022 17.3). It runs as part of the build: there is nothing to call at
-startup. A generated module initializer registers each mapper when its assembly is loaded, so `GetRecords<T>()`
-finds it with no reflection.
+The generator needs C# 9 and a Roslyn 4.3 compiler or later (the .NET 6.0.400 SDK, Visual Studio 2022 17.3).
+.NET Standard, .NET Framework and .NET Core 3.x projects default to an older C# version, so add
+`<LangVersion>latest</LangVersion>` to their project file. The generator runs as part of the build: there is nothing
+to call at startup. A generated module initializer registers each mapper when its assembly is loaded, so
+`GetRecords<T>()` finds it with no reflection.
 
 The package includes the generator. A project that references CsvHelper as a project instead of a package adds the
 generator itself:

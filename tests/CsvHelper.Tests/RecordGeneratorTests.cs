@@ -1060,7 +1060,9 @@ public class RecordGeneratorTests
 	{
 		var (generator, _, output) = Run("[CsvHelper.CsvRecord] public partial class A { public int X { get; set; } }", LanguageVersion.CSharp8);
 
-		Assert.Equal("CSVH007", Assert.Single(generator).Id);
+		var d = Assert.Single(generator);
+		Assert.Equal("CSVH007", d.Id);
+		Assert.Contains("<LangVersion>latest</LangVersion>", d.GetMessage());
 		Assert.Empty(output);
 	}
 
