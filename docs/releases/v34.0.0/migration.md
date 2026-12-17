@@ -746,6 +746,9 @@ until then, because the `StreamWriter` has a buffer of its own.
 - **`IReader`, `IReaderRow`, `IParser`, `IWriter`, `IWriterRow`, `CsvContext`:** the reader and writer are sealed
   classes with no interfaces. Code that took an `IReader` takes a `CsvReader`, and tests use
   [real input in memory](../../pages/testing.md).
+- **`IFactory` and `Factory`:** readers and writers are created with static methods, such as `CsvReader.Create` and
+  `CsvWriter.ToFile`. Code that injected an `IFactory` injects the options and creates the reader or writer itself; see
+  [Dependency injection](../../pages/prerequisites.md#dependency-injection).
 - **Writing multi-character separators:** `Delimiter = "||"` worked for reading and writing. Reading one is done
   with a [`CsvSeparatorStream`](../../pages/reading.md#separators-of-several-characters); the writer's `Separator` is
   one character.

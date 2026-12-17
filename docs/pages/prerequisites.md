@@ -1,7 +1,7 @@
 ---
 title: Prerequisites
 icon: graduation-cap
-description: The .NET basics that CsvHelper assumes you know, and that most questions turn out to be about: disposing, files, streams, encodings, cultures, lazy sequences, async, nullable values, spans and exceptions.
+description: The .NET basics that CsvHelper assumes you know, and that most questions turn out to be about: disposing, dependency injection, files, streams, encodings, cultures, lazy sequences, async, nullable values, spans and exceptions.
 ---
 
 # Prerequisites
@@ -63,6 +63,41 @@ Disposing a reader or writer disposes the stream, file, `TextReader` or `TextWri
 was created with `leaveOpen: true` (see [Streams](#streams)). In async code, use `await using` (see
 [Async and await](#async-and-await)). A class that keeps a reader or writer in a field owns it: make the class
 `IDisposable` too, and dispose the reader or writer in its `Dispose`.
+
+## Dependency injection
+
+CsvHelper needs nothing from a dependency injection container. Register the options, and create readers and writers in
+the code that knows what they read or write.
+
+- **Options:** `CsvReaderOptions` and `CsvWriterOptions` are immutable records, and one instance can be shared by any
+  number of readers and writers on any thread, so they can be registered as singletons.
+- **Readers and writers:** a reader or writer is tied to its file or stream when it is created, is used from one
+  thread at a time, and must be disposed when you are done with it. A container that creates one doesn't know the
+  file yet, and disposes it at the end of its scope instead of when the writing is done. Inject the options and create
+  the reader or writer in the method that knows the path or stream:
+
+  ```csharp
+  builder.Services.AddSingleton(new CsvWriterOptions { Separator = ';' });
+  builder.Services.AddTransient<OrderExport>();
+
+  public sealed class OrderExport(CsvWriterOptions options)
+  {
+      public void Export(string path, IEnumerable<Order> orders)
+      {
+          using var writer = CsvWriter.ToFile(path, options);
+          writer.WriteRecords(orders);
+      }
+  }
+  ```
+
+- **Record types:** `[CsvRecord]` types and `[CsvRecordMap]` classes are not registered anywhere: their generated code
+  registers itself when its assembly is loaded. [Hand-written mappers](records.html#hand-written-mappers) are attached
+  with `[CsvConverter]` or registered once at startup, outside the container.
+- **Interfaces:** `CsvReader` and `CsvWriter` are sealed classes without interfaces. When code needs one to be
+  replaced in tests, put an interface in front of it in terms of your own types, as in
+  [Unit testing](testing.html#when-you-need-a-mock). To inject only how readers or writers are created, as
+  CsvHelper 33's `IFactory` did, register a delegate, such as a `Func<Stream, CsvWriter>` that calls
+  `CsvWriter.Create(stream, options)`.
 
 ## Files and paths
 
