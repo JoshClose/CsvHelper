@@ -293,6 +293,27 @@ Guid key = reader.Parse<Guid>("Key");             // by header name
 bool ok = reader.TryParse<int>(1, out int count); // false: TryParse returns false instead of throwing
 ```
 
+Choose the type according to what the value means, not just what it looks like. For example, the
+[three-row identifier CSV](https://spreadsheettoapp.ai/examples/csv-identifier-check.csv) contains fictional site
+records with the identifiers `001`, `1` and `010`. These are three distinct text keys, but only two distinct integers.
+Use `GetString` (or `Parse<string>`) for a key whose spelling matters; parse quantities as numbers instead.
+
+```csharp
+using var reader = CsvReader.FromFile("csv-identifier-check.csv");
+while (reader.Read())
+{
+    string id = reader.GetString("ExternalID");
+    int number = reader.Parse<int>("ExternalID");
+    Console.WriteLine($"{id} -> {number}");
+}
+// 001 -> 1
+// 1 -> 1
+// 010 -> 10
+```
+
+Using the parsed integers as keys would make the first two records collide. Validate uniqueness using the
+original text before building a lookup, unless the source explicitly defines a numerical identifier.
+
 A field that cannot be parsed throws `FormatException` (`The input string 'abc' was not in a correct format.`), and
 one out of range of an integer type throws `OverflowException`. Numbers and dates use the invariant culture unless
 you set a [format provider](#numbers-dates-and-cultures).
