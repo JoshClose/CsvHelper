@@ -221,7 +221,8 @@ file.
 | `csv[index]`, `csv[name]` | `csv[index]` and `csv[name]` are a `CsvField`: `.ToString()` or `.Parse<T>()` |
 | `HeaderRecord` | `Headers`, empty when there is no header |
 | `ColumnCount`, `Parser.Count` | `FieldCount` |
-| `Parser.Row`, `Parser.RawRow` | `RowNumber` (data records only), `LineNumber` (with `TrackLineNumbers`) |
+| `Parser.Row` | `RowNumber`: counts data records only, so values differ from `Row` when the file has a header or blank lines. Use this for a record's position. |
+| `Parser.RawRow` | `LineNumber` (requires `TrackLineNumbers = true`): the physical line where the record starts, counting lines inside quoted fields, empty lines, comments and the header. |
 | `Parser.RawRecord` | `Current.ToString()`; `RawRecord` is the UTF-8 bytes |
 | `Context`, `Configuration` | `Options` |
 
