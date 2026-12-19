@@ -139,56 +139,6 @@ public sealed partial class CsvWriter
 		WriteRecordsWith(recordWriter, records);
 	}
 
-	private void WriteRecordsWith<T>(CsvRecordWriter<T> writer, IEnumerable<T> records)
-	{
-		if (NeedsHeader())
-		{
-			WriteHeaderFields(writer);
-			EndRecord();
-		}
-
-		// One handler for the whole sequence, which discards the record that failed.
-		try
-		{
-			// Arrays and lists without the two interface calls per record of IEnumerable<T>.
-			if (records is T[] array)
-			{
-				foreach (var record in array)
-				{
-					if (AddRecord(writer, record))
-					{
-						FlushBuffer();
-					}
-				}
-			}
-			else if (records is List<T> list)
-			{
-				foreach (var record in list)
-				{
-					if (AddRecord(writer, record))
-					{
-						FlushBuffer();
-					}
-				}
-			}
-			else
-			{
-				foreach (var record in records)
-				{
-					if (AddRecord(writer, record))
-					{
-						FlushBuffer();
-					}
-				}
-			}
-		}
-		catch
-		{
-			DiscardRecord();
-			throw;
-		}
-	}
-
 	/// <summary>
 	/// Writes a record of a sequence and ends it, without I/O; the caller discards the record when this throws.
 	/// Returns whether the buffer is mostly full, so the caller flushes it.
@@ -229,7 +179,7 @@ public sealed partial class CsvWriter
 			return WriteDynamicRecordsAsync(records, cancellationToken);
 		}
 
-		return WriteRecordsAsync(RecordWriter<T>(), records, cancellationToken);
+		return WriteRecordsWithAsync(RecordWriter<T>(), records, cancellationToken);
 	}
 
 	/// <summary>
@@ -284,7 +234,7 @@ public sealed partial class CsvWriter
 		ArgumentNullException.ThrowIfNull(recordWriter);
 		ThrowIfDisposed();
 
-		return WriteRecordsAsync(recordWriter, records, cancellationToken);
+		return WriteRecordsWithAsync(recordWriter, records, cancellationToken);
 	}
 
 	/// <summary>
@@ -313,7 +263,8 @@ public sealed partial class CsvWriter
 		return WriteRecordsAsync(recordWriter, records, cancellationToken);
 	}
 
-	private async ValueTask WriteRecordsAsync<T>(CsvRecordWriter<T> writer, IEnumerable<T> records, CancellationToken cancellationToken)
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
+	private async ValueTask WriteRecordsWithAsync<T>(CsvRecordWriter<T> writer, IEnumerable<T> records, CancellationToken cancellationToken)
 	{
 		if (NeedsHeader())
 		{
@@ -321,12 +272,24 @@ public sealed partial class CsvWriter
 			await EndRecordAsync(cancellationToken).ConfigureAwait(false);
 		}
 
-		// As in WriteRecords; it awaits only when the buffer is mostly full.
+		// One handler for the whole sequence, which discards the record that failed. It flushes only when the buffer is
+		// mostly full.
 		try
 		{
+			// Arrays and lists without the two interface calls per record of IEnumerable<T>.
 			if (records is T[] array)
 			{
 				foreach (var record in array)
+				{
+					if (AddRecord(writer, record))
+					{
+						await FlushBufferAsync(cancellationToken).ConfigureAwait(false);
+					}
+				}
+			}
+			else if (records is List<T> list)
+			{
+				foreach (var record in list)
 				{
 					if (AddRecord(writer, record))
 					{

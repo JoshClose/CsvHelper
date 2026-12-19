@@ -12,45 +12,7 @@ public sealed partial class CsvWriter
 	/// Writes dynamic records: the names of the first record are the header (when one is written) and the columns, and
 	/// every record writes its values in them, an empty field where it has none.
 	/// </summary>
-	private void WriteDynamicRecords<T>(IEnumerable<T> records)
-	{
-		string[]? names = null;
-		CsvDynamicSchema? schema = null;
-		try
-		{
-			foreach (var record in records)
-			{
-				if (record is null)
-				{
-					throw NullRecord("records");
-				}
-
-				if (names is null)
-				{
-					names = DynamicNames(record);
-					schema = (record as CsvDynamicRecord)?.Schema;
-					if (NeedsHeader())
-					{
-						WriteHeader(names);
-					}
-				}
-
-				WriteDynamicFields(record, names, schema);
-				FinishRecord();
-				if (pos >= flushThreshold)
-				{
-					FlushBuffer();
-				}
-			}
-		}
-		catch
-		{
-			DiscardRecord();
-			throw;
-		}
-	}
-
-	/// <summary>Writes dynamic records as <see cref="WriteDynamicRecords{T}"/> does, flushing asynchronously.</summary>
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
 	private async ValueTask WriteDynamicRecordsAsync<T>(IEnumerable<T> records, CancellationToken cancellationToken)
 	{
 		string[]? names = null;
@@ -119,6 +81,7 @@ public sealed partial class CsvWriter
 	}
 
 	/// <summary>Takes the columns from the first dynamic record and writes the header, when one is written.</summary>
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
 	private async ValueTask<(string[] Names, CsvDynamicSchema? Schema)> StartDynamicAsync(object record, CancellationToken cancellationToken)
 	{
 		var names = DynamicNames(record);

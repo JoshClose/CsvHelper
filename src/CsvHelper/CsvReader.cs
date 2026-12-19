@@ -376,7 +376,7 @@ public sealed partial class CsvReader : IDisposable, IAsyncDisposable
 			return new ValueTask<bool>(true);
 		}
 
-		return ReadAsyncSlow(cancellationToken);
+		return ReadSlowAsync(cancellationToken);
 	}
 
 	/// <summary>
@@ -448,30 +448,8 @@ public sealed partial class CsvReader : IDisposable, IAsyncDisposable
 		recordMapper = null;
 	}
 
-	private bool ReadSlow()
-	{
-		ThrowIfDisposed();
-		ThrowIfParallelWorker();
-		if (!headerDone && !EnsureHeader()) return false;
-		while (true)
-		{
-			if (TryNextRecord())
-			{
-				rowNumber++;
-
-				return true;
-			}
-
-			if (!Fill())
-			{
-				fieldCount = 0;
-
-				return false;
-			}
-		}
-	}
-
-	private async ValueTask<bool> ReadAsyncSlow(CancellationToken cancellationToken)
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
+	private async ValueTask<bool> ReadSlowAsync(CancellationToken cancellationToken)
 	{
 		ThrowIfDisposed();
 		ThrowIfParallelWorker();
@@ -494,27 +472,7 @@ public sealed partial class CsvReader : IDisposable, IAsyncDisposable
 		}
 	}
 
-	private bool EnsureHeader()
-	{
-		ThrowIfDisposed();
-		if (options.HasHeader)
-		{
-			while (!TryNextRecord())
-			{
-				if (!Fill()) return FinishHeader(false);
-			}
-
-			CaptureHeader();
-		}
-		else
-		{
-			// No header: still run encoding and separator detection so Separator is meaningful.
-			while (!initialized && !TryInitialize()) Refill();
-		}
-
-		return FinishHeader(true);
-	}
-
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
 	private async ValueTask<bool> EnsureHeaderAsync(CancellationToken cancellationToken)
 	{
 		ThrowIfDisposed();
@@ -529,6 +487,7 @@ public sealed partial class CsvReader : IDisposable, IAsyncDisposable
 		}
 		else
 		{
+			// No header: still run encoding and separator detection so Separator is meaningful.
 			while (!initialized && !TryInitialize()) await RefillAsync(cancellationToken).ConfigureAwait(false);
 		}
 
@@ -761,20 +720,7 @@ public sealed partial class CsvReader : IDisposable, IAsyncDisposable
 		rowIndex = 0;
 	}
 
-	private bool Fill()
-	{
-		Recycle();
-		while (true)
-		{
-			switch (ParseStep())
-			{
-				case Step.Rows: return true;
-				case Step.End: return false;
-				default: Refill(); break;
-			}
-		}
-	}
-
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
 	private async ValueTask<bool> FillAsync(CancellationToken cancellationToken)
 	{
 		Recycle();

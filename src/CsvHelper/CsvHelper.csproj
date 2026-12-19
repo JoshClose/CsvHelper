@@ -67,6 +67,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- Generates the synchronous twins of the methods marked [CreateSyncVersion] from their asynchronous versions, at
+		     build time only. -->
+		<PackageReference Include="Zomp.SyncMethodGenerator" Version="2.0.78" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<None Include="Icon.png" Pack="true" PackagePath="\" />
 	</ItemGroup>
 

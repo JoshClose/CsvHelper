@@ -219,30 +219,17 @@ public sealed partial class CsvReader
 		InitOwnedBuffer((int)Math.Min(options.BufferSize, Math.Max(estimate, 4096)));
 	}
 
-	private void Refill()
-	{
-		PrepareForRead();
-		ReadMore();
-	}
-
-	/// <summary>Reads from the source into the free space at the end of the buffer.</summary>
-	private void ReadMore()
-	{
-		var offset = dataEnd;
-		var count = buffer.Length - dataEnd;
-		var n = sourceKind switch
-		{
-			SourceKind.Stream => stream!.Read(buffer, offset, count),
-			SourceKind.String => ReadFromString(offset, count),
-			SourceKind.TextReader => ReadFromTextReader(offset, count),
-			_ => 0,
-		};
-		CompleteRead(n);
-	}
-
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
 	private async ValueTask RefillAsync(CancellationToken cancellationToken)
 	{
 		PrepareForRead();
+		await ReadMoreAsync(cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>Reads from the source into the free space at the end of the buffer.</summary>
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
+	private async ValueTask ReadMoreAsync(CancellationToken cancellationToken)
+	{
 		var offset = dataEnd;
 		var count = buffer.Length - dataEnd;
 		var n = sourceKind switch
@@ -348,27 +335,14 @@ public sealed partial class CsvReader
 		return written + restWritten;
 	}
 
-	private int ReadFromTextReader(int offset, int count)
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
+	private async ValueTask<int> ReadFromTextReaderAsync(int offset, int count, CancellationToken cancellationToken)
 	{
 		while (true)
 		{
 			// Chars left over from the previous call (the destination filled up) are transcoded first.
 			var room = Math.Min(chars!.Length, count) - charsPending;
-			var read = room > 0 ? textReader!.Read(chars, charsPending, room) : 0;
-			var final = room > 0 && read == 0;
-			var written = TranscodeChars(charsPending + read, final, offset, count);
-			if (written > 0 || final) return written;
-		}
-	}
-
-	private async ValueTask<int> ReadFromTextReaderAsync(int offset, int count, CancellationToken cancellationToken)
-	{
-		while (true)
-		{
-			var room = Math.Min(chars!.Length, count) - charsPending;
-			var read = room > 0
-				? await textReader!.ReadAsync(chars.AsMemory(charsPending, room), cancellationToken).ConfigureAwait(false)
-				: 0;
+			var read = room > 0 ? await textReader!.ReadAsync(chars, charsPending, room, cancellationToken).ConfigureAwait(false) : 0;
 			var final = room > 0 && read == 0;
 			var written = TranscodeChars(charsPending + read, final, offset, count);
 			if (written > 0 || final) return written;
@@ -559,15 +533,7 @@ public sealed partial class CsvReader
 		UseTextReader(textReader, dispose: true);
 	}
 
-	private void DisposeSource()
-	{
-		if (disposeStream) stream?.Dispose();
-		if (disposeTextReader) textReader?.Dispose();
-		stream = null;
-		textReader = null;
-		text = null;
-	}
-
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
 	private async ValueTask DisposeSourceAsync()
 	{
 		if (disposeStream && stream is not null) await stream.DisposeAsync().ConfigureAwait(false);
