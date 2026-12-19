@@ -1471,7 +1471,8 @@ public sealed partial class CsvWriter : IDisposable, IAsyncDisposable
 		if (textWriter is not null) await textWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
 	}
 
-	private void FlushBuffer()
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
+	private async ValueTask FlushBufferAsync(CancellationToken cancellationToken)
 	{
 		// A worker of a parallel write keeps its output, which the parallel write writes out.
 		if (parallelWorker)
@@ -1482,48 +1483,12 @@ public sealed partial class CsvWriter : IDisposable, IAsyncDisposable
 		PrepareFlush();
 		var n = pos;
 		if (n == 0) return;
-		WriteToDestination(buffer, n);
-		ShiftAfterFlush(n);
-	}
-
-	private async ValueTask FlushBufferAsync(CancellationToken cancellationToken)
-	{
-		if (parallelWorker)
-		{
-			return;
-		}
-
-		PrepareFlush();
-		var n = pos;
-		if (n == 0) return;
-		if (stream is not null)
-		{
-			await stream.WriteAsync(buffer.AsMemory(0, n), cancellationToken).ConfigureAwait(false);
-		}
-		else if (textWriter is not null)
-		{
-			var length = DecodeForTextWriter(buffer, n);
-			await textWriter.WriteAsync(chars.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
-		}
-
+		await WriteToDestinationAsync(buffer, n, cancellationToken).ConfigureAwait(false);
 		ShiftAfterFlush(n);
 	}
 
 	/// <summary>Writes <paramref name="count"/> bytes of UTF-8 output, which end between fields, to the destination.</summary>
-	private void WriteToDestination(byte[] bytes, int count)
-	{
-		if (stream is not null)
-		{
-			stream.Write(bytes, 0, count);
-		}
-		else if (textWriter is not null)
-		{
-			var length = DecodeForTextWriter(bytes, count);
-			textWriter.Write(chars!, 0, length);
-		}
-	}
-
-	/// <summary>Writes <paramref name="count"/> bytes of UTF-8 output to the destination asynchronously.</summary>
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
 	private async ValueTask WriteToDestinationAsync(byte[] bytes, int count, CancellationToken cancellationToken)
 	{
 		if (stream is not null)
@@ -1533,7 +1498,7 @@ public sealed partial class CsvWriter : IDisposable, IAsyncDisposable
 		else if (textWriter is not null)
 		{
 			var length = DecodeForTextWriter(bytes, count);
-			await textWriter.WriteAsync(chars.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+			await textWriter.WriteAsync(chars!, 0, length, cancellationToken).ConfigureAwait(false);
 		}
 	}
 
@@ -1579,28 +1544,7 @@ public sealed partial class CsvWriter : IDisposable, IAsyncDisposable
 	/// Ends an unfinished record (without checking its field count), writes the buffer to the destination, flushes it
 	/// and disposes it, unless the writer was created with <c>leaveOpen</c>. Calling it again does nothing.
 	/// </summary>
-	public void Dispose()
-	{
-		// The writer of a parallel write callback belongs to the parallel write.
-		if (disposed || parallelWorker) return;
-		try
-		{
-			if (fieldCount > 0) TerminateOpenRecord();
-			FlushBuffer();
-			stream?.Flush();
-			textWriter?.Flush();
-		}
-		finally
-		{
-			disposed = true;
-			Release();
-			if (!leaveOpen)
-			{
-				stream?.Dispose();
-				textWriter?.Dispose();
-			}
-		}
-	}
+	public void Dispose() => Close();
 
 	/// <summary>
 	/// Ends an unfinished record (without checking its field count), asynchronously writes the buffer to the
@@ -1608,8 +1552,12 @@ public sealed partial class CsvWriter : IDisposable, IAsyncDisposable
 	/// does nothing.
 	/// </summary>
 	/// <returns>A task that completes when the destination has been flushed and, unless left open, disposed.</returns>
-	public async ValueTask DisposeAsync()
+	public ValueTask DisposeAsync() => CloseAsync();
+
+	[Zomp.SyncMethodGenerator.CreateSyncVersion]
+	private async ValueTask CloseAsync()
 	{
+		// The writer of a parallel write callback belongs to the parallel write.
 		if (disposed || parallelWorker) return;
 		try
 		{

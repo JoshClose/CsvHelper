@@ -813,7 +813,7 @@ public sealed partial class CsvWriter
 	/// One parallel write: the ring of batches, the workers that format them, and the buffers and writers they reuse.
 	/// </summary>
 	/// <typeparam name="T">The type of the items.</typeparam>
-	private sealed class ParallelWriteRun<T>
+	private sealed partial class ParallelWriteRun<T>
 	{
 		private readonly CsvWriter owner;
 		private readonly int degree;
@@ -1008,35 +1008,7 @@ public sealed partial class CsvWriter
 		/// Fills <paramref name="batch"/> with up to <paramref name="size"/> items. Returns whether the items ended; an
 		/// exception from the enumeration ends them too, and is thrown once the items before it are written.
 		/// </summary>
-		private bool Fill(ParallelWriteBatch<T> batch, ParallelSource<T> items, int size)
-		{
-			if (items.Indexed)
-			{
-				return items.Take(batch, size);
-			}
-
-			var array = Reserve(batch, size);
-			var n = 0;
-			var more = true;
-			try
-			{
-				while (n < size && (more = items.MoveNext()))
-				{
-					array[n++].Value = items.Current;
-				}
-			}
-			catch (Exception ex)
-			{
-				sourceError = ExceptionDispatchInfo.Capture(ex);
-				more = false;
-			}
-
-			batch.Count = n;
-
-			return !more;
-		}
-
-		/// <summary>Fills <paramref name="batch"/> as <see cref="Fill"/> does, enumerating asynchronously.</summary>
+		[Zomp.SyncMethodGenerator.CreateSyncVersion]
 		private async ValueTask<bool> FillAsync(ParallelWriteBatch<T> batch, ParallelSource<T> items, int size)
 		{
 			if (items.Indexed)
@@ -1195,29 +1167,7 @@ public sealed partial class CsvWriter
 		}
 
 		/// <summary>Writes the output of a formatted batch to the destination, then throws its exception, if it has one.</summary>
-		private void WriteOut(ParallelWriteBatch<T> batch)
-		{
-			var error = batch.Error;
-			try
-			{
-				if (batch.Length > 0)
-				{
-					// What the writer buffered (the header, the first record) goes before the first batch.
-					owner.FlushBuffer();
-					owner.WriteToDestination(batch.Buffer, batch.Length);
-				}
-
-				owner.records += batch.Records;
-			}
-			finally
-			{
-				Recycle(batch);
-			}
-
-			error?.Throw();
-		}
-
-		/// <summary>Writes the output of a formatted batch as <see cref="WriteOut"/> does, asynchronously.</summary>
+		[Zomp.SyncMethodGenerator.CreateSyncVersion]
 		private async ValueTask WriteOutAsync(ParallelWriteBatch<T> batch, CancellationToken cancellationToken)
 		{
 			var error = batch.Error;
@@ -1225,6 +1175,7 @@ public sealed partial class CsvWriter
 			{
 				if (batch.Length > 0)
 				{
+					// What the writer buffered (the header, the first record) goes before the first batch.
 					await owner.FlushBufferAsync(cancellationToken).ConfigureAwait(false);
 					await owner.WriteToDestinationAsync(batch.Buffer, batch.Length, cancellationToken).ConfigureAwait(false);
 				}
