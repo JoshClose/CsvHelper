@@ -8,11 +8,11 @@ namespace CsvHelper.Excel;
 /// ([MS-OFFCRYPTO] 2.3.4.14): SHA-1, SHA-256, SHA-384 or SHA-512, with a key of any length.
 /// </summary>
 /// <remarks>
-/// On .NET and .NET Standard, <c>IncrementalHash.CreateHMAC</c>. On .NET Framework, which has no <c>IncrementalHash</c> on
-/// net47, the HMAC is made by hand over two of the CNG hash classes, which a FIPS policy allows where it refuses the
-/// managed <c>HMACSHA256</c> and its kin: <c>H((K ^ opad) + H((K ^ ipad) + message))</c>, the key padded with zeros to the
-/// hash's block, or hashed first when it is longer. A policy's refusal is <see cref="NotSupportedException"/>, as
-/// <see cref="PasswordHash"/>'s is. Every copy of the key is cleared.
+/// On .NET and .NET Standard, <c>IncrementalHash.CreateHMAC</c>. On .NET Framework, which has no <c>IncrementalHash</c>
+/// on net47, the HMAC is made by hand over two of the CNG hash classes, which a FIPS policy allows:
+/// <c>H((K ^ opad) + H((K ^ ipad) + message))</c>, the key padded with zeros to the hash's block, or hashed first when it
+/// is longer. A policy's refusal is <see cref="NotSupportedException"/>, as <see cref="PasswordHash"/>'s is. Every copy
+/// of the key is cleared.
 /// </remarks>
 internal sealed class PackageHmac : IDisposable
 {

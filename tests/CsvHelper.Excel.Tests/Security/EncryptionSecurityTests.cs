@@ -10,12 +10,13 @@ namespace CsvHelper.Excel.Tests.Security;
 
 /// <summary>
 /// Encrypted workbooks against hostile files (Phase 10's "Limits"): the spin's bound refused before any hashing, a spin
-/// at the bound canceled, a DOCTYPE and entities in the descriptor refused, <c>EncryptionInfo</c> held under
+/// at the bound canceled, a DOCTYPE and entities in the descriptor refused (the bound and the DOCTYPE by the
+/// synchronous and the asynchronous open alike), <c>EncryptionInfo</c> held under
 /// <see cref="ExcelReaderOptions.MaxPartSize"/>, nothing allocated from a size the package or an <c>.xls</c>'s
-/// <c>FilePass</c> claims, a descriptor of many key encryptors read in linear time, 100,000 <c>WriteProtect</c>s read as the
-/// records they are (step 18p), and the password in no message, whatever fails, through the packages' opens and the binary
-/// formats' opens, reads and conversions alike. The tests run alone (<see cref="TimedCollection"/>), so that the spins'
-/// times are their own.
+/// <c>FilePass</c> claims, a descriptor of many key encryptors read in linear time, 100,000 <c>WriteProtect</c>s read
+/// as the records they are (step 18p), and the password in no message, whatever fails, through the packages' opens and
+/// the binary formats' opens, reads and conversions alike. The tests run alone (<see cref="TimedCollection"/>), so that
+/// the spins' times are their own.
 /// </summary>
 [Collection(TimedCollection.Name)]
 public class EncryptionSecurityTests
@@ -38,6 +39,16 @@ public class EncryptionSecurityTests
 		Assert.Contains("spinCount is 10000001", e.Message);
 		// The design's 50 ms, with room for a loaded machine: the spin alone is about 2 s on .NET 10 and longer on net48.
 		Assert.True(watch.ElapsedMilliseconds < 500, $"{watch.ElapsedMilliseconds} ms");
+
+		// The asynchronous open refuses it alike, before any hashing too: the same type and the same message, in the same
+		// time once its code is compiled (Phase 10's summary: the bound was tested on the synchronous open alone).
+		await Assert.ThrowsAsync<InvalidDataException>(async () => _ = await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), options));
+		watch.Restart();
+		var asynchronous = await Assert.ThrowsAsync<InvalidDataException>(async () => _ = await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), options));
+		watch.Stop();
+
+		Assert.Equal(e.Message, asynchronous.Message);
+		Assert.True(watch.ElapsedMilliseconds < 500, $"asynchronously: {watch.ElapsedMilliseconds} ms");
 	}
 
 	[Fact]
@@ -76,6 +87,11 @@ public class EncryptionSecurityTests
 		var e = Assert.Throws<InvalidDataException>(() => ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }));
 
 		Assert.EndsWith("it has a DOCTYPE, which Office Open XML parts must not have.", e.Message);
+
+		// The asynchronous open refuses it alike: the same type and the same message (Phase 10's summary: a DOCTYPE was
+		// refused on the synchronous open alone).
+		var asynchronous = await Assert.ThrowsAsync<InvalidDataException>(async () => _ = await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }));
+		Assert.Equal(e.Message, asynchronous.Message);
 	}
 
 	[Theory]

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -177,6 +178,55 @@ internal static class EncryptedFiles
 		using var workbook = async ? await ExcelWorkbook.OpenAsync(path, options) : ExcelWorkbook.Open(path, options);
 
 		return await ReadSheetsAsync(workbook, async);
+	}
+
+	/// <summary>
+	/// A corpus package as a kind of <c>.xlsx</c>: its own bytes for its own extension, or, for an <c>.xltm</c> made from
+	/// an <c>.xlsm</c>, a copy whose workbook part's <c>Override</c> in <c>[Content_Types].xml</c> gives the macro-enabled
+	/// template's content type (<c>application/vnd.ms-excel.template.macroEnabled.main+xml</c>, as the specification
+	/// spells it, not the library's constant) for the macro-enabled workbook's, every other entry's bytes as they are. The
+	/// corpus has no <c>.xltm</c>, and its content type alone tells one, as
+	/// <c>WorkbookSourceTests.TellsTheFormatOfEachKindOfXlsx</c> makes one.
+	/// </summary>
+	/// <param name="file">The package, relative to the corpus folder.</param>
+	/// <param name="extension">The kind's extension: the file's own, or <c>.xltm</c> for an <c>.xlsm</c>.</param>
+	/// <returns>The package's bytes.</returns>
+	public static byte[] PackageOf(string file, string extension)
+	{
+		var bytes = File.ReadAllBytes(CorpusFiles.PathOf(file));
+		if (extension == Path.GetExtension(file))
+		{
+			return bytes;
+		}
+
+		Assert.Equal((".xlsm", ".xltm"), (Path.GetExtension(file), extension));
+		var from = $"<Override PartName=\"/xl/workbook.xml\" ContentType=\"{ContentTypes.MacroEnabledWorkbook}\"/>";
+		var to = "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.ms-excel.template.macroEnabled.main+xml\"/>";
+		using var output = new MemoryStream();
+		using (var source = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read))
+		using (var target = new ZipArchive(output, ZipArchiveMode.Create, true))
+		{
+			foreach (var entry in source.Entries)
+			{
+				using var input = entry.Open();
+				using var copy = new MemoryStream();
+				input.CopyTo(copy);
+				var data = copy.ToArray();
+				if (entry.FullName == "[Content_Types].xml")
+				{
+					var xml = Encoding.UTF8.GetString(data);
+					Assert.Contains(from, xml);
+					xml = xml.Replace(from, to);
+					Assert.DoesNotContain(ContentTypes.MacroEnabledWorkbook, xml);
+					data = Encoding.UTF8.GetBytes(xml);
+				}
+
+				using var written = target.CreateEntry(entry.FullName).Open();
+				written.Write(data, 0, data.Length);
+			}
+		}
+
+		return output.ToArray();
 	}
 
 	/// <summary>

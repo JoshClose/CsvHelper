@@ -27,7 +27,9 @@ public partial class BasicKind
 /// any other: readers in turn, <c>ParallelEnumerate</c>, disposal; and an <c>.xls</c> protected with XOR obfuscation is
 /// refused by name at every entry point, with its password or none. Every encrypted <c>.xls</c> of the corpus, and
 /// LibreOffice's package of standard encryption, read at every entry point as a plain copy of their decrypted bytes (step
-/// 17b).
+/// 17b). The kinds of <c>.xlsx</c> no producer's encrypted file is, Excel's <c>.xlsm</c> and <c>.xltx</c> and an
+/// <c>.xltm</c> made from its <c>.xlsm</c>, encrypted by the test encryptor as Excel encrypts, read at every entry point as
+/// their plain packages and need their password at each.
 /// </summary>
 public class PasswordTests
 {
@@ -73,6 +75,22 @@ public class PasswordTests
 	/// </summary>
 	public static IEnumerable<object[]> DecryptedModes =>
 		EncryptedFiles.DecryptedXls.Select(f => f.File).Append("encrypted/libreoffice.xlsx").SelectMany(f => new[] { new object[] { f, false }, new object[] { f, true } });
+
+	/// <summary>
+	/// The kinds of <c>.xlsx</c> no producer's encrypted file is, each a plain package of the corpus and the extension it is
+	/// read as (<see cref="EncryptedFiles.PackageOf"/>): Excel's <c>.xlsm</c> files, its <c>.xltx</c>, and an <c>.xltm</c>
+	/// made from its <c>macro.xlsm</c> by the workbook part's content type, the corpus having none.
+	/// </summary>
+	public static TheoryData<string, string> Kinds { get; } = new()
+	{
+		{ "excel/macro.xlsm", ".xlsm" },
+		{ "excel/dialog.xlsm", ".xlsm" },
+		{ "excel/template.xltx", ".xltx" },
+		{ "excel/macro.xlsm", ".xltm" },
+	};
+
+	/// <summary>Each of <see cref="Kinds"/>, sync and async.</summary>
+	public static IEnumerable<object[]> KindModes => ((IEnumerable<object?[]>)Kinds).SelectMany(k => new[] { new object[] { k[0]!, k[1]!, false }, new object[] { k[0]!, k[1]!, true } });
 
 	[Theory]
 	[MemberData(nameof(FileModes))]
@@ -178,6 +196,53 @@ public class PasswordTests
 				Assert.True(wrong.PasswordGiven);
 				Assert.Equal("The password doesn't open the workbook.", wrong.Message);
 			}
+		}
+	}
+
+	[Theory]
+	[MemberData(nameof(KindModes))]
+	public async Task OpensEachKindOfXlsxEncryptedThroughEveryEntryPointAsItsPlainPackage(string file, string extension, bool async)
+	{
+		// No producer's encrypted file is an .xlsm, an .xltx or an .xltm (Phase 10's summary): each plain package, encrypted
+		// by the test encryptor as Excel encrypts (agile, AES-256, SHA-512, a spin of 100,000), reads with its password at
+		// every entry point, by its path, from a seekable stream and from one that can't seek, as the plain package reads
+		// without one, its format the plain package's: an .xlsx, which the content type of an .xltm's workbook part tells.
+		var plain = EncryptedFiles.PackageOf(file, extension);
+		var bytes = TestEncryptor.Excel.Encrypt(plain, "secret");
+		using var temp = new TempDirectory();
+		var plainPath = Path.Combine(temp.Path, "plain" + extension);
+		var encryptedPath = Path.Combine(temp.Path, "encrypted" + extension);
+		File.WriteAllBytes(plainPath, plain);
+		File.WriteAllBytes(encryptedPath, bytes);
+
+		var expected = await EveryEntryPointAsync(plainPath, null, Path.Combine(temp.Path, "plain"), async);
+		Assert.Equal(["workbook path: Xlsx", "workbook stream: Xlsx", "workbook copy: Xlsx"], expected.Where(l => l.StartsWith("workbook ", StringComparison.Ordinal)));
+		Assert.Contains(expected, l => l.StartsWith("records copy: ", StringComparison.Ordinal));
+		Assert.Contains(expected, l => l.StartsWith("import stream: ", StringComparison.Ordinal) && !l.StartsWith("import stream: complete ", StringComparison.Ordinal));
+		Assert.Equal(expected, await EveryEntryPointAsync(encryptedPath, Secret, Path.Combine(temp.Path, "encrypted"), async));
+	}
+
+	[Theory]
+	[MemberData(nameof(KindModes))]
+	public async Task NeedsThePasswordForEachKindOfXlsxAtEveryEntryPoint(string file, string extension, bool async)
+	{
+		// The encrypted .xlsm, .xltx and .xltm are refused at every entry point without their password and with a wrong one,
+		// by a path of their own extension and from a stream, as Excel's encrypted .xlsx is. The password is asked for at the
+		// compound file, before any content type is read, so this shows that neither the kind nor the path's extension changes
+		// the refusal; the test above is the one that checks each kind's reading.
+		var bytes = TestEncryptor.Excel.Encrypt(EncryptedFiles.PackageOf(file, extension), "secret");
+		using var temp = new TempDirectory();
+		var path = Path.Combine(temp.Path, "encrypted" + extension);
+		File.WriteAllBytes(path, bytes);
+		foreach (var open in EntryPoints(path, bytes, temp.Path, async))
+		{
+			var none = await Assert.ThrowsAsync<ExcelPasswordException>(() => open(null));
+			Assert.False(none.PasswordGiven);
+			Assert.Equal("The workbook is encrypted and needs a password to open: set ExcelReaderOptions.Password.", none.Message);
+
+			var wrong = await Assert.ThrowsAsync<ExcelPasswordException>(() => open(new ExcelReaderOptions { Password = "Secret" }));
+			Assert.True(wrong.PasswordGiven);
+			Assert.Equal("The password doesn't open the workbook.", wrong.Message);
 		}
 	}
 

@@ -4,7 +4,8 @@
 		<!-- net10.0 runs the net10.0 builds of CsvHelper and CsvHelper.Excel, net8.0 the net8.0 builds, and net48 the net47
 		     builds, where the zip writer deflates with DeflateStream and computes every CRC with its own slice-by-8 rather
 		     than the GZip trailer and PCLMULQDQ, and where WindowsBase opens the packages written. The netstandard builds
-		     are compiled but not run; their zip code is the same as net47's. -->
+		     run these tests' encryption, compound file, .xls, .xlsb and password tests, and their Linq queries over .xlsb
+		     and .xls, in CsvHelper.Excel.Standard.Tests, and no others; their zip code is the same as net47's. -->
 		<TargetFrameworks>net10.0;net8.0;net48</TargetFrameworks>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>

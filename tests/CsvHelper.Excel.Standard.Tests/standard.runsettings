@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tests of CsvHelper.Excel.Standard.Tests that run: encryption (Crypto, Encryptor, the passwords and the encrypted
+     workbooks' security tests), compound files, .xls and .xlsb (their folders and their security tests, Security.Binary*,
+     Security.Xls* and Security.Xlsb*), and the Linq queries over .xlsb and .xls (Api.BinaryQueryTests), against the
+     netstandard builds. The rest of CsvHelper.Excel.Tests is built here but runs only against the net builds. -->
+<RunSettings>
+	<RunConfiguration>
+		<TestCaseFilter>FullyQualifiedName~CsvHelper.Excel.Tests.Crypto.|FullyQualifiedName~CsvHelper.Excel.Tests.Encryptor.|FullyQualifiedName~CsvHelper.Excel.Tests.Compound.|FullyQualifiedName~CsvHelper.Excel.Tests.Xls.|FullyQualifiedName~CsvHelper.Excel.Tests.Xlsb.|FullyQualifiedName~CsvHelper.Excel.Tests.Api.PasswordTests.|FullyQualifiedName~CsvHelper.Excel.Tests.Security.Compound|FullyQualifiedName~CsvHelper.Excel.Tests.Security.Encrypt|FullyQualifiedName~CsvHelper.Excel.Tests.Security.Binary|FullyQualifiedName~CsvHelper.Excel.Tests.Security.Xls|FullyQualifiedName~CsvHelper.Excel.Tests.Api.BinaryQueryTests.</TestCaseFilter>
+	</RunConfiguration>
+</RunSettings>

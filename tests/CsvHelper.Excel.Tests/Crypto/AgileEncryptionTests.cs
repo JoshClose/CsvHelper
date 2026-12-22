@@ -6,8 +6,9 @@ namespace CsvHelper.Excel.Tests.Crypto;
 /// <summary>
 /// Agile encryption's descriptor (<see cref="AgileEncryption"/>), through the open, over Excel's <c>encrypted.xlsx</c>
 /// and POI's SHA-1 file made again with their descriptors changed: every parameter checked before any hashing, each
-/// refusal with its message (<see cref="InvalidDataException"/> for damage, <see cref="NotSupportedException"/> for what
-/// isn't decrypted); what it skips (a certificate's key encryptor, other elements and attributes); <c>SHA-1</c> as the
+/// refusal with its message (<see cref="InvalidDataException"/> for damage, <see cref="NotSupportedException"/> for
+/// what isn't decrypted), a damaged descriptor's and XML it can't read refused by the asynchronous open as by the
+/// synchronous one; what it skips (a certificate's key encryptor, other elements and attributes); <c>SHA-1</c> as the
 /// spec spells it; and the integrity check, required, which a change anywhere in the package fails.
 /// </summary>
 public class AgileEncryptionTests
@@ -72,6 +73,14 @@ public class AgileEncryptionTests
 		var e = Assert.Throws<InvalidDataException>(() => ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = "secret" }));
 
 		Assert.Equal(message, e.Message);
+
+		// The asynchronous open refuses it alike, from a seekable stream and from a copy of one that can't seek: the same
+		// type and the same message (Phase 10's summary: a spin past the bound was refused on the synchronous open alone).
+		foreach (var stream in new Stream[] { new MemoryStream(bytes), new TrickleStream(bytes, 4096) })
+		{
+			var asynchronous = await Assert.ThrowsAsync<InvalidDataException>(async () => _ = await ExcelWorkbook.OpenAsync(stream, new ExcelReaderOptions { Password = "secret" }));
+			Assert.Equal(e.Message, asynchronous.Message);
+		}
 	}
 
 	[Theory]
@@ -346,6 +355,14 @@ public class AgileEncryptionTests
 
 		Assert.StartsWith("The XML of EncryptionInfo's descriptor can't be read at byte ", e.Message);
 		Assert.EndsWith(detail, e.Message);
+
+		// The asynchronous open refuses it alike, from a seekable stream and from a copy of one that can't seek: the same
+		// type and the same message, at the same byte (Phase 10's summary: a DOCTYPE was refused on the synchronous open alone).
+		foreach (var stream in new Stream[] { new MemoryStream(bytes), new TrickleStream(bytes, 4096) })
+		{
+			var asynchronous = await Assert.ThrowsAsync<InvalidDataException>(async () => _ = await ExcelWorkbook.OpenAsync(stream, new ExcelReaderOptions { Password = "secret" }));
+			Assert.Equal(e.Message, asynchronous.Message);
+		}
 	}
 
 	/// <summary>

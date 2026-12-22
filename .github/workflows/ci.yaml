@@ -89,3 +89,45 @@ jobs:
             throw "The net47 target of CsvHelper.Excel must reference System.IO.Compression:`n$($metadata.frameworkAssemblies.OuterXml)"
           }
           "CsvHelper.Excel depends on CsvHelper [0.0.0-ci] in all $($groups.Count) targets, and on System.IO.Compression in net47."
+      - name: Test CsvHelper.Excel under Windows' FIPS Policy
+        # CsvHelper.Excel's FIPS tests (tests/CsvHelper.Excel.Tests/Crypto/FipsPolicyTests.cs) under the real policy, "Use FIPS
+        # compliant algorithms for encryption, hashing, and signing", which this throwaway runner can turn on: every encrypted
+        # workbook the library reads, read on .NET Framework 4.8, which applies the policy (refusing MD5 to an app that sets
+        # UseLegacyFipsThrow, as the tests do in a domain of their own), and on .NET 10, which doesn't, through the net47 and
+        # net10.0 builds and, in CsvHelper.Excel.Standard.Tests, the netstandard2.0 and 2.1 builds; each as without the policy
+        # or refused for the algorithm the tests expect. CSVHELPER_EXCEL_FIPS=1 runs them, and they check first that the policy
+        # is on; a run whose TRX file shows no test run, or one skipped, as when the variable didn't reach them, fails too. The
+        # last step that runs anything, so that nothing else runs under the policy, which the finally turns off all the same;
+        # its TRX files go in an artifact of their own, below.
+        id: fips
+        timeout-minutes: 30
+        shell: pwsh
+        env:
+          CSVHELPER_EXCEL_FIPS: 1
+        run: |
+          $policy = "HKLM:\System\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy"
+          if (-not (Test-Path $policy)) { New-Item $policy -Force | Out-Null }
+          Set-ItemProperty $policy -Name Enabled -Value 1 -Type DWord
+          $failed = @()
+          try {
+            foreach ($project in "CsvHelper.Excel.Tests", "CsvHelper.Excel.Standard.Tests") {
+              foreach ($framework in "net48", "net10.0") {
+                $trx = "TestResults/Fips/$project-$framework.trx"
+                dotnet test tests/$project/$project.csproj --configuration Release --no-restore --no-build --framework $framework --filter "FullyQualifiedName~CsvHelper.Excel.Tests.Crypto.FipsPolicyTests" --logger "trx;LogFileName=$project-$framework.trx" --results-directory TestResults/Fips
+                $code = $LASTEXITCODE
+                $counters = if (Test-Path $trx) { ([xml](Get-Content -Raw $trx)).TestRun.ResultSummary.Counters } else { $null }
+                if ($code -ne 0 -or $null -eq $counters -or [int]$counters.total -eq 0 -or [int]$counters.executed -ne [int]$counters.total) {
+                  $failed += "$project on $framework"
+                }
+              }
+            }
+          } finally {
+            Set-ItemProperty $policy -Name Enabled -Value 0 -Type DWord
+          }
+          if ($failed.Count -ne 0) { throw "CsvHelper.Excel's FIPS tests failed, ran none or skipped some: $($failed -join ', ')." }
+      - name: Upload FIPS Test Results
+        if: always() && steps.fips.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-fips
+          path: TestResults/Fips

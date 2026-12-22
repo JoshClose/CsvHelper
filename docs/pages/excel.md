@@ -554,8 +554,10 @@ These throw `NotSupportedException` naming what they are:
 - **Rights management** (Information Rights Management, or a sensitivity label that encrypts), which needs its user's
   Microsoft 365 credentials: only Office opens it. CsvHelper.Excel tells it by the stream names the specification
   gives, which no real file has been checked against.
-- **An algorithm the system's cryptography policy refuses,** as Windows' FIPS mode can refuse MD5, and with it binary
-  RC4: LibreOffice's encrypted `.xls` and Excel's `VelvetSweatshop` ones. No FIPS policy was tried.
+- **An algorithm the system's cryptography policy refuses.** Under Windows' FIPS mode, .NET Framework refuses MD5, and
+  with it binary RC4 (LibreOffice's encrypted `.xls` and Excel's `VelvetSweatshop` ones), to an app that targets .NET
+  Framework 4.7.2 or earlier or sets `Switch.System.Security.Cryptography.UseLegacyFipsThrow`. An app that targets 4.8
+  reads them, and so does .NET, which doesn't enforce the policy; every other encryption reads under it.
 
 **Costs.** Each password tried costs its encryption's spin, a hash repeated, in the open, on the caller's thread: an
 asynchronous open's token cancels it, and a synchronous open can't be canceled. A wrong password costs two spins, the

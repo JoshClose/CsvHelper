@@ -19,7 +19,8 @@ namespace CsvHelper.Excel.Tests.Crypto;
 /// <c>fill.xls</c>, whose shared, array and data-table groups are checked under RC4 CryptoAPI on their own). The corpus's
 /// own encrypted files are one producer's each; this puts every file the binary readers read behind every encryption
 /// they decrypt, and covers the <c>.xlsm</c> and <c>.xltx</c> the Public API lists, which no producer's encrypted file
-/// is. And an encrypted <c>.xlsb</c> is held to the open's limits as its plain file is.
+/// is, and an <c>.xltm</c> made from <c>macro.xlsm</c>, which the corpus lacks. And an encrypted <c>.xlsb</c> is held to
+/// the open's limits as its plain file is.
 /// </summary>
 public class EncryptedDifferentialTests
 {
@@ -136,6 +137,21 @@ public class EncryptedDifferentialTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
+	public async Task ReadsAnXltmEncryptedAsItsPlainFile(bool async)
+	{
+		// The corpus has no .xltm: macro.xlsm made one by its workbook part's content type, encrypted agile at a spin of 1,
+		// reads as the plain .xltm does, which reads as an .xlsx.
+		var plain = EncryptedFiles.PackageOf("excel/macro.xlsm", ".xltm");
+		var bytes = (TestEncryptor.Excel with { SpinCount = 1 }).Encrypt(plain, Password);
+		using var workbook = ExcelWorkbook.Open(new MemoryStream(plain));
+		Assert.Equal(ExcelFileFormat.Xlsx, workbook.Format);
+
+		await AssertReadsAsPlainAsync("excel/macro.xlsm as an .xltm", workbook, bytes, async);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
 	public async Task HoldsAnEncryptedXlsbToTheOpensLimits(bool async)
 	{
 		// A MaxPartSize its EncryptionInfo fits and its package's [Content_Types].xml doesn't: the decrypted .xlsb is opened
@@ -163,6 +179,17 @@ public class EncryptedDifferentialTests
 	private static async Task AssertReadsAsPlainAsync(string file, byte[] bytes, bool async)
 	{
 		using var plain = ExcelWorkbook.Open(CorpusFiles.PathOf(file));
+		await AssertReadsAsPlainAsync(file, plain, bytes, async);
+	}
+
+	/// <summary>Checks that an encrypted copy of a plain workbook reads, with its password, as the workbook reads.</summary>
+	/// <param name="file">What the plain workbook is, for failures.</param>
+	/// <param name="plain">The plain workbook, open.</param>
+	/// <param name="bytes">The encrypted copy.</param>
+	/// <param name="async">Whether to open and read the copy asynchronously.</param>
+	/// <returns>A task that completes when it is checked.</returns>
+	private static async Task AssertReadsAsPlainAsync(string file, ExcelWorkbook plain, byte[] bytes, bool async)
+	{
 		using var workbook = async
 			? await ExcelWorkbook.OpenAsync(new MemoryStream(bytes), new ExcelReaderOptions { Password = Password })
 			: ExcelWorkbook.Open(new MemoryStream(bytes), new ExcelReaderOptions { Password = Password });

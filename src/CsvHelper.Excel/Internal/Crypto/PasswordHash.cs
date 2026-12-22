@@ -21,15 +21,17 @@ namespace CsvHelper.Excel;
 /// <para>
 /// <b>Each target.</b> On .NET and .NET Standard 2.1 a reused <c>IncrementalHash</c> hashes into a stack buffer,
 /// allocating nothing a spin. On .NET Standard 2.0 a reused <c>IncrementalHash</c> too, whose hash is an array. On
-/// .NET Framework the CNG classes (<c>SHA512Cng</c> and the others), which a FIPS policy allows where it refuses the
-/// managed SHA-2 classes that <c>SHA512.Create()</c> returns there. Algorithms come from explicit factories, never from
-/// names, which trimming can't see.
+/// .NET Framework the CNG classes (<c>SHA512Cng</c> and the others), which a FIPS policy allows, never the managed SHA-2
+/// classes (<c>SHA512Managed</c> and its kin), which it refuses to an app that targets .NET Framework 4.7.2 or earlier.
+/// Algorithms come from explicit factories, never from names, which trimming can't see.
 /// </para>
 /// <para>
-/// <b>A policy's refusal.</b> When the system's cryptography policy refuses an algorithm (Windows' FIPS mode refuses MD5,
-/// and on .NET Framework the managed classes), or the platform has none, making it throws
-/// <see cref="NotSupportedException"/> saying so, never an error that would read as damage. It is never tested: the policy
-/// is a machine's setting.
+/// <b>A policy's refusal.</b> When the system's cryptography policy refuses an algorithm, or the platform has none, making
+/// it throws <see cref="NotSupportedException"/> saying so, never an error that would read as damage. Under Windows' FIPS
+/// mode, .NET Framework refuses MD5 and the managed classes to an app that targets 4.7.2 or earlier, or that sets
+/// <c>Switch.System.Security.Cryptography.UseLegacyFipsThrow</c>, and nothing to one that targets 4.8; .NET doesn't enforce
+/// the policy. The tests read every encrypted workbook under a stand-in of the policy on .NET Framework, the switch set and
+/// clear, and under the policy itself in CI.
 /// </para>
 /// <para>
 /// <b>Buffers.</b> Every buffer that held the password's bytes or a hash is cleared before it is let go. The hash object's

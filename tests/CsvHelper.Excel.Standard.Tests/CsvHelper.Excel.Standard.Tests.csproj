@@ -1,0 +1,169 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<!-- CsvHelper.Excel.Tests' own sources, built against the libraries' netstandard builds, which no other suite runs:
+		     net10.0 runs the netstandard2.1 builds of CsvHelper, CsvHelper.Linq and CsvHelper.Excel (the builds .NET 6 and 7
+		     get), and net48 the netstandard2.0 builds (the builds .NET Framework 4.6.2 gets). Each build has crypto of its
+		     own: IncrementalHash where the net47 build has the CNG classes, and on netstandard2.1 hashes into spans. Every
+		     test is built, so that the sources stay buildable against these builds, and standard.runsettings picks the ones
+		     that run: encryption, compound files, .xls, .xlsb, passwords, and the Linq queries over .xlsb and .xls. -->
+		<TargetFrameworks>net10.0;net48</TargetFrameworks>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+		<EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+		<RunSettingsFilePath>$(MSBuildProjectDirectory)\standard.runsettings</RunSettingsFilePath>
+		<!-- The libraries come from the references below, each at its netstandard build, and not from the transitive
+		     references, which would bring the net10.0 builds. -->
+		<DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+		<TestsFolder>..\CsvHelper.Excel.Tests\</TestsFolder>
+		<LibraryTarget Condition="'$(TargetFramework)' == 'net48'">netstandard2.0</LibraryTarget>
+		<LibraryTarget Condition="'$(TargetFramework)' != 'net48'">netstandard2.1</LibraryTarget>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(TargetFramework)' != 'net48'">
+		<!-- CS0436: this project's DynamicallyAccessedMembersAttribute is meant to win over the imported ones (see its file). -->
+		<NoWarn>$(NoWarn);CS0436</NoWarn>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<!-- Signed with the libraries' key: CsvHelper.Excel's InternalsVisibleTo names this assembly by its public key. -->
+		<SignAssembly>true</SignAssembly>
+		<AssemblyOriginatorKeyFile>..\..\src\CsvHelper\CsvHelper.snk</AssemblyOriginatorKeyFile>
+		<PublicSign Condition="'$(OS)' != 'Windows_NT'">true</PublicSign>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+		<!-- The package assemblies (System.Memory, System.Buffers, ...) reference older versions of each other; an
+		     application gets binding redirects for them, a test library has to ask. -->
+		<AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+		<GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+		<AppConfig>$(TestsFolder)App.config</AppConfig>
+	</PropertyGroup>
+
+	<!-- ZipArchive, for TestPackage, which .NET has in its shared framework; and System.IO.Packaging's Package, which
+	     ZipStructure opens every written package with on .NET Framework, as the Open XML SDK and ClosedXML do there. -->
+	<ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+		<Reference Include="System.IO.Compression" />
+		<Reference Include="WindowsBase" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="coverlet.collector" Version="6.0.4" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+		<PackageReference Include="xunit" Version="2.9.3" />
+		<PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+	</ItemGroup>
+
+	<!-- The oracles the corpus is compared with: the raw cells, typed values, and an independent streaming reader. -->
+	<ItemGroup>
+		<PackageReference Include="ClosedXML" Version="0.105.1" />
+		<PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+		<PackageReference Include="ExcelDataReader" Version="3.9.0" />
+	</ItemGroup>
+
+	<!-- The CRC-32 the zip writer's own is checked against: a reference in the tests only, not the library. -->
+	<ItemGroup>
+		<PackageReference Include="System.IO.Hashing" Version="10.0.5" />
+	</ItemGroup>
+
+	<!-- The corpus (see Files/README.md), read from the output folder. -->
+	<ItemGroup>
+		<None Include="$(TestsFolder)Files\**" LinkBase="Files" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<!-- CsvHelper.Excel.Tests' sources. On net10.0 the tests and helpers of what only the net builds have are left out: the
+	     chunked deflater and its stages, the CRC's vector folds, and ExcelFormula's span formatting. -->
+	<ItemGroup>
+		<Compile Include="$(TestsFolder)**\*.cs" Exclude="$(TestsFolder)bin\**;$(TestsFolder)obj\**" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(TargetFramework)' != 'net48'">
+		<Compile Remove="$(TestsFolder)Package\ChunkDeflaterTests.cs" />
+		<Compile Remove="$(TestsFolder)Package\InlineDeflateStage.cs" />
+		<Compile Remove="$(TestsFolder)Package\TestStage.cs" />
+		<Compile Remove="$(TestsFolder)Package\DeflateStageTests.cs" />
+		<Compile Remove="$(TestsFolder)Package\ZipChunkedTests.cs" />
+		<Compile Remove="$(TestsFolder)Package\Crc32Tests.cs" />
+		<Compile Remove="$(TestsFolder)Security\ParallelWriteFuzzTests.cs" />
+		<Compile Remove="$(TestsFolder)Writing\ExcelFormulaTests.cs" />
+		<Compile Remove="$(TestsFolder)Writing\FaultedEntryTests.cs" />
+		<!-- .NET's DynamicallyAccessedMembersAttribute and the netstandard2.1 build's own stand-in, visible here through
+		     InternalsVisibleTo, would be ambiguous; this project's copy is the one its sources use. -->
+		<Compile Include="DynamicallyAccessedMembersAttribute.cs" />
+	</ItemGroup>
+
+	<!-- The written content set, whose workbooks the tests write again and compare with Excel's answers in
+	     Files/excel-written. -->
+	<ItemGroup>
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\Written.cs" Link="Corpus\WrittenSet.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\WrittenTemplates.cs" Link="Corpus\WrittenTemplates.cs" />
+	</ItemGroup>
+
+	<!-- Which corpus files are which set's, so that the workbooks the tests read are the ones the corpus tool answers about,
+	     and the encrypted workbooks' passwords and twins, and which the tool doesn't export. -->
+	<ItemGroup>
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\CorpusSets.cs" Link="Corpus\CorpusSets.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\Encrypted.cs" Link="Corpus\Encrypted.cs" />
+	</ItemGroup>
+
+	<!-- The corpus tool's code for Phase 10's session K1 that needs neither Excel nor Windows: the privacy check's rule for an
+	     encrypted .xls, the scrub of a FileSharing record's user name, a stream written over in its own sectors, and the
+	     built-in names' patched copies, which Corpus/CorpusToolTests.cs tests on files the tests make; and the privacy
+	     check's search, the output's masked profile folder and the scratch folder, which Corpus/CorpusPrivacyTests.cs tests;
+	     and its code for session K2 that needs neither, the function catalog, its source workbook, the binary formula
+	     records' reader and the guide probes' patches, which Corpus/CorpusToolK2Tests.cs tests. -->
+	<ItemGroup>
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\XlsStream.cs" Link="Corpus\XlsStream.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\FileSharingScrub.cs" Link="Corpus\FileSharingScrub.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\CompoundExtents.cs" Link="Corpus\CompoundExtents.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\BuiltInNameCopies.cs" Link="Corpus\BuiltInNameCopies.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\PrivacyScan.cs" Link="Corpus\PrivacyScan.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\ProfileMaskingWriter.cs" Link="Corpus\ProfileMaskingWriter.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\ScratchFolder.cs" Link="Corpus\ScratchFolder.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\FunctionCatalog.cs" Link="Corpus\FunctionCatalog.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\CatalogWorkbook.cs" Link="Corpus\CatalogWorkbook.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\FormulaRecords.cs" Link="Corpus\FormulaRecords.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\GuideProbes.cs" Link="Corpus\GuideProbes.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\ProbesK2.cs" Link="Corpus\ProbesK2.cs" />
+		<Compile Include="..\..\tools\CsvHelper.Excel.Corpus\StagingFolder.cs" Link="Corpus\StagingFolder.cs" />
+	</ItemGroup>
+
+	<!-- Core's tests' reference of a double rounded by its exact value, for the rounding of numbers read from every format. -->
+	<ItemGroup>
+		<Compile Include="..\CsvHelper.Tests\ExactRounding.cs" Link="Conversion\ExactRounding.cs" />
+	</ItemGroup>
+
+	<!-- The benchmarks' workbook writers of text and of the report, and NCsvPerf's data, for the tests that check the writers
+	     against Excel's files. -->
+	<ItemGroup>
+		<Compile Include="..\..\bench\CsvHelper.Benchmarks\ExcelTextWorkbook.cs" Link="Bench\ExcelTextWorkbook.cs" />
+		<Compile Include="..\..\bench\CsvHelper.Benchmarks\ExcelReport.cs" Link="Bench\ExcelReport.cs" />
+		<Compile Include="..\..\bench\CsvHelper.Benchmarks\ExcelReportWorkbook.cs" Link="Bench\ExcelReportWorkbook.cs" />
+		<None Include="..\..\bench\CsvHelper.Benchmarks\Data\PackageAssets.csv" Link="Bench\PackageAssets.csv" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<!-- The typed benchmark's workbook writer and orders, for the test that checks them against Excel's file, and the binary
+	     workbook writer of the benchmarks' .xlsb and .xls copies (Phase 10's step 19), for the test that checks them against
+	     the .xlsx writers. They need .NET's double formatting and Random.NextInt64, so they aren't built for net48. -->
+	<ItemGroup Condition="'$(TargetFramework)' != 'net48'">
+		<Compile Include="..\..\bench\CsvHelper.Benchmarks\ExcelTypedWorkbook.cs" Link="Bench\ExcelTypedWorkbook.cs" />
+		<Compile Include="..\..\bench\CsvHelper.Benchmarks\ExcelOrders.cs" Link="Bench\ExcelOrders.cs" />
+		<Compile Include="..\..\bench\CsvHelper.Benchmarks\OrderRecord.cs" Link="Bench\OrderRecord.cs" />
+		<Compile Include="..\..\bench\CsvHelper.Benchmarks\ExcelBinaryWorkbook.cs" Link="Bench\ExcelBinaryWorkbook.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Using Include="Xunit" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\CsvHelper\CsvHelper.csproj" SetTargetFramework="TargetFramework=$(LibraryTarget)" />
+		<ProjectReference Include="..\..\src\CsvHelper.Excel\CsvHelper.Excel.csproj" SetTargetFramework="TargetFramework=$(LibraryTarget)" />
+		<!-- For the gate tests: reader.Query<T>() over a sheet. It also makes the generator write projections. -->
+		<ProjectReference Include="..\..\src\CsvHelper.Linq\CsvHelper.Linq.csproj" SetTargetFramework="TargetFramework=$(LibraryTarget)" />
+		<!-- The [CsvRecord] generator, for the generated mappers of the test types. -->
+		<ProjectReference Include="..\..\src\CsvHelper.Generators\CsvHelper.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+</Project>

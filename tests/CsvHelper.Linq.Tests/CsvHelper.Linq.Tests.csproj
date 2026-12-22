@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<!-- net8.0 runs the netstandard2.1 builds of CsvHelper and CsvHelper.Linq, net48 the net47 builds. -->
+		<!-- net10.0 runs the net10.0 builds of CsvHelper and CsvHelper.Linq, net8.0 the net8.0 builds, and net48 the net47
+		     builds. Only CsvHelper.Excel.Standard.Tests runs CsvHelper.Linq's netstandard builds, through its queries over
+		     .xlsb and .xls workbooks. -->
 		<TargetFrameworks>net10.0;net8.0;net48</TargetFrameworks>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>

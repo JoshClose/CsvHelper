@@ -45,6 +45,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CsvHelper.Excel.TargetRunne
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CsvHelper.Excel.PasswordRunner", "bench\CsvHelper.Excel.PasswordRunner\CsvHelper.Excel.PasswordRunner.csproj", "{715C0BB0-75B5-4C34-8497-7108DFFA6DA9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CsvHelper.Excel.Standard.Tests", "tests\CsvHelper.Excel.Standard.Tests\CsvHelper.Excel.Standard.Tests.csproj", "{3342F277-8EF3-4E81-8917-8419BC12B40A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -223,6 +225,18 @@ Global
 		{715C0BB0-75B5-4C34-8497-7108DFFA6DA9}.Release|x64.Build.0 = Release|Any CPU
 		{715C0BB0-75B5-4C34-8497-7108DFFA6DA9}.Release|x86.ActiveCfg = Release|Any CPU
 		{715C0BB0-75B5-4C34-8497-7108DFFA6DA9}.Release|x86.Build.0 = Release|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Debug|x64.Build.0 = Debug|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Debug|x86.Build.0 = Debug|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Release|x64.ActiveCfg = Release|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Release|x64.Build.0 = Release|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Release|x86.ActiveCfg = Release|Any CPU
+		{3342F277-8EF3-4E81-8917-8419BC12B40A}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -242,6 +256,7 @@ Global
 		{66343B26-501A-4227-B58C-43EC5141B548} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{8073A84B-1567-4EE7-BCF7-D70752B79B45} = {760AB15A-8938-8D9B-BEDE-5CE1484B84C3}
 		{715C0BB0-75B5-4C34-8497-7108DFFA6DA9} = {760AB15A-8938-8D9B-BEDE-5CE1484B84C3}
+		{3342F277-8EF3-4E81-8917-8419BC12B40A} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {4B49108D-94D4-4477-A25B-48FA4D092EC2}
