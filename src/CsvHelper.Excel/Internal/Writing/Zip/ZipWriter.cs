@@ -11,7 +11,7 @@ namespace CsvHelper.Excel;
 /// Writes a zip one entry at a time, forward only but for one patch per large stored entry on a stream that seeks, so
 /// that a stream that can't seek works too (<see cref="ZipRecords"/>), however an entry's data is cut into writes. An
 /// entry's data goes into pooled buffers of <see cref="BufferSize"/> bytes and reaches the stream in whole buffers, but
-/// for its last. An entry closed with at most one buffer of data and sizes within 32 bits is written whole: its local
+/// for its last, and for the last of each chunk of an entry deflated in chunks. An entry closed with at most one buffer of data and sizes within 32 bits is written whole: its local
 /// header holds its CRC and sizes. A deflated entry past one buffer, and on a stream that can't seek a stored one too, is
 /// streamed, its local header written as its data passes one buffer: bit 3, version 4.5, CRC and sizes 0 with a Zip64
 /// extra of zeros, and a signed descriptor with 8-byte sizes after the data. A stored entry past one buffer on a stream
@@ -27,8 +27,10 @@ namespace CsvHelper.Excel;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A package's bytes depend only on its parts, their order and level, the runtime's deflate output, and whether the
-/// stream seeks: the same for the same, written synchronously or asynchronously.
+/// A package's bytes depend only on its parts, their order and level, the runtime's deflate output, whether the stream
+/// seeks, and, on .NET 8 and later, whether its chunked parts deflate in chunks (on more than one thread, or in a parallel
+/// write), any number of threads above one giving the same: the same for the same, written synchronously or
+/// asynchronously.
 /// </para>
 /// <para>
 /// A synchronous call writes the stream only with <c>Write</c> and <see cref="Stream.Flush"/>, an asynchronous one only
@@ -51,8 +53,8 @@ namespace CsvHelper.Excel;
 internal sealed class ZipWriter
 {
 	/// <summary>
-	/// The size of the pooled buffers, and of the stream's writes of an entry's buffered data, but for its last: the most
-	/// data a whole entry has.
+	/// The size of the pooled buffers, and of the stream's writes of an entry's buffered data, but for its last and each
+	/// chunk's last: the most data a whole entry has.
 	/// </summary>
 	public const int BufferSize = 65536;
 

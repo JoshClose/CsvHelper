@@ -1,13 +1,14 @@
 using System;
+using System.Buffers.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace CsvHelper.Excel;
 
 /// <summary>
-/// Copies a CSV reader's records into a converted sheet's writer
+/// Copies a reader's records into a converted sheet's writer
 /// (<see cref="ExcelWorkbookWriter.WriteSheet(string, CsvReader, ExcelSheetOptions?, int)"/>): the header, then each field
-/// by its column's type, which the first records decide.
+/// by its column's type, which the first records decide for CSV, or each cell by its own for a sheet's reader.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,16 +23,31 @@ namespace CsvHelper.Excel;
 /// that matches its type is handed to the sink in that type's form, with the type; any other field, a text column's
 /// included, is handed as it is, as text.
 /// </para>
+/// <para>
+/// A sheet's reader (<see cref="CsvReader.HasCellKinds"/>) says what each cell is, so nothing is inferred or held: a number,
+/// a date, a time, a duration and a boolean are written as such cells (<see cref="WriteCell"/>), and text stays text, a
+/// number in a text cell included. Its fields' bytes are the stored values, a date's its serial number, so they can't be
+/// read as CSV's are.
+/// </para>
 /// </remarks>
 internal static class CsvToSheet
 {
+	/// <summary>Where the time starts in a date and time's <c>"O"</c> text, <c>yyyy-MM-ddTHH:mm:ss.fffffff</c>.</summary>
+	private const int TimeStart = 11;
+
+	/// <summary>The serial of the 1900 date system's 1900-02-29, which the calendar doesn't have.</summary>
+	private const int LeapDay1900 = 60;
+
+	/// <summary>The duration that Excel shows none from on: the serial after its last date's (<see cref="Serial.PastLast"/>).</summary>
+	private static readonly TimeSpan DurationLimit = new(Serial.PastLast * TimeSpan.TicksPerMillisecond);
+
 	/// <summary>
 	/// Writes the reader's header, when its options have <see cref="CsvReaderOptions.HasHeader"/>, then the records it reads
 	/// from where it stands. Disposes neither.
 	/// </summary>
-	/// <param name="csv">The reader.</param>
+	/// <param name="csv">The reader, of CSV or of a sheet.</param>
 	/// <param name="sheet">The converted sheet's writer, whose header is the reader's and whose numbers are invariant.</param>
-	/// <param name="inferTypes">The records that decide the columns' types, or 0 for text cells.</param>
+	/// <param name="inferTypes">The records that decide the columns' types, or 0 for text cells; a sheet's reader's cells have their own.</param>
 	/// <param name="options">The workbook's options.</param>
 	/// <param name="async">Whether to read and write asynchronously.</param>
 	/// <param name="cancellationToken">Cancels an asynchronous read or write.</param>
@@ -56,6 +72,17 @@ internal static class CsvToSheet
 
 				await EndRecordAsync(sheet, async, cancellationToken).ConfigureAwait(false);
 			}
+		}
+
+		if (csv.HasCellKinds)
+		{
+			while (async ? await csv.ReadAsync(cancellationToken).ConfigureAwait(false) : csv.Read())
+			{
+				WriteCells(csv, sheet);
+				await EndRecordAsync(sheet, async, cancellationToken).ConfigureAwait(false);
+			}
+
+			return;
 		}
 
 		var types = new ColumnTypes(csv.Options.FormatProvider, options);
@@ -225,6 +252,112 @@ internal static class CsvToSheet
 		}
 
 		sheet.WriteField(field);
+	}
+
+	/// <summary>Writes the cells of a sheet's reader's record, each as what it is.</summary>
+	/// <param name="reader">The sheet's reader, on a record.</param>
+	/// <param name="sheet">The sheet's writer.</param>
+	/// <exception cref="FormatException">A field is an error cell, and the reader's error cells fail every read.</exception>
+	private static void WriteCells(CsvReader reader, CsvWriter sheet)
+	{
+		var count = reader.FieldCount;
+		for (var i = 0; i < count; i++)
+		{
+			WriteCell(reader, i, sheet);
+		}
+	}
+
+	/// <summary>
+	/// Writes a cell of a sheet's reader as what it is: no cell when it is null; a number, a boolean, a date or a duration
+	/// (<see cref="WriteSerial"/>), whatever text the reader's <see cref="ExcelReaderOptions.Text"/> gives it; and otherwise
+	/// its text, a text or an error cell's.
+	/// </summary>
+	/// <param name="reader">The sheet's reader, on a record.</param>
+	/// <param name="index">The field.</param>
+	/// <param name="sheet">The sheet's writer.</param>
+	/// <exception cref="FormatException">The field is an error cell, and the reader's error cells fail every read.</exception>
+	private static void WriteCell(CsvReader reader, int index, CsvWriter sheet)
+	{
+		var field = reader.GetSpan(index);
+		if (reader.IsNullSpan(field))
+		{
+			sheet.WriteField(ReadOnlySpan<byte>.Empty);
+
+			return;
+		}
+
+		switch (reader.GetCellKind(index))
+		{
+			case CsvCellKind.Text:
+				sheet.WriteField(field);
+
+				return;
+			case CsvCellKind.Number when reader.TryParse<double>(index, out var number):
+				sheet.WriteField(number);
+
+				return;
+			case CsvCellKind.Bool when reader.TryParse<bool>(index, out var value):
+				sheet.WriteField(value);
+
+				return;
+			case CsvCellKind.DateNumber or CsvCellKind.Duration when reader.TryParse<double>(index, out var serial):
+				WriteSerial(reader, index, serial, sheet);
+
+				return;
+			default:
+				sheet.WriteField(reader.GetString(index));
+
+				return;
+		}
+	}
+
+	/// <summary>
+	/// Writes a date or duration cell of a sheet's reader: a duration; a time of day, for a date cell of the first day, whose
+	/// text is a time alone; a date and time; the number itself where it is none of them, a negative one or one past Excel's
+	/// last date, which Excel shows as <c>########</c>; and the text of Excel's 1900-02-29, which never was.
+	/// </summary>
+	/// <param name="reader">The sheet's reader, on a record.</param>
+	/// <param name="index">The field, a date or duration cell.</param>
+	/// <param name="serial">The cell's number.</param>
+	/// <param name="sheet">The sheet's writer.</param>
+	private static void WriteSerial(CsvReader reader, int index, double serial, CsvWriter sheet)
+	{
+		var duration = reader.GetCellKind(index) == CsvCellKind.Duration;
+		if (serial >= 0 && reader.TryParse<TimeSpan>(index, out var time) && time < DurationLimit)
+		{
+			if (duration)
+			{
+				sheet.WriteField(time);
+
+				return;
+			}
+
+			if (time < TimeSpan.FromDays(1))
+			{
+				// A date and time's "O" text, of which a time's is the end.
+				Span<byte> text = stackalloc byte[ColumnTypes.MaxFormLength];
+				Utf8Formatter.TryFormat(new DateTime(time.Ticks), text, out var length, 'O');
+				sheet.WriteField(text.Slice(TimeStart, length - TimeStart), CellKinds.Time);
+
+				return;
+			}
+
+			if (reader.TryParse<DateTime>(index, out var date))
+			{
+				sheet.WriteField(date);
+
+				return;
+			}
+
+			if (time.Days == LeapDay1900)
+			{
+				sheet.WriteField(reader.GetString(index));
+
+				return;
+			}
+		}
+
+		sheet.WriteField(serial);
 	}
 
 	/// <summary>Ends the writer's record, synchronously or not.</summary>

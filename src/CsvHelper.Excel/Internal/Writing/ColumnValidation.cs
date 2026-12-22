@@ -490,7 +490,8 @@ internal sealed class ColumnValidation
 	/// Appends a prompt's or a title's text as an attribute's value: its tab, LF and CR as character references
 	/// (<c>&amp;#9;</c>, <c>&amp;#10;</c>, <c>&amp;#13;</c>), as Excel writes them, which XML reads back as themselves and
 	/// counts as one character each; the rest as a cell's text is written (<see cref="XmlOutput.AppendText"/>), each part
-	/// between them on its own, so that an <c>_</c> before one is escaped as an escape before it would be.
+	/// between them on its own, since a character reference, unlike an escape, has no <c>_</c> that could close an
+	/// <c>_x0041</c> before it.
 	/// </summary>
 	/// <param name="xml">The buffer.</param>
 	/// <param name="text">The text, as valid UTF-8.</param>

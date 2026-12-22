@@ -22,9 +22,10 @@ and .NET Standard 2.0 and 2.1 (see [Target frameworks](#target-frameworks)):
 - **LINQ**: the CsvHelper.Linq package queries CSV with any LINQ operator, reading only the columns and rows a
   query uses, joins with Entity Framework Core and other providers by sending them only the keys it needs, and
   writes query results as CSV.
-- **Excel**: the CsvHelper.Excel package reads and writes Excel workbooks (`.xlsx`) with the same records: a sheet
-  reads as a `CsvReader` and writes as a `CsvWriter`, with typed cells and constant memory; workbooks convert to CSV
-  and back; and import templates check what users type, and their uploads import with every cell at fault named.
+- **Excel**: the CsvHelper.Excel package reads Excel workbooks (`.xlsx`, `.xlsb` and `.xls`, password-protected ones
+  too) and writes `.xlsx`, with the same records: a sheet reads as a `CsvReader` and writes as a `CsvWriter`, with typed
+  cells and constant memory; workbooks convert to CSV and back; and import templates check what users type, and their
+  uploads import with every cell at fault named.
 
 Benchmarks against [Sep](https://github.com/nietras/Sep) and [Sylvan.Data.Csv](https://github.com/MarkPflug/Sylvan)
 are in [`bench/`](bench/CsvHelper.Benchmarks); results are in [Benchmarks](#benchmarks) below.
@@ -380,10 +381,12 @@ orders.Delete(o => o.Status == Status.Cancelled);                  // the rest o
 
 ## Excel
 
-The [CsvHelper.Excel](https://joshclose.github.io/CsvHelper/excel.html) package (`dotnet add package CsvHelper.Excel`)
-reads and writes Excel workbooks (`.xlsx`) without an Excel library. A sheet reads as a `CsvReader` and writes as a
-`CsvWriter`, so records, dynamic records and `CsvDataReader` work as for CSV, and cells keep their types: numbers,
-dates and booleans read in any culture and write as Excel's own cells, and `00123` stays text.
+The [CsvHelper.Excel](https://joshclose.github.io/CsvHelper/excel.html) package reads Excel workbooks (`.xlsx`, `.xlsb`
+and `.xls`, password-protected ones too) and writes `.xlsx`, without an Excel library. A sheet reads as a `CsvReader`
+and writes as a `CsvWriter`, so records, dynamic records and `CsvDataReader` work as for CSV, and cells keep their
+types: numbers, dates and booleans read in any culture and write as Excel's own cells, and `00123` stays text. It is not
+on NuGet yet: reference its project
+([Install](https://joshclose.github.io/CsvHelper/excel.html#install)).
 
 ```csharp
 using CsvHelper.Excel;
@@ -692,6 +695,8 @@ dotnet run -c Release -- quick QuotedRead      # quick Stopwatch runner for tuni
 dotnet build -c Release
 dotnet test tests/CsvHelper.Tests -c Release              # .NET 10, .NET 8 and .NET Framework 4.8 (Windows)
 dotnet test tests/CsvHelper.Tests -c Release -f net10.0  # .NET 10 only
+dotnet test tests/CsvHelper.Excel.Tests -c Release        # CsvHelper.Excel's, on the same targets
+dotnet test -c Release                                    # every project's, CsvHelper.Linq's too
 pwsh docs/build.ps1                                       # the documentation site, in docs/_site
 pwsh docs/build.ps1 -Preview 34.0.0                       # the site as it will be once v34.0.0 is tagged
 pwsh docs/build.ps1 -h                                    # all of its options

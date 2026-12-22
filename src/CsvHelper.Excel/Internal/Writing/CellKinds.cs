@@ -17,6 +17,17 @@ internal static class CellKinds
 #endif
 
 	/// <summary>
+	/// The type a field of a time of day alone is handed to a sheet's sink with, as a <c>TimeOnly</c>'s <c>"O"</c> text:
+	/// <c>TimeOnly</c> itself, and on the builds that have none, a type of the writer's own, for a sheet's cells copied to
+	/// another (<see cref="CsvToSheet"/>).
+	/// </summary>
+#if NET
+	public static readonly Type Time = typeof(System.TimeOnly);
+#else
+	public static readonly Type Time = typeof(TimeOnlyText);
+#endif
+
+	/// <summary>
 	/// The kind of cell a field of a type becomes. Types are matched by reference; <c>DateOnly</c>, <c>TimeOnly</c>,
 	/// <c>Half</c>, <c>Int128</c> and <c>UInt128</c> by name on the builds that can't name them, as core matches them.
 	/// </summary>
@@ -104,6 +115,11 @@ internal static class CellKinds
 			return CellKind.DateOnly;
 		}
 
+		if (type == typeof(TimeOnlyText))
+		{
+			return CellKind.TimeOnly;
+		}
+
 		if (type.Assembly != typeof(object).Assembly)
 		{
 			return CellKind.Text;
@@ -126,6 +142,15 @@ internal static class CellKinds
 	{
 		/// <summary>Never called.</summary>
 		private DateOnlyText()
+		{
+		}
+	}
+
+	/// <summary>The type of a time of day alone's text (<see cref="Time"/>) on the builds without <c>TimeOnly</c>: never created.</summary>
+	private sealed class TimeOnlyText
+	{
+		/// <summary>Never called.</summary>
+		private TimeOnlyText()
 		{
 		}
 	}

@@ -19,7 +19,7 @@ namespace CsvHelper.Excel;
 /// <list type="bullet">
 /// <item>each of the 14 built-ins gets <c>_xlnm.</c>, <c>_xlnm.Auto_Open</c> as much as <c>_xlnm.Print_Area</c>, whether
 /// stored as a code or as text;</item>
-/// <item>an <c>.xls</c>'s codes 0 to 13 are [MS-XLS] 2.5.124's: 0 <c>Consolidate_Area</c>, 1 <c>Auto_Open</c>, 2
+/// <item>an <c>.xls</c>'s codes 0 to 13 are those of [MS-XLS] 2.4.150, <c>Lbl</c>'s <c>Name</c>: 0 <c>Consolidate_Area</c>, 1 <c>Auto_Open</c>, 2
 /// <c>Auto_Close</c>, 3 <c>Extract</c>, 4 <c>Database</c>, 5 <c>Criteria</c>, 6 <c>Print_Area</c>, 7 <c>Print_Titles</c>, 8
 /// <c>Recorder</c>, 9 <c>Data_Form</c>, 10 <c>Auto_Activate</c>, 11 <c>Auto_Deactivate</c>, 12 <c>Sheet_Title</c> and 13
 /// <c>_FilterDatabase</c>;</item>
@@ -65,7 +65,7 @@ internal static class BuiltInNames
 	/// <summary>What Excel names an <c>.xls</c>'s code past 13, followed by the rest of the name: <c>_Builtin0</c>.</summary>
 	public const string Unknown = "_Builtin0";
 
-	/// <summary>The built-in names of an <c>.xls</c>'s codes 0 to 13, by code ([MS-XLS] 2.5.124).</summary>
+	/// <summary>The built-in names of an <c>.xls</c>'s codes 0 to 13, by code ([MS-XLS] 2.4.150, <c>Lbl</c>'s <c>Name</c>).</summary>
 	private static readonly string[] Codes =
 	[
 		"Consolidate_Area", "Auto_Open", "Auto_Close", "Extract", "Database", "Criteria", "Print_Area", "Print_Titles", "Recorder", "Data_Form", "Auto_Activate",

@@ -203,7 +203,7 @@ internal static class SheetNames
 			return name;
 		}
 
-		long value = 0;
+		var value = 0L;
 		for (var i = open + 2; i < name.Length - 1; i++)
 		{
 			if (name[i] is < '0' or > '9')

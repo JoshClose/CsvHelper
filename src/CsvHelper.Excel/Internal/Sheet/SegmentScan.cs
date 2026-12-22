@@ -37,7 +37,7 @@ internal enum SegmentEnd : byte
 	Marked,
 }
 
-/// <summary>Why a segment was marked: for tests and for "As built"; the stitcher falls back for each the same way.</summary>
+/// <summary>Why a segment was marked, for tests and diagnosis: the stitcher falls back for each the same way.</summary>
 internal enum SegmentMark : byte
 {
 	/// <summary>Not marked.</summary>
@@ -100,7 +100,10 @@ internal readonly struct SegmentResult
 	public Exception? Error { get; init; }
 }
 
-/// <summary>Marks a segment from inside its scan: thrown by <see cref="SegmentBlock"/> and a worker's charges, caught by the worker's scan.</summary>
+/// <summary>
+/// Marks a segment from inside its scan: thrown by <see cref="SegmentBlock"/>, and by a worker's charges and its placing of
+/// rows, and caught by the worker's scan.
+/// </summary>
 internal sealed class SegmentMarkException : Exception
 {
 	/// <summary>Creates the exception.</summary>

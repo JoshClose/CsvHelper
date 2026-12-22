@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 
 namespace CsvHelper.Excel;
@@ -192,11 +193,12 @@ internal static class FormulaSheets
 /// <para>
 /// <b>Names.</b> A built-in's text is the readers' rule's (<see cref="BuiltInNames"/>: <c>_xlnm.Print_Area</c>). A
 /// sheet's name used on another sheet is <c>Sheet!Name</c>: through a <c>PtgNameX</c> of the workbook's own book, as probe A
-/// shows Excel writing such a reference in both formats (step 15b, <see cref="TryGetOwnName"/>), and through a
+/// shows Excel writing such a reference in both formats (step 15b, <see cref="TryGetOwnName"/>), where a name of the
+/// workbook is <c>[0]!Name</c>, as Excel's <c>.xlsx</c> writes it; and through a
 /// <c>PtgName</c> with another sheet's scope [inferred: no file holds one]. The field value function's <c>_xlfn._FV</c> is <c>_FV</c>, as Excel's <c>.xlsx</c> writes it. In an
 /// <c>.xls</c>, a name <c>_xlfn.</c> and a function of <see cref="FunctionTable"/> (Excel 2007's <c>IFERROR</c>,
 /// <c>SUMIFS</c>, <c>COUNTIFS</c>, <c>AVERAGEIF</c>, <c>AVERAGEIFS</c>, <c>RTD</c>, <c>BAHTTEXT</c> and the Thai and cube
-/// functions, 24 in session K2's catalog, which BIFF8's table lacks) is written without the prefix, as its <c>.xlsx</c>
+/// functions, 24 in session K2's catalog, which Excel saves in an <c>.xls</c> by name) is written without the prefix, as its <c>.xlsx</c>
 /// twin writes the function (recommendation 29; the catalog's <c>.xls</c> confirms it). In both formats, the four future
 /// functions Excel 365's <c>.xlsx</c> writes bare, <c>ECMA.CEILING</c>, <c>ISO.CEILING</c>, <c>NETWORKDAYS.INTL</c> and
 /// <c>WORKDAY.INTL</c>, which both binaries call through <c>_xlfn.</c> names, are written without the prefix too (the
@@ -208,9 +210,16 @@ internal static class FormulaSheets
 /// items are in no sample (step 15a's review).
 /// </para>
 /// <para>
-/// <b>Tables</b> (BIFF12): a column's name renders when it is ASCII letters and digits, as every column Excel's files refer
-/// to is; another character's escape or brackets no sample shows, so a structured reference to such a column is refused
-/// (step 15a's review; session K2's probe).
+/// <b>Tables</b> (BIFF12): a column's name renders with <c>'</c> before each <c>'</c>, <c>[</c>, <c>]</c> and <c>#</c>, and
+/// every other character as it is (<see cref="Table.Columns"/>); only one with a lone surrogate, which UTF-8 can't write, is
+/// refused.
+/// </para>
+/// <para>
+/// <b>Limits.</b> A text can be far longer than what names it: a crafted sheet's name has as many characters as its record,
+/// and an extern sheet of it 12 bytes. So the texts made for extern sheets and for names through the workbook's own book,
+/// and those that <see cref="Charge"/> is told of (the defined names' formulas), count toward
+/// <c>ExcelReaderOptions.MaxPartSize</c>, past which they throw <see cref="InvalidDataException"/>; and extern sheets of the
+/// same sheets share one text.
 /// </para>
 /// </remarks>
 internal sealed class FormulaContext
@@ -220,6 +229,9 @@ internal sealed class FormulaContext
 	/// <c>_xlfn.</c> names: session K2's catalog, Excel 365's saves of one call each.
 	/// </summary>
 	internal static readonly string[] BareFutureFunctions = ["ECMA.CEILING", "ISO.CEILING", "NETWORKDAYS.INTL", "WORKDAY.INTL"];
+
+	/// <summary>The bytes an extern sheet counts for besides its text: its place among those made.</summary>
+	private const int ExternSize = 32;
 
 	/// <summary>Each sheet's name as a formula writes it, UTF-8, by index.</summary>
 	private readonly byte[][] sheetTexts;
@@ -246,10 +258,19 @@ internal sealed class FormulaContext
 	private readonly string?[] bookProblems;
 
 	/// <summary>
-	/// Each defined name's text as a <c>PtgNameX</c> through the workbook's own book writes it, <c>Sheet!Name</c>, UTF-8, by
-	/// its 0-based index; <see langword="null"/> for a name of the workbook, or of a sheet past the workbook's.
+	/// Each defined name's text as a <c>PtgNameX</c> through the workbook's own book writes it, <c>Sheet!Name</c> or
+	/// <c>[0]!Name</c>, UTF-8, by its 0-based index; <see langword="null"/> until one is first asked for, which few are.
 	/// </summary>
 	private readonly byte[]?[] ownBookNames;
+
+	/// <summary>What the workbook's texts are read from, for the limit's error: its part's name, or "the Workbook stream".</summary>
+	private readonly string source;
+
+	/// <summary>The most bytes the texts counted can take: <c>ExcelReaderOptions.MaxPartSize</c>.</summary>
+	private readonly long maxTextSize;
+
+	/// <summary>The bytes of the texts counted (<see cref="Charge"/>).</summary>
+	private long textSize;
 
 	/// <summary>The tables by id.</summary>
 	private readonly Dictionary<uint, Table> tables = [];
@@ -263,9 +284,16 @@ internal sealed class FormulaContext
 	/// <param name="names">The workbook's defined names, in the order of their records (every <c>BrtName</c> or <c>Lbl</c>): a <c>PtgName</c>'s 1-based index is into them.</param>
 	/// <param name="externs">The workbook's supporting books and extern sheets.</param>
 	/// <param name="tables">The workbook's tables (BIFF12), or <see langword="null"/> for none.</param>
-	public FormulaContext(FormulaLayout layout, IReadOnlyList<string> sheets, IReadOnlyList<FormulaName> names, ExternSheets externs, IReadOnlyList<FormulaTable>? tables = null)
+	/// <param name="source">What the workbook is read from, for the limit's error: its part's name, or "the Workbook stream".</param>
+	/// <param name="maxTextSize">The most bytes the texts made of its names can take: <c>ExcelReaderOptions.MaxPartSize</c>.</param>
+	/// <exception cref="InvalidDataException">The extern sheets' texts pass the limit.</exception>
+	public FormulaContext(
+		FormulaLayout layout, IReadOnlyList<string> sheets, IReadOnlyList<FormulaName> names, ExternSheets externs, IReadOnlyList<FormulaTable>? tables = null,
+		string source = "the workbook", long maxTextSize = long.MaxValue)
 	{
 		Layout = layout;
+		this.source = source;
+		this.maxTextSize = maxTextSize;
 		sheetTexts = new byte[sheets.Count][];
 		for (var i = 0; i < sheets.Count; i++)
 		{
@@ -277,13 +305,8 @@ internal sealed class FormulaContext
 		ownBookNames = new byte[]?[names.Count];
 		for (var i = 0; i < names.Count; i++)
 		{
-			var text = NameText(layout, names[i].Text);
-			nameTexts[i] = Encoding.UTF8.GetBytes(text);
+			nameTexts[i] = Encoding.UTF8.GetBytes(NameText(layout, names[i].Text));
 			nameScopes[i] = names[i].Scope;
-			if (names[i].Scope >= 0 && names[i].Scope < sheets.Count)
-			{
-				ownBookNames[i] = Encoding.UTF8.GetBytes(SheetLocation.Quote(sheets[names[i].Scope]) + "!" + text);
-			}
 		}
 
 		var external = new int[externs.Books.Count];
@@ -296,9 +319,22 @@ internal sealed class FormulaContext
 		externTexts = new byte[]?[externs.Sheets.Count];
 		externStates = new ExternState[externs.Sheets.Count];
 		externProblems = new string?[externs.Sheets.Count];
+		var made = new Dictionary<(int Book, int First, int Last), int>();
 		for (var i = 0; i < externs.Sheets.Count; i++)
 		{
-			externStates[i] = Extern(externs.Sheets[i], externs.Books, external, sheets, out externTexts[i], out externProblems[i]);
+			var sheet = externs.Sheets[i];
+			if (made.TryGetValue((sheet.Book, sheet.First, sheet.Last), out var same))
+			{
+				externStates[i] = externStates[same];
+				externTexts[i] = externTexts[same];
+				externProblems[i] = externProblems[same];
+
+				continue;
+			}
+
+			made.Add((sheet.Book, sheet.First, sheet.Last), i);
+			externStates[i] = Extern(sheet, externs.Books, external, sheets, out externTexts[i], out externProblems[i]);
+			Charge(ExternSize + (externTexts[i]?.Length ?? 0) + (2L * (externProblems[i]?.Length ?? 0)));
 		}
 
 		bookNames = new byte[][]?[externs.Books.Count];
@@ -344,6 +380,22 @@ internal sealed class FormulaContext
 	/// <summary>The number of the workbook's extern sheets.</summary>
 	internal int ExternCount => externStates.Length;
 
+	/// <summary>
+	/// Counts text made of the workbook's names toward the limit, before it is kept: the context's own, and the text of a
+	/// defined name's formula, which the workbook's reader renders at the open.
+	/// </summary>
+	/// <param name="bytes">The text's bytes.</param>
+	/// <exception cref="InvalidDataException">The texts pass the limit.</exception>
+	internal void Charge(long bytes)
+	{
+		if (bytes > maxTextSize - textSize)
+		{
+			throw new InvalidDataException($"The sheets' names in the formulas and defined names of {source} take more than ExcelReaderOptions.MaxPartSize ({maxTextSize} bytes).");
+		}
+
+		textSize += bytes;
+	}
+
 	/// <summary>A sheet's name as a formula writes it.</summary>
 	/// <param name="index">The sheet's index: 0 to <see cref="SheetCount"/> - 1.</param>
 	/// <returns>The text, UTF-8.</returns>
@@ -378,6 +430,7 @@ internal sealed class FormulaContext
 	/// <param name="text">The text, UTF-8.</param>
 	/// <param name="problem">Why it can't be rendered, when it can't.</param>
 	/// <returns>Whether it can be rendered.</returns>
+	/// <exception cref="InvalidDataException">The texts made of the workbook's names pass the limit.</exception>
 	internal bool TryGetExternName(int ixti, uint index, out ReadOnlySpan<byte> text, out string? problem)
 	{
 		text = default;
@@ -426,13 +479,15 @@ internal sealed class FormulaContext
 	/// A name of the workbook's own, as a <c>PtgNameX</c> through the workbook's own book writes it: <c>Sheet!</c>, the
 	/// name's sheet, and the name's text, as Excel's <c>.xlsx</c> writes a reference to another sheet's own name, which Excel's
 	/// binary files hold so (session K1's probe A: <c>ROWS(Plain!_xlnm.Print_Area)</c>, <c>SUM(Other!Local)</c>; step
-	/// 15a's finding 5). A name of the workbook reached so is in no file, and is refused.
+	/// 15a's finding 5). A name of the workbook reached so is <c>[0]!</c> and its text, as Excel's <c>.xlsx</c> of Apache
+	/// POI's test file <c>56737.xls</c> writes it (<c>[0]!NR_Global_B2</c>); in an <c>.xlsb</c> [inferred: no file holds one].
 	/// </summary>
 	/// <param name="ixti">The extern sheet the token names its book by, the workbook's own.</param>
 	/// <param name="index">The name's 1-based index among the workbook's names, as a <c>PtgName</c>'s is.</param>
 	/// <param name="text">The text, UTF-8.</param>
 	/// <param name="problem">Why it can't be rendered, when it can't.</param>
 	/// <returns>Whether it can be rendered.</returns>
+	/// <exception cref="InvalidDataException">The texts made of the workbook's names pass the limit.</exception>
 	private bool TryGetOwnName(int ixti, uint index, out ReadOnlySpan<byte> text, out string? problem)
 	{
 		text = default;
@@ -443,21 +498,34 @@ internal sealed class FormulaContext
 			return false;
 		}
 
-		var own = ownBookNames[index - 1];
-		if (own is null)
+		var scope = nameScopes[index - 1];
+		if (scope >= sheetTexts.Length)
 		{
-			var scope = nameScopes[index - 1];
-			problem = scope < 0
-				? $"names name {index}, the workbook's, through extern sheet {ixti}, the workbook's own book, a form no file shows, and isn't rendered"
-				: $"names name {index} through extern sheet {ixti}, whose sheet, {scope}, is past the workbook's {sheetTexts.Length}";
+			problem = $"names name {index} through extern sheet {ixti}, whose sheet, {scope}, is past the workbook's {sheetTexts.Length}";
 
 			return false;
 		}
 
-		text = own;
+		text = ownBookNames[index - 1] ??= OwnName(scope < 0 ? "[0]"u8 : sheetTexts[scope], nameTexts[index - 1]);
 		problem = null;
 
 		return true;
+	}
+
+	/// <summary>Makes a name's text through the workbook's own book, and counts it.</summary>
+	/// <param name="place">The name's sheet's text, or the workbook's.</param>
+	/// <param name="name">The name's text.</param>
+	/// <returns>The two with a <c>!</c> between them.</returns>
+	/// <exception cref="InvalidDataException">The texts pass the limit.</exception>
+	private byte[] OwnName(ReadOnlySpan<byte> place, ReadOnlySpan<byte> name)
+	{
+		Charge(place.Length + 1L + name.Length);
+		var text = new byte[place.Length + 1 + name.Length];
+		place.CopyTo(text);
+		text[place.Length] = (byte)'!';
+		name.CopyTo(text.AsSpan(place.Length + 1));
+
+		return text;
 	}
 
 	/// <summary>Finds a table by its id.</summary>

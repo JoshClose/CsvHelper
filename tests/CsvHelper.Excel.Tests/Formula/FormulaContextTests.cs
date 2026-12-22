@@ -98,10 +98,13 @@ public class FormulaContextTests
 		Assert.Equal("'Q1 Orders'!_xlnm.Print_Area", System.Text.Encoding.UTF8.GetString(text.ToArray()));
 		Assert.Equal("ROWS('Q1 Orders'!_xlnm.Print_Area)", new FormulaDecompiler(context).Render(new FormulaBuilder(layout).NameX(0, 3).Func(76).Tokens, [], FormulaPlace.Cell(1, 0, 6)));
 
-		// A name of the workbook through its own book, which no file shows; a sheet past the workbook's; an index past the names.
-		Assert.False(context.TryGetExternName(0, 1, out _, out var problem));
-		Assert.Equal("names name 1, the workbook's, through extern sheet 0, the workbook's own book, a form no file shows, and isn't rendered", problem);
-		Assert.False(context.TryGetExternName(0, 4, out _, out problem));
+		// A name of the workbook through its own book: [0]! and the name, as Excel's .xlsx of POI's 56737.xls holds it.
+		Assert.True(context.TryGetExternName(0, 1, out text, out _));
+		Assert.Equal("[0]!Rate", System.Text.Encoding.UTF8.GetString(text.ToArray()));
+		Assert.Equal("[0]!Rate", new FormulaDecompiler(context).Render(new FormulaBuilder(layout).NameX(0, 1).Tokens, [], FormulaPlace.Cell(1, 0, 6)));
+
+		// A sheet past the workbook's; an index past the names.
+		Assert.False(context.TryGetExternName(0, 4, out _, out var problem));
 		Assert.Equal("names name 4 through extern sheet 0, whose sheet, 9, is past the workbook's 5", problem);
 		Assert.False(context.TryGetExternName(0, 5, out _, out problem));
 		Assert.Equal("names name 5 of the workbook through extern sheet 0, past the workbook's 4", problem);
@@ -111,6 +114,40 @@ public class FormulaContextTests
 		// The workbook as a link to itself (BrtSupSame, extern sheet 12) names none.
 		Assert.False(context.TryGetExternName(12, 1, out _, out problem));
 		Assert.Equal("names a name through the workbook's link to itself, which isn't rendered", problem);
+	}
+
+	/// <summary>
+	/// The texts made of the workbook's names count toward the limit: extern sheets of the same sheets share one, so that many
+	/// of a long name take little; different ones, and names through the workbook's own book, are counted as they are made.
+	/// </summary>
+	/// <param name="biff12">Whether the layout is BIFF12.</param>
+	[Theory]
+	[MemberData(nameof(TestContext.Layouts), MemberType = typeof(TestContext))]
+	public void HoldsTheTextsMadeOfNamesWithinTheLimit(bool biff12)
+	{
+		var layout = biff12 ? FormulaLayout.Biff12 : FormulaLayout.Biff8;
+		var sheet = new string('s', 1000);
+		FormulaName[] names = [.. Enumerable.Range(0, 20).Select(i => new FormulaName("n" + i, 0))];
+		var same = new ExternSheets([new(ExternBookKind.Self)], [.. Enumerable.Repeat(new ExternSheet(0, 0, 0), 100_000)]);
+		var context = new FormulaContext(layout, [sheet], names, same, null, "the test", 8 * 1024);
+		Assert.Equal(sheet, Text(context, 99_999, out _));
+
+		// One text for the extern sheets, and then one a name, made once however often it is asked for.
+		var made = 0;
+		var e = Assert.Throws<InvalidDataException>(() =>
+		{
+			for (; made < names.Length; made++)
+			{
+				Assert.True(context.TryGetExternName(0, (uint)made + 1, out var text, out _));
+				Assert.Equal(sheet + "!n" + made, System.Text.Encoding.UTF8.GetString(text.ToArray()));
+				Assert.True(context.TryGetExternName(0, 1, out _, out _));
+			}
+		});
+		Assert.Equal(7, made);
+		Assert.Equal("The sheets' names in the formulas and defined names of the test take more than ExcelReaderOptions.MaxPartSize (8192 bytes).", e.Message);
+
+		var different = new ExternSheets([new(ExternBookKind.Self)], [.. Enumerable.Range(0, 10).Select(i => new ExternSheet(0, 0, i))]);
+		Assert.Throws<InvalidDataException>(() => new FormulaContext(layout, [.. Enumerable.Range(0, 10).Select(i => sheet + i)], [], different, null, "the test", 8 * 1024));
 	}
 
 	/// <summary>An extern sheet's text, as UTF-8 decoded.</summary>

@@ -190,6 +190,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="NotSupportedException">The file is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
 	/// <exception cref="IOException">The file can't be opened.</exception>
+	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
 	public static ValueTask<ExcelWorkbook> OpenAsync(string path, ExcelReaderOptions? options = null, CancellationToken cancellationToken = default) =>
 		OpenCoreAsync(path, options, true, cancellationToken);
 
@@ -206,6 +207,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="ExcelPasswordException">The stream is encrypted, and neither <see cref="ExcelReaderOptions.Password"/> nor Excel's default password opens it.</exception>
 	/// <exception cref="NotSupportedException">The stream is an Excel 5.0/95 workbook, or an Excel 2.x-4.0, HTML or XML Spreadsheet 2003 file, which Excel opens; or it is protected by rights management, or encrypted in a way CsvHelper.Excel doesn't decrypt (an <c>.xls</c>'s XOR obfuscation, a package's cipher other than AES or an <c>.xls</c>'s other than RC4, a third-party module, a certificate), or the system's cryptography policy refuses an algorithm its encryption needs.</exception>
 	/// <exception cref="InvalidOperationException">The CsvHelper loaded is not the version this CsvHelper.Excel was built with.</exception>
+	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
 	public static ValueTask<ExcelWorkbook> OpenAsync(Stream stream, ExcelReaderOptions? options = null, bool leaveOpen = false, CancellationToken cancellationToken = default) =>
 		OpenCoreAsync(stream, options, leaveOpen, true, cancellationToken);
 
@@ -293,6 +295,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="InvalidOperationException">The header row's record type has no mapper (<see cref="ExcelHeaderRow.Find{T}(int)"/>).</exception>
+	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
 	public ValueTask<CsvReader> OpenReaderAsync(ExcelReaderOptions? options = null, CancellationToken cancellationToken = default) =>
 		OpenReaderCoreAsync(null, null, null, options, false, true, cancellationToken);
 
@@ -310,6 +313,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="InvalidOperationException">The header row's record type has no mapper (<see cref="ExcelHeaderRow.Find{T}(int)"/>).</exception>
+	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
 	public ValueTask<CsvReader> OpenReaderAsync(string sheetName, ExcelReaderOptions? options = null, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(sheetName);
@@ -330,6 +334,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="InvalidOperationException">The header row's record type has no mapper (<see cref="ExcelHeaderRow.Find{T}(int)"/>).</exception>
+	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
 	public ValueTask<CsvReader> OpenReaderAsync(int sheetIndex, ExcelReaderOptions? options = null, CancellationToken cancellationToken = default) =>
 		OpenReaderCoreAsync(null, sheetIndex, null, options, false, true, cancellationToken);
 
@@ -347,6 +352,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
 	/// <exception cref="CsvFormatException">The sheet's merged cells can't be read (<see cref="ExcelReaderOptions.FillMergedCells"/>), or its rows up to the header row can't be read, or the header row given has no value (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="KeyNotFoundException">No row tried has the header row's columns (<see cref="ExcelReaderOptions.HeaderRow"/>).</exception>
 	/// <exception cref="InvalidOperationException">The header row's record type has no mapper (<see cref="ExcelHeaderRow.Find{T}(int)"/>).</exception>
+	/// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
 	public ValueTask<CsvReader> OpenReaderAsync(ExcelSheet sheet, ExcelReaderOptions? options = null, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(sheet);

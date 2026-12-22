@@ -140,7 +140,7 @@ internal sealed class SheetSettings
 	/// <see cref="ExcelWriterOptions.Sheets"/>' columns were changed, after the writer was created, into ones that are not.
 	/// </exception>
 	public static SheetSettings Resolve(ExcelSheetOptions? options, Type? recordType, MemberFormats? members, ExcelWriterOptions writerOptions, bool template = false) =>
-		Resolve(options, recordType, members, writerOptions, writerOptions.Csv.HasHeader, "CsvWriterOptions.HasHeader", template);
+		Resolve(options, recordType, members, writerOptions, writerOptions.Csv.HasHeader, false, template);
 
 	/// <summary>
 	/// Resolves and checks a sheet's settings when it is added, for a sheet whose header may not be the workbook's: a
@@ -151,7 +151,7 @@ internal sealed class SheetSettings
 	/// <param name="members">The record type's members' formats (<see cref="MemberFormats.For(Type)"/>), or <see langword="null"/>.</param>
 	/// <param name="writerOptions">The workbook's options, which are valid.</param>
 	/// <param name="hasHeader">Whether the sheet's first record is its header.</param>
-	/// <param name="headerSetting">The setting that says so, as a message names it: <c>CsvReaderOptions.HasHeader</c> for a converted sheet.</param>
+	/// <param name="converted">Whether the sheet is converted from CSV, whose header it then has (<see cref="ExcelSheetOptions.HeaderProblem"/>).</param>
 	/// <param name="template">Whether the sheet is a template's (<see cref="ExcelTemplate"/>).</param>
 	/// <returns>The settings.</returns>
 	/// <exception cref="ArgumentException">The options given are not valid, or need a header that the sheet doesn't have.</exception>
@@ -160,7 +160,7 @@ internal sealed class SheetSettings
 	/// <see cref="ExcelWriterOptions.Sheets"/>' columns were changed, after the writer was created, into ones that are not, or
 	/// <see cref="ExcelWriterOptions.Sheets"/> need a header that the sheet doesn't have.
 	/// </exception>
-	public static SheetSettings Resolve(ExcelSheetOptions? options, Type? recordType, MemberFormats? members, ExcelWriterOptions writerOptions, bool hasHeader, string headerSetting, bool template = false)
+	public static SheetSettings Resolve(ExcelSheetOptions? options, Type? recordType, MemberFormats? members, ExcelWriterOptions writerOptions, bool hasHeader, bool converted, bool template = false)
 	{
 		if (members?.Problem is { } attributes)
 		{
@@ -170,7 +170,7 @@ internal sealed class SheetSettings
 		if (options is not null)
 		{
 			var copy = Copy(options.Columns);
-			if ((options.Problem(copy) ?? options.HeaderProblem(hasHeader, headerSetting)) is { } problem)
+			if ((options.Problem(copy) ?? options.HeaderProblem(hasHeader, converted)) is { } problem)
 			{
 				throw new ArgumentException("ExcelSheetOptions: " + problem, nameof(options));
 			}
@@ -181,7 +181,7 @@ internal sealed class SheetSettings
 		if (members?.Sheet is { } sheet)
 		{
 			var origin = $"The [ExcelSheet] of {recordType?.Name}";
-			if (sheet.HeaderProblem(hasHeader, headerSetting) is { } problem)
+			if (sheet.HeaderProblem(hasHeader, converted) is { } problem)
 			{
 				throw new InvalidOperationException($"{origin}: {problem}");
 			}
@@ -197,7 +197,7 @@ internal sealed class SheetSettings
 		}
 
 		// The writer's own header was checked when it was created; a converted sheet's can differ.
-		if (defaults.HeaderProblem(hasHeader, headerSetting) is { } header)
+		if (defaults.HeaderProblem(hasHeader, converted) is { } header)
 		{
 			throw new InvalidOperationException("ExcelWriterOptions.Sheets: " + header);
 		}

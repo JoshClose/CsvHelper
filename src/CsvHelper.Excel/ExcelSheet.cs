@@ -38,9 +38,8 @@ public sealed class ExcelSheet
 	public ExcelSheetKind Kind => Part.Kind;
 
 	/// <summary>
-	/// The sheet's tables, by their ids in every format, the order Excel lists them (and the sheet's <c>tableParts</c> in
-	/// every file seen; where the two could differ, the ids decide [inferred]); two of one id in the order of the sheet's
-	/// relationships, and those without one last [inferred]. None for a sheet other than a worksheet, or an <c>.xls</c>'s.
+	/// The sheet's tables, in the order of their ids, as Excel lists them. None for a sheet other than a worksheet, or an
+	/// <c>.xls</c>'s.
 	/// </summary>
 	public IReadOnlyList<ExcelTable> Tables { get; }
 
@@ -51,7 +50,7 @@ public sealed class ExcelSheet
 	/// formatting included, and states <c>A1</c> for an empty sheet in an <c>.xlsx</c> or <c>.xlsb</c>; in an <c>.xls</c> it
 	/// states none for an empty sheet (<c>Dimensions</c> of no rows), so that is <see langword="null"/> there, as is a
 	/// <c>Dimensions</c> of no columns (LibreOffice's chart saved as a worksheet). It is <see langword="null"/> when the sheet states none
-	/// (the Open XML SDK, SpreadCheetah, LargeXlsx and Google Sheets write none), when the sheet is not a worksheet, or when
+	/// (CsvHelper.Excel, the Open XML SDK, SpreadCheetah, LargeXlsx and Google Sheets write none), when the sheet is not a worksheet, or when
 	/// the start of its part can't be read (reading the sheet then says why).
 	/// </summary>
 	/// <remarks>

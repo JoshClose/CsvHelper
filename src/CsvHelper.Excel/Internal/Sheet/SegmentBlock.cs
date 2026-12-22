@@ -81,12 +81,6 @@ internal sealed class SegmentBlock
 	/// <summary>The number of records.</summary>
 	public int RecordCount => recordCount;
 
-	/// <summary>The number of fields, of the records and of the one being written.</summary>
-	public int FieldCount => fieldCount;
-
-	/// <summary>The number of bytes, of the records and of the one being written.</summary>
-	public int ByteCount => byteCount;
-
 	/// <summary>What the block's limit bounds: its bytes plus four for each field.</summary>
 	public long Size => byteCount + 4L * fieldCount;
 

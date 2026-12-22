@@ -73,6 +73,9 @@ internal static class ConversionNames
 			own.Add(keys[i]);
 		}
 
+		// The next number to try for each name: a workbook can list many sheets of one name in a few bytes, and trying each
+		// one's numbers from 2 again would take quadratic time.
+		var next = new Dictionary<string, long>(StringComparer.Ordinal);
 		var used = new HashSet<string>(StringComparer.Ordinal);
 		var names = new string[stems.Length];
 		for (var i = 0; i < stems.Length; i++)
@@ -80,17 +83,21 @@ internal static class ConversionNames
 			var name = stems[i];
 			if (!used.Add(keys[i]))
 			{
-				for (var number = 2L; ; number++)
+				if (!next.TryGetValue(keys[i], out var number))
 				{
-					var copy = $"{stems[i]} ({number.ToString(CultureInfo.InvariantCulture)})";
-					var key = SheetNames.Key(copy);
-					if (!own.Contains(key) && used.Add(key))
-					{
-						name = copy;
-
-						break;
-					}
+					number = 2;
 				}
+
+				string key;
+				do
+				{
+					name = $"{stems[i]} ({number.ToString(CultureInfo.InvariantCulture)})";
+					key = SheetNames.Key(name);
+					number++;
+				}
+				while (own.Contains(key) || !used.Add(key));
+
+				next[keys[i]] = number;
 			}
 
 			names[i] = name + CsvExtension;

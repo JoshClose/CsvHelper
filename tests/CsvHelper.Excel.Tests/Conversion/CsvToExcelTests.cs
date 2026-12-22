@@ -375,6 +375,14 @@ public class CsvToExcelTests
 			File.WriteAllText(excelPath, "old");
 			await Assert.ThrowsAsync<FileNotFoundException>(() => ToExcelAsync(Path.Combine(folder, "missing.csv"), excelPath, async));
 			await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ToExcelAsync(csvPath, excelPath, async, new CsvToExcelOptions { InferTypes = -1 }));
+
+			// So do a column's options without a header to find it by, the sheet's or the workbook's.
+			var columns = new ExcelSheetOptions { Columns = new Dictionary<string, ExcelColumnOptions> { ["Qty"] = new() { Width = 20 } } };
+			var noHeader = new CsvReaderOptions { HasHeader = false };
+			var problem = await Assert.ThrowsAsync<ArgumentException>(() => ToExcelAsync(csvPath, excelPath, async, new CsvToExcelOptions { Csv = noHeader, Sheet = columns }));
+			Assert.StartsWith("CsvToExcelOptions.Sheet: Columns needs a header, to find the columns by their names, and CsvReaderOptions.HasHeader is off.", problem.Message);
+			problem = await Assert.ThrowsAsync<ArgumentException>(() => ToExcelAsync(csvPath, excelPath, async, new CsvToExcelOptions { Csv = noHeader, Excel = new ExcelWriterOptions { Sheets = columns } }));
+			Assert.StartsWith("ExcelWriterOptions.Sheets: Columns needs a header, to find the columns by their names, and CsvReaderOptions.HasHeader is off.", problem.Message);
 			Assert.Equal("old", File.ReadAllText(excelPath));
 
 			// A conversion that fails deletes its workbook.
@@ -395,6 +403,15 @@ public class CsvToExcelTests
 				canceled.Cancel();
 				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExcelConvert.ToExcelAsync(csvPath, excelPath, null, canceled.Token).AsTask());
 				Assert.False(File.Exists(excelPath));
+
+				// Canceled before it starts, it writes nothing: a workbook of that name is as it was, and a stream empty.
+				File.WriteAllText(excelPath, "old");
+				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExcelConvert.ToExcelAsync(csvPath, excelPath, null, canceled.Token).AsTask());
+				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExcelConvert.ToExcelAsync<ConvertedOrder>(csvPath, excelPath, null, canceled.Token).AsTask());
+				Assert.Equal("old", File.ReadAllText(excelPath));
+				using var output = new MemoryStream();
+				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExcelConvert.ToExcelAsync(new MemoryStream(Encoding.UTF8.GetBytes(TypedCsv)), output, null, canceled.Token).AsTask());
+				Assert.Equal(0, output.Length);
 			}
 		}
 		finally
@@ -477,6 +494,141 @@ public class CsvToExcelTests
 		Assert.False(first.Read());
 		Assert.False(second.Read());
 	}
+
+	/// <summary>
+	/// A sheet's reader's cells are copied as what they are, whatever text the reader gives them: a number with every digit,
+	/// a date, a time, a duration and a boolean; text that looks like a number stays text, and nothing is inferred.
+	/// </summary>
+	/// <param name="async">Whether to read and write asynchronously.</param>
+	/// <returns>A task that completes when the test is done.</returns>
+	[Theory]
+	[MemberData(nameof(Modes))]
+	public async Task CopiesASheetsCellsAsWhatTheyAre(bool async)
+	{
+		var source = await Written.WorkbookAsync(
+			(writer, _) =>
+			{
+				using var sheet = writer.AddSheet("Source", new ExcelSheetOptions { Columns = new Dictionary<string, ExcelColumnOptions> { ["time"] = new() { Format = "hh:mm:ss.000" } } });
+				foreach (var name in new[] { "text", "number", "date", "time", "at", "duration", "paid", "code", "none" })
+				{
+					sheet.WriteField(name);
+				}
+
+				sheet.EndRecord();
+				sheet.WriteField("x");
+				sheet.WriteField(0.1 + 0.2);
+				sheet.WriteField(new DateTime(2024, 1, 15));
+				sheet.WriteField(new TimeSpan(0, 13, 45, 0, 250).TotalDays);
+				sheet.WriteField(new DateTime(2024, 1, 15, 13, 45, 0, 250));
+				sheet.WriteField(new TimeSpan(36, 0, 5));
+				sheet.WriteField(true);
+				sheet.WriteField("00123");
+				sheet.WriteField("");
+				sheet.EndRecord();
+
+				return Task.CompletedTask;
+			},
+			async);
+
+		foreach (var text in new[] { ExcelText.Raw, ExcelText.Formatted })
+		{
+			foreach (var inferTypes in new[] { 1000, 0 })
+			{
+				using var reader = ExcelReader.Create(new MemoryStream(source), new ExcelReaderOptions { Text = text });
+				var copy = await CopyAsync(reader, async, inferTypes);
+
+				Assert.Equal(Values(source), Values(copy));
+				Assert.Equal(Written.ReadOne(source), Written.ReadOne(copy));
+				Assert.Equal("x|0.30000000000000004|2024-01-15|13:45:00.25|2024-01-15T13:45:00.25|36:00:05|TRUE|00123|", Written.ReadOne(copy)[1]);
+				Assert.Empty(Written.ValidationErrors(copy));
+			}
+		}
+	}
+
+	/// <summary>
+	/// What has no value a cell can be copied as is its text: an error, unless the reader's options say it is null or fails;
+	/// and Excel's 1900-02-29. A date or a duration that Excel can't show, negative or past 9999, is the number it is, and a
+	/// time of the first day a time, not a date before 1900.
+	/// </summary>
+	/// <param name="async">Whether to read and write asynchronously.</param>
+	/// <returns>A task that completes when the test is done.</returns>
+	[Theory]
+	[MemberData(nameof(Modes))]
+	public async Task CopiesTheTextOfCellsWithoutAnotherValue(bool async)
+	{
+		var bytes = Api.Workbooks.Data(
+				"<row r=\"1\"><c r=\"A1\" t=\"e\"><v>#N/A</v></c><c r=\"B1\" s=\"1\"><v>60</v></c><c r=\"C1\" s=\"1\"><v>2958466</v></c>" +
+				"<c r=\"D1\" s=\"1\"><v>45306</v></c><c r=\"E1\" s=\"1\"><v>0.5</v></c><c r=\"F1\" t=\"b\"><v>0</v></c><c r=\"G1\" s=\"1\"><v>-1.5</v></c>" +
+				"<c r=\"H1\" s=\"2\"><v>-1.5</v></c><c r=\"I1\" s=\"1\"><v>-1E-09</v></c><c r=\"J1\" s=\"2\"><v>2958466</v></c><c r=\"K1\" s=\"2\"><v>1.5</v></c></row>")
+			.Set(
+				"xl/styles.xml",
+				TestPackage.Declaration + $"<styleSheet xmlns=\"{TestPackage.MainNamespace}\"><cellXfs count=\"3\"><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/><xf numFmtId=\"46\"/></cellXfs></styleSheet>")
+			.ToArray();
+		var options = new ExcelReaderOptions { Csv = new CsvReaderOptions { HasHeader = false } };
+
+		using (var reader = ExcelReader.Create(new MemoryStream(bytes), options))
+		{
+			Assert.Equal(["#N/A|1900-02-29|2958466|2024-01-15|12:00:00|FALSE|-1.5|-1.5|-1E-09|2958466|36:00:00"], Written.ReadOne(await CopyAsync(reader, async, 1000)));
+		}
+
+		using (var reader = ExcelReader.Create(new MemoryStream(bytes), options with { ErrorCells = ExcelErrorCells.Null }))
+		{
+			var values = Values(await CopyAsync(reader, async, 1000));
+			Assert.Equal(["B1=Text:1900-02-29", "C1=Number:2958466", "D1=DateTime:2024-01-15T00:00:00.000"], values.Take(3));
+			Assert.Equal(["F1=Boolean:FALSE", "G1=Number:-1.5", "H1=Number:-1.5", "I1=Number:-1E-09", "J1=Number:2958466"], values.Skip(values.Count - 6).Take(5));
+		}
+
+		using (var reader = ExcelReader.Create(new MemoryStream(bytes), options with { ErrorCells = ExcelErrorCells.Error }))
+		{
+			var e = await Assert.ThrowsAsync<FormatException>(() => CopyAsync(reader, async, 1000));
+			Assert.Equal("Data!A1 holds the error #N/A.", e.Message);
+		}
+	}
+
+	/// <summary>The binary formats' sheets are copied as their <c>.xlsx</c> twin's, of Excel's saves of one workbook.</summary>
+	/// <param name="name">The binary workbook.</param>
+	/// <param name="twin">Its <c>.xlsx</c>.</param>
+	/// <param name="async">Whether to read and write asynchronously.</param>
+	/// <returns>A task that completes when the test is done.</returns>
+	[Theory]
+	[InlineData("excel/typed.xlsb", "excel/typed.xlsx", false)]
+	[InlineData("excel/typed.xlsb", "excel/typed.xlsx", true)]
+	[InlineData("excel/typed.xls", "excel/typed.xlsx", false)]
+	[InlineData("excel/typed.xls", "excel/typed.xlsx", true)]
+	[InlineData("excel/typed-1904.xlsb", "excel/typed-1904.xlsx", false)]
+	[InlineData("excel/typed-1904.xls", "excel/typed-1904.xlsx", true)]
+	public async Task CopiesABinarySheetAsItsTwins(string name, string twin, bool async)
+	{
+		var copies = new List<List<string>>();
+		foreach (var file in new[] { name, twin })
+		{
+			using var workbook = ExcelWorkbook.Open(Corpus.CorpusFiles.PathOf(file));
+			using var reader = workbook.OpenReader(new ExcelReaderOptions { Csv = new CsvReaderOptions { HasHeader = false } });
+			copies.Add(Written.ReadOne(await CopyAsync(reader, async, 1000)));
+		}
+
+		Assert.NotEmpty(copies[0]);
+		Assert.Equal(copies[1], copies[0]);
+	}
+
+	/// <summary>Writes a reader's sheet into a workbook of its own.</summary>
+	/// <param name="reader">The reader.</param>
+	/// <param name="async">Whether to read and write asynchronously.</param>
+	/// <param name="inferTypes">The records that would decide a CSV's columns' types.</param>
+	/// <returns>The workbook.</returns>
+	private static Task<byte[]> CopyAsync(CsvReader reader, bool async, int inferTypes) => Written.WorkbookAsync(
+		async (writer, a) =>
+		{
+			if (a)
+			{
+				await writer.WriteSheetAsync("Copy", reader, inferTypes: inferTypes);
+			}
+			else
+			{
+				writer.WriteSheet("Copy", reader, inferTypes: inferTypes);
+			}
+		},
+		async);
 
 	[Theory]
 	[MemberData(nameof(Modes))]

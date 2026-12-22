@@ -243,8 +243,8 @@ internal sealed class SheetSink : CsvCellSink
 	// The links of the sheet being written, or null for none; and the cell format of a link's cell, 0 until first used.
 	private SheetLinks? links;
 	private int linkStyle;
-	// The parts to write once a sheet's entry is closed: its relationships and its table's; null for none. A full sheet's
-	// (NewSheet) and the next one's can both wait, when the next one completes before a flush.
+	// The parts to write once a sheet's entry is closed: its relationships and its table's; null for none. They are one
+	// sheet's: a full sheet (NewSheet) is flushed before the next one ends.
 	private List<PartsAfter>? partsAfter;
 	// The part of the sheet being written, and its entry once a flush opened it.
 	private string partName;
@@ -2292,11 +2292,14 @@ internal sealed class SheetSink : CsvCellSink
 		{
 			await WriteBufferAsync(sheetEnd, async, cancellationToken).ConfigureAwait(false);
 			await PackageWriter.CloseAsync(entry!, async).ConfigureAwait(false);
-			await WritePartsAfterAsync(async, cancellationToken).ConfigureAwait(false);
 			entry = null;
 			startWritten = false;
 			partName = nextPartName!;
 			sheetEnd = -1;
+
+			// The sheet is out, and its relationships and table have to follow it, so a cancellation waits for the next write:
+			// stopping between them would leave a package without the parts it names.
+			await WritePartsAfterAsync(async, CancellationToken.None).ConfigureAwait(false);
 		}
 
 		if (recordStart > 0 || !startWritten)

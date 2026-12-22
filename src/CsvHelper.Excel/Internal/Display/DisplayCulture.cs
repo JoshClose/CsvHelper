@@ -14,7 +14,8 @@ namespace CsvHelper.Excel;
 /// <para>
 /// The invariant culture, the reader's default, is Excel en-US exactly: <c>.</c> and <c>,</c>, English names, <c>AM</c>
 /// and <c>PM</c>, <c>m/d/yyyy</c>, <c>dddd, mmmm d, yyyy</c>, <c>h:mm:ss AM/PM</c> and <c>$</c>. .NET's own invariant data
-/// would give <c>MM/dd/yyyy</c>, <c>dddd, dd MMMM yyyy</c>, 24-hour times and <c>¤</c>.
+/// would give <c>MM/dd/yyyy</c>, <c>dddd, dd MMMM yyyy</c>, 24-hour times and <c>¤</c>. A changed copy of it (a clone, or
+/// <c>new CultureInfo("")</c>) is Excel en-US but for what was changed.
 /// </para>
 /// <para>
 /// Another culture's patterns become codes token by token: <c>d</c>, <c>M</c> as <c>m</c>, <c>y</c> (two digits for one
@@ -100,10 +101,15 @@ internal sealed class DisplayCulture
 	/// <returns>The display.</returns>
 	public static DisplayCulture For(IFormatProvider? provider)
 	{
-		if (provider is null || provider is CultureInfo { Name.Length: 0 } || ReferenceEquals(provider, NumberFormatInfo.InvariantInfo) ||
+		if (provider is null || ReferenceEquals(provider, CultureInfo.InvariantCulture) || ReferenceEquals(provider, NumberFormatInfo.InvariantInfo) ||
 			ReferenceEquals(provider, DateTimeFormatInfo.InvariantInfo))
 		{
 			return Invariant;
+		}
+
+		if (provider is CultureInfo { Name.Length: 0 } copy)
+		{
+			return OfInvariantCopy(copy.NumberFormat, copy.DateTimeFormat);
 		}
 
 		var numbers = NumberFormatInfo.GetInstance(provider);
@@ -112,6 +118,30 @@ internal sealed class DisplayCulture
 
 		return new DisplayCulture(numbers.NumberDecimalSeparator, numbers.NumberGroupSeparator, DateNames.Of(dates), Code(dates.ShortDatePattern, dates),
 			Code(dates.LongDatePattern, dates), Code(dates.LongTimePattern, dates), currency);
+	}
+
+	/// <summary>The display of a copy of the invariant culture: Excel en-US's, but for what the copy changed.</summary>
+	/// <param name="numbers">The copy's number format.</param>
+	/// <param name="dates">The copy's date and time format.</param>
+	/// <returns>The display.</returns>
+	private static DisplayCulture OfInvariantCopy(NumberFormatInfo numbers, DateTimeFormatInfo dates)
+	{
+		var plainNumbers = NumberFormatInfo.InvariantInfo;
+		var plainDates = DateTimeFormatInfo.InvariantInfo;
+		var currency = numbers.CurrencySymbol == plainNumbers.CurrencySymbol && numbers.CurrencyPositivePattern == plainNumbers.CurrencyPositivePattern &&
+			numbers.CurrencyNegativePattern == plainNumbers.CurrencyNegativePattern
+			? null
+			: new CurrencyPattern(numbers.CurrencySymbol, numbers.CurrencyPositivePattern, numbers.CurrencyNegativePattern);
+		var separators = dates.DateSeparator == plainDates.DateSeparator && dates.TimeSeparator == plainDates.TimeSeparator;
+
+		return new DisplayCulture(
+			numbers.NumberDecimalSeparator,
+			numbers.NumberGroupSeparator,
+			DateNames.Of(dates),
+			separators && dates.ShortDatePattern == plainDates.ShortDatePattern ? EnglishShortDate : Code(dates.ShortDatePattern, dates),
+			separators && dates.LongDatePattern == plainDates.LongDatePattern ? EnglishLongDate : Code(dates.LongDatePattern, dates),
+			separators && dates.LongTimePattern == plainDates.LongTimePattern ? EnglishLongTime : Code(dates.LongTimePattern, dates),
+			currency);
 	}
 
 	/// <summary>The same culture with other separators: auto-fit measures in Excel en-US with the widest (Phase 8's step 6).</summary>

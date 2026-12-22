@@ -95,7 +95,7 @@ public sealed class ExcelImportError
 	public string? Value { get; }
 
 	/// <summary>
-	/// What is wrong: the message of the cause, such as <c>'abc' is not a valid Int32.</c> or a
+	/// What is wrong: the message of the cause, such as <c>The input string 'abc' was not in a correct format.</c> or a
 	/// <see cref="CsvValidateAttribute"/>'s message; for a column the header lacks, <c>The header has no column for
 	/// Order.Price ('Price').</c>
 	/// </summary>
@@ -110,7 +110,7 @@ public sealed class ExcelImportError
 	public Exception Exception { get; }
 
 	/// <summary>
-	/// The error's place and message, such as <c>Orders!C14: 'abc' is not a valid Int32.</c>, or for CSV <c>Record 14: …</c>;
+	/// The error's place and message, such as <c>Orders!C14: The input string 'abc' was not in a correct format.</c>, or for CSV <c>Record 14: …</c>;
 	/// the message alone without a place, as for a column that a CSV file's header lacks.
 	/// </summary>
 	/// <returns>The text.</returns>

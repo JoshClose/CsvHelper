@@ -5,7 +5,7 @@ namespace CsvHelper.Excel;
 
 /// <summary>
 /// The source of an <c>.xlsx</c> workbook (or an <c>.xlsm</c>, <c>.xltx</c>, <c>.xltm</c> or <c>.xlam</c>): its package
-/// and workbook part, and the package layer's loaders over them, which read as they always have.
+/// and workbook part, and the package layer's loaders over them.
 /// </summary>
 internal sealed class XlsxSource : WorkbookSource
 {

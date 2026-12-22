@@ -750,10 +750,10 @@ internal static class NumberText
 	/// <param name="denominator">The convergent's denominator.</param>
 	private static void Convergent(double x, double maxDenominator, double whole, out double numerator, out double denominator)
 	{
-		double h = 0;
-		double k = 1;
-		double previousH = 1;
-		double previousK = 0;
+		var h = 0.0;
+		var k = 1.0;
+		var previousH = 1.0;
+		var previousK = 0.0;
 		for (var step = 0; step < MaxFractionSteps && x != 0; step++)
 		{
 			var y = 1 / x;

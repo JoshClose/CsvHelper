@@ -11,8 +11,8 @@ namespace CsvHelper.Excel;
 /// <remarks>
 /// <para>
 /// Agile encryption's segments are CBC with an IV each, standard encryption's ECB ([MS-OFFCRYPTO] 2.3.4.7, 2.3.4.15). The
-/// .NET one-shots (<c>Aes.DecryptEcb</c>, <c>Aes.DecryptCbc</c>) are left as candidates for the benchmarks: they may set
-/// the key up on every call.
+/// .NET one-shots (<c>Aes.DecryptEcb</c>, <c>Aes.DecryptCbc</c>) aren't used: measured, <c>DecryptEcb</c> is slower, and
+/// <c>DecryptCbc</c>, faster on the cipher alone, would save a read of a large workbook about 2 ms of 756.
 /// </para>
 /// <para>
 /// The key is copied into the algorithm, whose disposal clears it; the copy made here is cleared at once. A system policy

@@ -296,7 +296,7 @@ public class WorkbookPartTests
 	{
 		var binary = TestPackage.Workbook("Data").Replace("[Content_Types].xml", ContentTypes.Workbook, ContentTypes.BinaryWorkbook);
 		var notSupported = await Assert.ThrowsAsync<NotSupportedException>(() => binary.LoadWorkbookAsync(async));
-		Assert.Equal("The workbook is an Excel binary workbook (.xlsb), which CsvHelper.Excel doesn't read.", notSupported.Message);
+		Assert.Equal("The workbook is an Excel binary workbook (.xlsb), whose workbook part isn't XML.", notSupported.Message);
 
 		var document = new TestPackage()
 			.Set("[Content_Types].xml", $"<Types xmlns=\"{TestPackage.ContentTypesNamespace}\"><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")

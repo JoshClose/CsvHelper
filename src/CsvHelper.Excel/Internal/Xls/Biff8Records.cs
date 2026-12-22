@@ -661,9 +661,6 @@ internal static class Biff8Type
 	/// <summary><c>Row</c>: a row's height, format and state.</summary>
 	public const int Row = 0x0208;
 
-	/// <summary><c>Index</c>: the offsets of a sheet's blocks of rows, which the reader doesn't need.</summary>
-	public const int Index = 0x020B;
-
 	/// <summary><c>Array</c>: an array formula's tokens, after its anchor's <c>Formula</c>.</summary>
 	public const int Array = 0x0221;
 

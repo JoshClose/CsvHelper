@@ -32,6 +32,45 @@ public class DisplayCultureTests
 		Assert.Same(display.LongDateFormat, display.LongDateFormat);
 	}
 
+	/// <summary>A copy of the invariant culture is Excel en-US's but for what it changes, whether or not it is read-only.</summary>
+	/// <param name="readOnly">Whether the copy is made read-only.</param>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void TakesWhatACopyOfTheInvariantCultureChanges(bool readOnly)
+	{
+		var plain = DisplayCulture.For(new CultureInfo(""));
+		Assert.Equal(".", Text(plain.DecimalSeparator));
+		Assert.Equal(",", Text(plain.GroupSeparator));
+		Assert.Equal("m/d/yyyy", plain.ShortDate);
+		Assert.Equal("dddd, mmmm d, yyyy", plain.LongDate);
+		Assert.Equal("h:mm:ss AM/PM", plain.LongTime);
+		Assert.Null(plain.Currency);
+
+		var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+		culture.NumberFormat.NumberDecimalSeparator = ",";
+		culture.NumberFormat.NumberGroupSeparator = ".";
+		culture.DateTimeFormat.AMDesignator = "vorm.";
+		var display = DisplayCulture.For(readOnly ? CultureInfo.ReadOnly(culture) : culture);
+		Assert.Equal(",", Text(display.DecimalSeparator));
+		Assert.Equal(".", Text(display.GroupSeparator));
+		Assert.Equal("vorm.", Text(display.Names.AM));
+		Assert.Equal("January", Text(display.Names.Months[0]));
+		Assert.Equal("m/d/yyyy", display.ShortDate);
+		Assert.Null(display.Currency);
+
+		culture.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd";
+		culture.NumberFormat.CurrencySymbol = "kr";
+		display = DisplayCulture.For(culture);
+		Assert.Equal("yyyy-mm-dd", display.ShortDate);
+		Assert.Equal("dddd, mmmm d, yyyy", display.LongDate);
+		Assert.NotNull(display.Currency);
+
+		culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+		culture.DateTimeFormat.DateSeparator = ".";
+		Assert.Equal("mm\".\"dd\".\"yyyy", DisplayCulture.For(culture).ShortDate);
+	}
+
 	/// <summary>English's names, as Excel en-US shows them.</summary>
 	[Fact]
 	public void NamesInEnglish()

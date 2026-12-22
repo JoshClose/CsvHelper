@@ -10,8 +10,9 @@ namespace CsvHelper.Excel;
 /// The zip package of a workbook being written, through the library's own zip writer (<see cref="ZipWriter"/>), which
 /// writes one entry at a time, forward only, so a stream that can't seek works too. Every entry is deflated at the
 /// options' level, or stored at <see cref="CompressionLevel.NoCompression"/>, and dated 1980-01-01, as Excel dates its
-/// entries, so a workbook's bytes depend only on what is written, the runtime's deflate, and whether the stream seeks:
-/// the same for the same parts, levels, runtime and stream kind, written synchronously or asynchronously.
+/// entries, so a workbook's bytes depend only on what is written, the runtime's deflate, whether the stream seeks, and
+/// whether the sheets deflate in chunks (<see cref="ZipWriter"/>), whatever the number of threads that do: the same for
+/// the same, written synchronously or asynchronously.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,8 +25,8 @@ namespace CsvHelper.Excel;
 /// </para>
 /// <para>
 /// A synchronous call writes the stream only synchronously, and an asynchronous call only asynchronously, on every target:
-/// entries are deflated into pooled buffers, and only whole buffers, headers, patches, descriptors and the directory reach
-/// the stream; and a stored entry, once past one buffer, writes the call's bytes straight through, in the call's mode.
+/// entries are deflated into pooled buffers, and only buffers, headers, patches, descriptors and the directory reach the
+/// stream; and a stored entry, once past one buffer, writes the call's bytes straight through, in the call's mode.
 /// Seeking for a patch is synchronous in either mode, as <see cref="Stream.Seek"/> is.
 /// </para>
 /// </remarks>

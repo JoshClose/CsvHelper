@@ -131,6 +131,75 @@ public class CompressionThreadsTests
 	}
 
 	/// <summary>
+	/// A full sheet with a table, or with links, whose flush is canceled as its entry closes: its relationships and its table's
+	/// part are written all the same, since the sheet names them, and the workbook is the one a write that isn't canceled
+	/// makes. The token is canceled by the stream, at each of its first writes in turn.
+	/// </summary>
+	/// <param name="table">Whether the sheets have a table; otherwise a link a row alone.</param>
+	/// <param name="threads">The threads that deflate the sheets.</param>
+	/// <returns>A task that completes when the test is done.</returns>
+	[Theory]
+	[InlineData(true, 1)]
+	[InlineData(true, 4)]
+	[InlineData(false, 1)]
+	[InlineData(false, 4)]
+	public async Task WritesAFullSheetsPartsWhenItsFlushIsCanceled(bool table, int threads)
+	{
+		var options = new ExcelWriterOptions
+		{
+			CompressionThreads = threads,
+			RowLimit = ExcelRowLimit.NewSheet,
+			Sheets = new ExcelSheetOptions { AutoFit = 0, Table = table ? new ExcelTableOptions() : null },
+		};
+		var (_, plain) = await WriteAsync(int.MaxValue);
+		var expected = Written.Sheets(plain);
+		Assert.Equal(3, expected.Count);
+
+		var canceled = 0;
+		for (var write = 1; write <= 12; write++)
+		{
+			var (thrown, workbook) = await WriteAsync(write);
+			canceled += thrown;
+
+			Assert.Equal(expected, Written.Sheets(workbook));
+			Assert.Empty(Written.ValidationErrors(workbook));
+		}
+
+		Assert.True(canceled > 0, "No write was canceled.");
+
+		async Task<(int Canceled, byte[] Workbook)> WriteAsync(int cancelAt)
+		{
+			var thrown = 0;
+			using var source = new CancellationTokenSource();
+			using var stream = new CancelingStream(source, cancelAt);
+			await using (var book = ExcelWorkbookWriter.Create(stream, options, leaveOpen: true))
+			{
+				book.MaxRows = 10;
+				await using var writer = book.AddSheet("Data");
+				writer.WriteField("name");
+				writer.WriteField("link");
+				await writer.EndRecordAsync();
+				for (var i = 0; i < 20; i++)
+				{
+					writer.WriteField($"row {i}");
+					writer.WriteField(new Uri($"https://example.com/{i}"));
+					try
+					{
+						await writer.EndRecordAsync(source.Token);
+					}
+					catch (OperationCanceledException)
+					{
+						// The record is held; the writing goes on.
+						thrown++;
+					}
+				}
+			}
+
+			return (thrown, Written.Checked(stream.ToArray()));
+		}
+	}
+
+	/// <summary>
 	/// A workbook written with 2, 4 or 16 threads, or one per processor, has the same bytes, valid, read by WindowsBase,
 	/// with every buffer and segment returned; its parts inflate to those written with 1, and CsvHelper.Excel reads its
 	/// rows back. On .NET 8 and later the sheet past many chunks, the lists sheet and the shared strings are chunked, their
@@ -458,6 +527,59 @@ public class CompressionThreadsTests
 		}
 
 		return (canceled, Written.Checked(stream.ToArray()));
+	}
+
+	/// <summary>A stream in memory that cancels a token as it is written to for the given time.</summary>
+	private sealed class CancelingStream : MemoryStream
+	{
+		private readonly CancellationTokenSource source;
+		private readonly int cancelAt;
+		private int writes;
+
+		/// <summary>Creates the stream.</summary>
+		/// <param name="source">What it cancels.</param>
+		/// <param name="cancelAt">The write it cancels at, from 1.</param>
+		public CancelingStream(CancellationTokenSource source, int cancelAt)
+		{
+			this.source = source;
+			this.cancelAt = cancelAt;
+		}
+
+		/// <inheritdoc/>
+		public override void Write(byte[] buffer, int offset, int count)
+		{
+			Count();
+			base.Write(buffer, offset, count);
+		}
+
+		/// <inheritdoc/>
+		public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+		{
+			Count();
+			base.Write(buffer, offset, count);
+
+			return Task.CompletedTask;
+		}
+#if NET
+
+		/// <inheritdoc/>
+		public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+		{
+			Count();
+			base.Write(buffer.ToArray(), 0, buffer.Length);
+
+			return default;
+		}
+#endif
+
+		/// <summary>Counts a write, and cancels at the one asked for.</summary>
+		private void Count()
+		{
+			if (++writes == cancelAt)
+			{
+				source.Cancel();
+			}
+		}
 	}
 
 	/// <summary>A package's parts, inflated, by name in order.</summary>

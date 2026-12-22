@@ -48,12 +48,6 @@ internal ref struct Biff8Body
 	/// <exception cref="InvalidDataException">The record has fewer than 2 bytes left.</exception>
 	public ushort ReadUInt16(string field) => BinaryPrimitives.ReadUInt16LittleEndian(Take(2, field));
 
-	/// <summary>Reads a 2-byte signed integer.</summary>
-	/// <param name="field">The field, for errors.</param>
-	/// <returns>The value.</returns>
-	/// <exception cref="InvalidDataException">The record has fewer than 2 bytes left.</exception>
-	public short ReadInt16(string field) => BinaryPrimitives.ReadInt16LittleEndian(Take(2, field));
-
 	/// <summary>Reads a 4-byte unsigned integer.</summary>
 	/// <param name="field">The field, for errors.</param>
 	/// <returns>The value.</returns>

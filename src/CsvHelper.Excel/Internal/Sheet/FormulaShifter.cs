@@ -455,9 +455,9 @@ internal static class FormulaShifter
 	}
 
 	/// <summary>
-	/// Where an error literal ends: <c>#</c>, then letters, digits, <c>/</c> and <c>_</c>, then a <c>!</c> or <c>?</c>
-	/// (<c>#REF!</c>, <c>#N/A</c>, <c>#DIV/0!</c>, <c>#NAME?</c>, <c>#GETTING_DATA</c>). A <c>#</c> without them is the spill
-	/// operator, alone.
+	/// Where an error literal ends: <c>#</c>, a letter, more letters, digits, <c>/</c> and <c>_</c>, then a <c>!</c> or
+	/// <c>?</c> (<c>#REF!</c>, <c>#N/A</c>, <c>#DIV/0!</c>, <c>#NAME?</c>, <c>#GETTING_DATA</c>). A <c>#</c> without a letter
+	/// after it is the spill operator, alone, such as <c>A1#/B1</c>'s.
 	/// </summary>
 	/// <param name="formula">The formula.</param>
 	/// <param name="start">Where the <c>#</c> is.</param>
@@ -465,12 +465,17 @@ internal static class FormulaShifter
 	private static int ErrorEnd(ReadOnlySpan<byte> formula, int start)
 	{
 		var i = start + 1;
+		if (i >= formula.Length || !IsLetter(formula[i]))
+		{
+			return i;
+		}
+
 		while (i < formula.Length && (IsLetter(formula[i]) || IsDigit(formula[i]) || formula[i] is (byte)'/' or (byte)'_'))
 		{
 			i++;
 		}
 
-		if (i > start + 1 && i < formula.Length && formula[i] is (byte)'!' or (byte)'?')
+		if (i < formula.Length && formula[i] is (byte)'!' or (byte)'?')
 		{
 			i++;
 		}

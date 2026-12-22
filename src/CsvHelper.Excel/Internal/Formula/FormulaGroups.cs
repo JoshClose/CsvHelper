@@ -65,12 +65,12 @@ internal readonly struct FormulaGroup
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Anchors.</b> A group's anchor is its block's first cell, which the members' <c>PtgExp</c> points at: BIFF12's
-/// <c>RfX</c>, BIFF8's <c>RefU</c>. Every group record of the corpus (Excel's, LibreOffice's and POI's) starts at the formula
-/// record before it (step 15b's review). POI and LibreOffice take a group's first cell from that formula record instead (POI's
-/// "Shared formula record should follow a FormulaRecord"; LibreOffice's BIFF8 import ignores the record's range [from
-/// memory]): where a file's block doesn't start at its anchor, the anchor is refused by name, and no member reads another
-/// group's formula. The scanners fill the store from those records in every row whatever its fate (above an area, hidden,
+/// <b>Anchors.</b> A group's anchor is the cell its members' <c>PtgExp</c> points at. A shared formula's is the cell of the
+/// formula record that its own record follows, anywhere in its block (<see cref="AnchorOfShared"/>; [MS-XLS] 2.5.198.58,
+/// [MS-XLSB]'s <c>PtgExp</c>): most often the block's first cell, but Excel leaves a block that began at cells since changed
+/// as it was, and anchors it at a later one. An array formula's is its block's first cell (BIFF12's <c>RfX</c>, BIFF8's
+/// <c>RefU</c>), and a data table is held there too. An array whose block doesn't start at its anchor, or a shared formula
+/// whose block doesn't hold it, is refused by name, and no member reads another group's formula. The scanners fill the store from those records in every row whatever its fate (above an area, hidden,
 /// or read), so that a member in the area reads its group wherever the anchor is, as an <c>.xlsx</c>'s rows are read for
 /// their definitions. Of two groups at one anchor, the first is kept: a row read again after a fill ends at it
 /// (<see cref="RowFate.Full"/>) gives its group records again, which neither replace nor count twice.
@@ -147,6 +147,22 @@ internal sealed class FormulaGroups
 
 		return true;
 	}
+
+	/// <summary>
+	/// The anchor of a shared formula: the cell of the last formula record before the group's, which it follows, when its block
+	/// holds that cell; else the block's first cell, which a damaged file's members can point at.
+	/// </summary>
+	/// <param name="formulaRow">The last formula record's 0-based row, or -1 before any.</param>
+	/// <param name="formulaColumn">Its 0-based column.</param>
+	/// <param name="firstRow">The block's 0-based first row.</param>
+	/// <param name="lastRow">Its last row.</param>
+	/// <param name="firstColumn">Its 0-based first column.</param>
+	/// <param name="lastColumn">Its last column.</param>
+	/// <returns>The anchor's 0-based row and column.</returns>
+	public static (int Row, int Column) AnchorOfShared(int formulaRow, int formulaColumn, int firstRow, int lastRow, int firstColumn, int lastColumn) =>
+		formulaRow >= firstRow && formulaRow <= lastRow && formulaColumn >= firstColumn && formulaColumn <= lastColumn
+			? (formulaRow, formulaColumn)
+			: (firstRow, firstColumn);
 
 	/// <summary>Finds the group at an anchor.</summary>
 	/// <param name="row">The anchor's 0-based row.</param>

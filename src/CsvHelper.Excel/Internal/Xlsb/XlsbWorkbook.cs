@@ -220,7 +220,7 @@ internal sealed class XlsbWorkbook
 		// The tables first, so that a name's PtgList reaches them (recommendation 34).
 		var tables = await XlsbTables.LoadAsync(archive, workbook.sheets, limits, async, cancellationToken, windowSize).ConfigureAwait(false);
 		var names = workbook.names.Select(n => new FormulaName(BuiltInNames.FromBiff12(n.Name), ScopeIndex(n.Scope))).ToList();
-		workbook.Formulas = new FormulaContext(FormulaLayout.Biff12, workbook.sheetNames, names, workbook.Externs, tables);
+		workbook.Formulas = new FormulaContext(FormulaLayout.Biff12, workbook.sheetNames, names, workbook.Externs, tables, partName, limits.MaxPartSize);
 		workbook.DefinedNames = workbook.ListNames();
 
 		return workbook;
@@ -394,7 +394,7 @@ internal sealed class XlsbWorkbook
 	/// first, but every <c>_Builtin0</c> (<see cref="WorkbookPart.FirstOfEach"/>).
 	/// </summary>
 	/// <returns>The names.</returns>
-	/// <exception cref="InvalidDataException">A name's scope is not a sheet's index: at its record.</exception>
+	/// <exception cref="InvalidDataException">A name's scope is not a sheet's index: at its record; or the names' texts pass the limit.</exception>
 	private List<WorkbookName> ListNames()
 	{
 		var decompiler = new FormulaDecompiler(Formulas);
@@ -425,6 +425,7 @@ internal sealed class XlsbWorkbook
 			}
 
 			var text = decompiler.Render(name.Formula, name.Extra, FormulaPlace.Name(ScopeIndex(name.Scope))) ?? "";
+			Formulas.Charge(2L * text.Length);
 			var stored = BuiltInNames.FromBiff12(name.Name);
 			defined.Add(new WorkbookName(stored, scope, (name.Flags & Biff12Name.HiddenFlag) != 0, text));
 		}

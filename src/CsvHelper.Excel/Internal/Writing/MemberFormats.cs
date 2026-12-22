@@ -618,7 +618,7 @@ internal sealed class MemberFormats
 	/// <summary>What reading a type's members finds: their formats, and the first problem of their Excel attributes.</summary>
 	private sealed class Found
 	{
-		/// <summary>The members with a format, a culture or Excel options.</summary>
+		/// <summary>The members with a type, a format, a culture or Excel options.</summary>
 		public List<MemberFormat> Members { get; } = [];
 
 		/// <summary>What is wrong with the first <see cref="ExcelColumnAttribute"/> that is wrong, or <see langword="null"/>.</summary>

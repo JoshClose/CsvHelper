@@ -124,7 +124,7 @@ internal sealed class StyleTable
 	/// <exception cref="InvalidDataException">The part can't be read, or passes a limit.</exception>
 	public static async ValueTask<StyleTable> LoadAsync(PackageArchive archive, string? partName, PartLimits limits, bool async, CancellationToken cancellationToken)
 	{
-		// Styles only tell dates from numbers: a workbook that points at a missing styles part still reads.
+		// Without styles every cell is General: a workbook that points at a missing styles part still reads.
 		if (partName is null || !archive.Contains(partName))
 		{
 			return Empty;

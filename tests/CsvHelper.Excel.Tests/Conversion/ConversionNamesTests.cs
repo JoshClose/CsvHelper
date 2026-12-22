@@ -120,6 +120,10 @@ public class ConversionNamesTests
 		names = ConversionNames.FileNames([("a/b", 1), ("a:b", 2), ("é", 3), ("é", 4), ("", 5), ("Sheet5", 6), ("CON", 7), ("_con", 8)]);
 		Assert.Equal(["a_b.csv", "a_b (2).csv", "é.csv", "é (2).csv", "Sheet5.csv", "Sheet5 (2).csv", "_CON.csv", "_con (2).csv"], names);
 
+		// Each name's numbers go on from its last, past the names sheets have of their own.
+		names = ConversionNames.FileNames([("a", 1), ("b", 2), ("A", 3), ("B", 4), ("a", 5), ("a (3)", 6), ("a", 7), ("b", 8), ("a (3)", 9)]);
+		Assert.Equal(["a.csv", "b.csv", "A (2).csv", "B (2).csv", "a (4).csv", "a (3).csv", "a (5).csv", "b (3).csv", "a (3) (2).csv"], names);
+
 		Assert.Empty(ConversionNames.FileNames([]));
 	}
 

@@ -68,16 +68,16 @@ namespace CsvHelper.Excel;
 /// unstyled, its tokens (after its saved value, <c>grbit</c> and <c>chn</c>) rendered by the decompiler
 /// (<see cref="FormulaDecompiler"/>) at the cell, its <c>String</c> passed over; a token it refuses is the cell's
 /// <see cref="CsvFormatException"/>, naming the token (decision 22). Sharing comes from the tokens: a <c>PtgExp</c> alone
-/// points at its group's anchor, the first cell of its group record's block, whose <c>ShrFmla</c>, <c>Array</c> or
-/// <c>Table</c> follows the anchor's own <c>Formula</c> (a <c>Table</c>'s a <c>PtgTbl</c>, as Excel's <c>fill.xls</c> has
+/// points at its group's anchor, whose <c>ShrFmla</c>, <c>Array</c> or <c>Table</c> follows the anchor's own
+/// <c>Formula</c>: a cell of a <c>ShrFmla</c>'s block, and the first of an <c>Array</c>'s (a <c>Table</c>'s a <c>PtgTbl</c>, as Excel's <c>fill.xls</c> has
 /// it); the scanner holds the groups by anchor (<see cref="FormulaGroups"/>), filled from those records in every row
 /// whatever its fate, within the reader's part size limit. At an anchor, whose group no record before it gave, the scan
 /// looks at the record after it first, as it looks for a string's <c>String</c>, and goes back; damage in that record is
 /// the sheet's, as the scan's. A shared formula's cell,
 /// the anchor too, reads the group's tokens moved to it (<see cref="FormulaPlace.Shared"/>); an array formula's anchor
 /// reads its tokens; an array formula's other cells, a data table's (<c>PtgTbl</c>) and a cell of a <c>Table</c>'s group
-/// read their saved values, as an <c>.xlsx</c>'s do. An anchor whose group's record doesn't follow it, or whose block
-/// begins elsewhere (named), and a cell whose group no record before it gave, are the cell's errors. A group's formula is
+/// read their saved values, as an <c>.xlsx</c>'s do. An anchor whose group's record doesn't follow it, or whose group's
+/// block isn't at it (named), and a cell whose group no record before it gave, are the cell's errors. A group's formula is
 /// its record's alone, without <c>Continue</c>s, which Excel's never have [inferred]: one cut there fails at a cell that
 /// renders it, naming the token. Each text's bytes beyond the records it comes from (the <c>Formula</c>'s, and an anchor's
 /// group record) are charged toward the workbook's uncompressed size, or its tokens' and extra data's when they are more
@@ -170,6 +170,10 @@ internal sealed class XlsSheetScanner : ISheetScanner
 	private readonly FormulaDecompiler? decompiler;
 	private readonly FormulaGroups? groups;
 	private readonly int formulaSheet;
+	// The cell of the last Formula record, in a row that is skipped too, from 0: a ShrFmla after it is anchored there. -1
+	// before the first.
+	private int formulaRow = -1;
+	private int formulaColumn;
 
 	/// <summary>Creates the scanner of an <c>.xls</c> worksheet.</summary>
 	/// <param name="records">The <c>Workbook</c> stream's records, at the sheet's <c>BOF</c>; the scanner owns them, and their stream.</param>
@@ -360,7 +364,7 @@ internal sealed class XlsSheetScanner : ISheetScanner
 	/// <returns>A task that completes when the stream is disposed.</returns>
 	public ValueTask DisposeAsync() => records.DisposeAsync();
 
-	/// <summary>The text of an error's byte ([MS-XLS] 2.5.10, <c>BErr</c>, and <c>#GETTING_DATA</c>, decision 28), or nothing for a byte that is no error's.</summary>
+	/// <summary>The text of an error's byte ([MS-XLS] 2.5.198.2, <c>BErr</c>, and <c>#GETTING_DATA</c>, decision 28), or nothing for a byte that is no error's.</summary>
 	/// <param name="code">The byte.</param>
 	/// <returns>The text, as UTF-8; empty for a byte Excel never writes.</returns>
 	private static ReadOnlySpan<byte> ErrorText(byte code) => code switch
@@ -1014,6 +1018,13 @@ internal sealed class XlsSheetScanner : ISheetScanner
 	{
 		var cell = new Biff8Body(body, records, CellRecord(type));
 		var row = cell.ReadUInt16("row (rw)") + 1L;
+		if (type == Biff8Type.Formula && groups is not null && body.Length >= 4)
+		{
+			// Before the row's fate is known: a skipped row's cells aren't decoded, but a group can be anchored at one.
+			formulaRow = (int)(row - 1);
+			formulaColumn = body[2] | (body[3] << 8);
+		}
+
 		if (place is not (Place.InRow or Place.Skipping) || row != current)
 		{
 			var arrival = Arrive(target, row);
@@ -1683,7 +1694,7 @@ internal sealed class XlsSheetScanner : ISheetScanner
 
 	/// <summary>
 	/// Reads a group's record (<c>ShrFmla</c>, <c>Array</c> or <c>Table</c>): its block (<c>RefU</c>), whose first cell is its
-	/// anchor, then a <c>ShrFmla</c>'s reserved byte and use count (<c>cUse</c>) or an <c>Array</c>'s flags and unused bytes,
+	/// anchor but for a <c>ShrFmla</c>'s (<see cref="FormulaGroups.AnchorOfShared"/>), then a <c>ShrFmla</c>'s reserved byte and use count (<c>cUse</c>) or an <c>Array</c>'s flags and unused bytes,
 	/// and its formula, held by its anchor; a group at an anchor held already is left.
 	/// </summary>
 	/// <param name="type">The record's type.</param>
@@ -1704,9 +1715,9 @@ internal sealed class XlsSheetScanner : ISheetScanner
 		};
 		var group = new Biff8Body(body, records, name);
 		var firstRow = group.ReadUInt16("first row (rwFirst)");
-		group.ReadUInt16("last row (rwLast)");
+		var lastRow = group.ReadUInt16("last row (rwLast)");
 		var firstColumn = group.ReadByte("first column (colFirst)");
-		group.ReadByte("last column (colLast)");
+		var lastColumn = group.ReadByte("last column (colLast)");
 		var tokens = default(ReadOnlySpan<byte>);
 		var extra = default(ReadOnlySpan<byte>);
 		string? error = null;
@@ -1720,7 +1731,10 @@ internal sealed class XlsSheetScanner : ISheetScanner
 			}
 		}
 
-		groups!.Add(firstRow, firstColumn, kind, tokens, extra, error, records.RecordSize);
+		var (anchorRow, anchorColumn) = kind == FormulaGroupKind.Shared
+			? FormulaGroups.AnchorOfShared(formulaRow, formulaColumn, firstRow, lastRow, firstColumn, lastColumn)
+			: (firstRow, firstColumn);
+		groups!.Add(anchorRow, anchorColumn, kind, tokens, extra, error, records.RecordSize);
 
 		return (firstRow, firstColumn);
 	}

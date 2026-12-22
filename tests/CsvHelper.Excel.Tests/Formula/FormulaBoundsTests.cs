@@ -84,7 +84,6 @@ public class FormulaBoundsTests
 			(f => f.RefErr3d(12), "its formula's PtgRefErr3d at byte 0 names extern sheet 12, which is the workbook's link to itself, which isn't rendered"),
 			(f => f.NameX(9, 3), "its formula's PtgNameX at byte 0 names name 3 of extern sheet 9's book, which has 2"),
 			(f => f.NameX(9, 0), "its formula's PtgNameX at byte 0 names name 0 of extern sheet 9's book, which has 2"),
-			(f => f.NameX(0, 1), "its formula's PtgNameX at byte 0 names name 1, the workbook's, through extern sheet 0, the workbook's own book, a form no file shows, and isn't rendered"),
 			(f => f.NameX(0, 24), "its formula's PtgNameX at byte 0 names name 24 of the workbook through extern sheet 0, past the workbook's 23"),
 			(f => f.NameX(12, 1), "its formula's PtgNameX at byte 0 names a name through the workbook's link to itself, which isn't rendered"),
 			(f => f.NameX(14, 1), "its formula's PtgNameX at byte 0 names extern sheet 14, past the workbook's 14"),

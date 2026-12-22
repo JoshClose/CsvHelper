@@ -28,12 +28,14 @@ namespace CsvHelper.Excel;
 /// <c>2024-01-15T10:30:00</c>, <c>10:30:00</c>); durations as <c>[h]:mm:ss</c>; booleans as <c>TRUE</c> and
 /// <c>FALSE</c>; errors as <see cref="ExcelReaderOptions.ErrorCells"/> says; and formulas as their saved values, or their
 /// text with <see cref="ExcelFormulas.FormulaText"/>. A number, date, duration or boolean cell is written as a value of its
-/// type, so <see cref="CsvWriterOptions.Injection"/> protects text cells and passes over a negative number.
+/// type, so <see cref="CsvWriterOptions.Injection"/> protects text cells and passes over a negative number. With
+/// <see cref="ExcelReaderOptions.Text"/> = <see cref="ExcelText.Formatted"/>, each field is instead the text Excel shows in
+/// the cell (<c>$1,234.50</c>), written as text, so that <see cref="CsvWriterOptions.Injection"/> protects every field.
 /// </para>
 /// <para>
 /// The CSV is written as <see cref="ExcelToCsvOptions.Csv"/> says: by default with commas, quotes where a field
 /// needs them, CR LF and no byte-order mark. Unlike Excel's "Save As" CSV, it holds the cells' values rather than the
-/// text their formats show, starts from the sheet's first column rather than its used range, and has no byte-order mark
+/// text their formats show (unless <see cref="ExcelReaderOptions.Text"/> is <see cref="ExcelText.Formatted"/>), starts from the sheet's first column rather than its used range, and has no byte-order mark
 /// unless <see cref="CsvWriterOptions.WriteByteOrderMark"/> is set, without which Excel reads it in the system's code page.
 /// Text that Excel computes when it opens a CSV (<c>=1+1</c>, <c>+1+1</c>, <c>@SUM(1)</c>) is written as it is, unless
 /// <see cref="CsvWriterOptions.Injection"/> protects it.
@@ -649,6 +651,8 @@ public static class ExcelConvert
 		var csv = CsvReader.FromFile(csvPath, settings.Csv, async ? FileOptions.Asynchronous | FileOptions.SequentialScan : FileOptions.SequentialScan);
 		try
 		{
+			// A conversion canceled before it starts leaves a workbook of that name as it was, too.
+			cancellationToken.ThrowIfCancellationRequested();
 			var name = settings.SheetName ?? ConversionNames.SheetName(csvPath);
 			var workbook = ExcelWorkbookWriter.ToFile(excelPath, settings.Excel, async ? FileOptions.Asynchronous : FileOptions.None);
 			await WriteWorkbookAsync(workbook, csv, name, settings, write, excelPath, async, cancellationToken).ConfigureAwait(false);
@@ -686,6 +690,7 @@ public static class ExcelConvert
 		var reader = CsvReader.Create(csv, settings.Csv, leaveOpen: true);
 		try
 		{
+			cancellationToken.ThrowIfCancellationRequested();
 			var workbook = ExcelWorkbookWriter.Create(excel, settings.Excel, leaveOpen: true);
 			await WriteWorkbookAsync(workbook, reader, settings.SheetName ?? "Sheet1", settings, write, null, async, cancellationToken).ConfigureAwait(false);
 		}

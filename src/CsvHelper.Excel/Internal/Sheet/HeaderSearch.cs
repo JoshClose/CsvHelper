@@ -91,7 +91,7 @@ internal static class HeaderSearch
 		var cellOptions = options.CellOptions(date1904, formatter);
 		var row = new CapturedRow();
 		var target = new RowCapture(row);
-		long closest = 0;
+		var closest = 0L;
 		IReadOnlyList<string>? closestLacks = null;
 		CapturedRow? closestRow = null;
 		var more = true;

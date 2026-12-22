@@ -244,17 +244,23 @@ public sealed record ExcelSheetOptions
 	}
 
 	/// <summary>What is wrong with the options for a sheet with or without a header, if anything.</summary>
-	/// <param name="hasHeader">Whether the sheet's first record is its header (<see cref="CsvWriterOptions.HasHeader"/>).</param>
-	/// <param name="setting">
-	/// The setting that says whether it is, as the message names it: <c>CsvWriterOptions.HasHeader</c>, or
-	/// <c>CsvReaderOptions.HasHeader</c> for a sheet converted from CSV.
+	/// <param name="hasHeader">Whether the sheet's first record is its header.</param>
+	/// <param name="converted">
+	/// Whether the sheet is converted from CSV, whose <see cref="CsvReaderOptions.HasHeader"/> then says whether it is, and
+	/// whose header alone names the columns of <see cref="Columns"/>; otherwise <see cref="CsvWriterOptions.HasHeader"/>
+	/// says, and a record type can name them too.
 	/// </param>
 	/// <returns>What is wrong, or <see langword="null"/>.</returns>
-	internal string? HeaderProblem(bool hasHeader, string setting = "CsvWriterOptions.HasHeader") =>
-		hasHeader ? null :
-		AutoFilter ? $"AutoFilter needs a header, and {setting} is off." :
-		Table is not null ? $"A table needs a header, and {setting} is off." :
-		Validate ? $"Validate needs a header, to validate the cells below it, and {setting} is off." :
-		Protect ? $"Protect needs a header, to lock it, and {setting} is off." :
-		null;
+	internal string? HeaderProblem(bool hasHeader, bool converted = false)
+	{
+		var setting = converted ? "CsvReaderOptions.HasHeader" : "CsvWriterOptions.HasHeader";
+
+		return hasHeader ? null :
+			AutoFilter ? $"AutoFilter needs a header, and {setting} is off." :
+			Table is not null ? $"A table needs a header, and {setting} is off." :
+			Validate ? $"Validate needs a header, to validate the cells below it, and {setting} is off." :
+			Protect ? $"Protect needs a header, to lock it, and {setting} is off." :
+			converted && Columns is { Count: > 0 } ? $"Columns needs a header, to find the columns by their names, and {setting} is off." :
+			null;
+	}
 }

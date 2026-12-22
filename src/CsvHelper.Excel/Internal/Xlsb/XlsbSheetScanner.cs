@@ -49,8 +49,9 @@ namespace CsvHelper.Excel;
 /// cell that is a field reads as an <c>.xlsx</c>'s does, a text field of <c>=</c> and the formula's text, unstyled, its
 /// tokens (after its saved value and <c>grbitFlags</c>) rendered by the decompiler (<see cref="FormulaDecompiler"/>) at the
 /// cell; a token it refuses is the cell's <see cref="CsvFormatException"/>, naming the token (decision 22). Sharing comes
-/// from the tokens: a <c>PtgExp</c> alone points at its group's anchor, the first cell of its group record's block, whose
-/// record (<c>BrtShrFmla</c> or <c>BrtArrFmla</c>) follows the anchor's own record. A data table's <c>BrtTable</c> comes
+/// from the tokens: a <c>PtgExp</c> alone points at its group's anchor, whose record (<c>BrtShrFmla</c> or
+/// <c>BrtArrFmla</c>) follows the anchor's own record: a cell of a <c>BrtShrFmla</c>'s block, and the first of a
+/// <c>BrtArrFmla</c>'s. A data table's <c>BrtTable</c> comes
 /// before the table's first cell, whose cells have no formula records (Excel's <c>fill.xlsb</c>); a <c>PtgExp</c> to its
 /// first cell, which Excel doesn't write, reads as an array's other cell. The scanner holds the groups by anchor
 /// (<see cref="FormulaGroups"/>), filled from those records in every row whatever its fate, within the part's size limit;
@@ -58,7 +59,7 @@ namespace CsvHelper.Excel;
 /// formula's cell, the anchor too, reads the group's tokens moved to it (<see cref="FormulaPlace.Shared"/>); an array
 /// formula's anchor reads its tokens; an array formula's other cells, a data table's and a <c>PtgTbl</c>'s read their
 /// saved values, as an <c>.xlsx</c>'s do. The anchor, read before its group, waits for the record after it, holding no
-/// mark: that record must be its group's, its block beginning at the anchor, else the anchor is the cell's error, as is a
+/// mark: that record must be its group's, its block at the anchor, else the anchor is the cell's error, as is a
 /// cell whose group no record before it gave. A fill never ends between the two, which come within one row. Each text's
 /// bytes beyond the records it comes from (the cell's, and an anchor's group record) are charged toward the workbook's
 /// uncompressed size, or its tokens' and extra data's when they are more (<see cref="FormulaCharge"/>).
@@ -150,6 +151,11 @@ internal sealed class XlsbSheetScanner : ISheetScanner
 	private readonly FormulaDecompiler? decompiler;
 	private readonly FormulaGroups? groups;
 	private readonly int formulaSheet;
+	// The row of the last row header, and the cell of the last formula record, in a row that is skipped too, from 0: a
+	// BrtShrFmla after it is anchored there. The cell's row is -1 before the first.
+	private int headerRow;
+	private int formulaRow = -1;
+	private int formulaColumn;
 	// The anchor waiting for its group's record, the record after it: its column (-1 for none), its record's type, offset and
 	// length, its style, and its saved value's bytes, for a data table's.
 	private int pendingColumn = -1;
@@ -328,7 +334,7 @@ internal sealed class XlsbSheetScanner : ISheetScanner
 	/// <returns>A task that completes when the stream is disposed.</returns>
 	public ValueTask DisposeAsync() => records.DisposeAsync();
 
-	/// <summary>The text of an error cell's BErr byte ([MS-XLSB] 2.5.97.2, and <c>#GETTING_DATA</c>, decision 28), or nothing for a byte that is no error's.</summary>
+	/// <summary>The text of an error cell's BErr byte ([MS-XLSB] 2.5.98.2, and <c>#GETTING_DATA</c>, decision 28), or nothing for a byte that is no error's.</summary>
 	/// <param name="code">The byte.</param>
 	/// <returns>The text, as UTF-8; empty for a byte Excel never writes.</returns>
 	private static ReadOnlySpan<byte> ErrorText(byte code) => code switch
@@ -495,6 +501,14 @@ internal sealed class XlsbSheetScanner : ISheetScanner
 
 			if (IsCell(type))
 			{
+				if (groups is not null && type is Biff12Type.FormulaString or Biff12Type.FormulaNumber or Biff12Type.FormulaBool or Biff12Type.FormulaError && body.Length >= 4)
+				{
+					// Before the cell is read or passed over: a skipped row's cells aren't decoded, but a group can be anchored
+					// at one.
+					formulaRow = headerRow;
+					formulaColumn = BinaryPrimitives.ReadInt32LittleEndian(body);
+				}
+
 				if (place == Place.InRow)
 				{
 					ReadCell(target, type, body);
@@ -523,6 +537,7 @@ internal sealed class XlsbSheetScanner : ISheetScanner
 
 					place = Place.Rows;
 					var (number, hidden) = ReadRow(body);
+					headerRow = (int)(number - 1);
 					var fate = rows.StartRow(target, number, hidden, records.Offset);
 					if (fate == RowFate.Full)
 					{
@@ -739,7 +754,7 @@ internal sealed class XlsbSheetScanner : ISheetScanner
 	}
 
 	/// <summary>
-	/// Adds an RK number ([MS-XLSB] 2.5.122): bit 0 divides by 100, bit 1 makes the 30 bits above them an integer, else the
+	/// Adds an RK number ([MS-XLSB] 2.5.123): bit 0 divides by 100, bit 1 makes the 30 bits above them an integer, else the
 	/// high 30 bits of a double. An integer's text is its digits; any other number's goes through <see cref="AddNumber"/>.
 	/// </summary>
 	/// <typeparam name="TTarget">The target's type.</typeparam>
@@ -973,7 +988,7 @@ internal sealed class XlsbSheetScanner : ISheetScanner
 
 	/// <summary>
 	/// Reads a group's record (<c>BrtShrFmla</c>, <c>BrtArrFmla</c>, <c>BrtTable</c>): its block (<c>RfX</c>), whose first cell
-	/// is its anchor, a flags byte for an array, then its formula, held by its anchor; and then the anchor waiting for it, if
+	/// is its anchor but for a <c>BrtShrFmla</c>'s (<see cref="FormulaGroups.AnchorOfShared"/>), a flags byte for an array, then its formula, held by its anchor; and then the anchor waiting for it, if
 	/// one is.
 	/// </summary>
 	/// <typeparam name="TTarget">The target's type.</typeparam>
@@ -1020,7 +1035,10 @@ internal sealed class XlsbSheetScanner : ISheetScanner
 			}
 		}
 
-		groups!.Add(firstRow, firstColumn, kind, tokens, extra, error, records.RecordSize);
+		var (anchorRow, anchorColumn) = kind == FormulaGroupKind.Shared
+			? FormulaGroups.AnchorOfShared(formulaRow, formulaColumn, firstRow, lastRow, firstColumn, lastColumn)
+			: (firstRow, firstColumn);
+		groups!.Add(anchorRow, anchorColumn, kind, tokens, extra, error, records.RecordSize);
 		if (pendingColumn < 0)
 		{
 			return;

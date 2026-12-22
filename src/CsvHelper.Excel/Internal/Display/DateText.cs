@@ -24,10 +24,13 @@ namespace CsvHelper.Excel;
 /// serial, in days, a whole day carrying to the date, and the fraction of the day left is taken apart by truncation, its
 /// hours times 24, its minutes the rest times 60, its seconds the rest times 60, and their fractions the rest times the
 /// precision. So the double nearest a half can go either way: 09:05:07.250 of 2024's days shows <c>05:07.2</c> in <c>mm:ss.0</c>,
-/// though each double is a little above the half. Elapsed time is the whole value times 86,400 and the precision, taken
-/// to 15 significant digits (<see cref="Digits"/>), rounded half away from zero, while the minutes, seconds and dates
-/// beside it are the time of day's: 45306.000005787035, 0.4999998 seconds past midnight, is 3914438400.5 seconds to 15
-/// digits, so <c>[s] yyyy</c> shows it as <c>3914438401 2024</c>, where <c>[h]:mm:ss</c> shows <c>1087344:00:00</c>.
+/// though each double is a little above the half. Elapsed time is the same serial, half the unit shown added, in the
+/// token's unit and truncated, in doubles too: <c>[h]</c> times 24, <c>[m]</c> times 60 times 24, and <c>[s]</c> times 60
+/// times 60 times 24, in that order, which decides the last digit. It fits every one of 29,000 of Excel's answers around
+/// the carries (checked through COM on 2026-12-22). So just before an hour, <c>[h]:mm:ss</c> of 0.2916608796296296 is
+/// <c>6:59:59</c>; but the multiplications round apart from the time of day's, as Excel's do: <c>[m]:ss</c> of
+/// 0.0006886574074074074, 59.5 seconds, is <c>1:59</c>, and <c>[s] yyyy</c> of 45306.000005787035, 0.4999998 seconds past
+/// midnight, <c>3914438401 2024</c>, where <c>[h]:mm:ss</c> shows <c>1087344:00:00</c>.
 /// Minutes and hours aren't rounded: <c>h:mm</c> shows 0:00:59 as <c>0:00</c>. Each group of fractions of a second shows
 /// the first digits of the most precise one.
 /// </description></item>
@@ -131,23 +134,21 @@ internal static class DateText
 		var unit = Units[section.SubSecondDigits];
 		var perDay = SecondsPerDay * unit;
 		var lastDay = date1904 ? LastDay1904 : LastDay1900;
-		long day = 0;
-		long within = 0;
+		var day = 0L;
+		var within = 0L;
 
-		// Elapsed time: the whole value in the section's units, to 15 digits; past them, the 15 digits are what show.
-		var scaled = abs * perDay;
-		var whole = Digits.Of(scaled).Round(0);
-		var total = whole.IntegerLength <= Digits.MaxSignificant ? Whole(whole) : -1;
+
+		// Half the unit shown is added to the serial, for elapsed time and for the rest alike.
+		var rounded = abs + (0.5 / perDay);
 		if (!section.ElapsedAlone)
 		{
-			// A date, a time of day, and the parts beside elapsed time: half the unit shown added to the serial, a whole day
-			// carrying to the date, up to the last date, and the time of day taken apart by truncation.
+			// A date, a time of day, and the parts beside elapsed time: a whole day carries to the date, up to the last date,
+			// and the time of day is taken apart by truncation.
 			if (abs >= lastDay + 1)
 			{
 				return false;
 			}
 
-			var rounded = abs + (0.5 / perDay);
 			day = (long)Math.Floor(rounded);
 			within = TimeOfDay(rounded - day, unit);
 		}
@@ -220,15 +221,16 @@ internal static class DateText
 
 					break;
 				case FormatTokenKind.ElapsedHours:
-					WriteElapsed(total, scaled, SecondsPerHour * unit, token.Count, ref text);
+					WriteElapsed(rounded * 24, token.Count, ref text);
 
 					break;
 				case FormatTokenKind.ElapsedMinutes:
-					WriteElapsed(total, scaled, SecondsPerMinute * unit, token.Count, ref text);
+					// Times 60, then 24, as Excel multiplies: times 1,440 at once misses some of its answers.
+					WriteElapsed(rounded * 60 * 24, token.Count, ref text);
 
 					break;
 				case FormatTokenKind.ElapsedSeconds:
-					WriteElapsed(total, scaled, unit, token.Count, ref text);
+					WriteElapsed(rounded * 60 * 60 * 24, token.Count, ref text);
 
 					break;
 				case FormatTokenKind.AmPm:
@@ -302,20 +304,6 @@ internal static class DateText
 		var second = Math.Floor(seconds);
 
 		return ((((((long)hour * 60) + (long)minute) * SecondsPerMinute) + (long)second) * unit) + (long)Math.Floor((seconds - second) * unit);
-	}
-
-	/// <summary>An integer's value, from its digits.</summary>
-	/// <param name="digits">The digits, whole and below 10^15.</param>
-	/// <returns>The value.</returns>
-	private static long Whole(Digits digits)
-	{
-		var whole = (long)digits.Significand;
-		for (var i = digits.Exponent - digits.Count + 1; i > 0; i--)
-		{
-			whole *= 10;
-		}
-
-		return digits.IsZero ? 0 : whole;
 	}
 
 	/// <summary>Writes a year: its last two digits, or all of them.</summary>
@@ -404,16 +392,14 @@ internal static class DateText
 	}
 
 	/// <summary>Writes an elapsed time: the whole time in a unit, padded with zeros to the token's letters.</summary>
-	/// <param name="total">The whole time in the section's units of a second, to 15 digits and rounded; −1 past 15 digits.</param>
-	/// <param name="scaled">The whole time in those units, not rounded, for one past 15 digits.</param>
-	/// <param name="divisor">The units in the token's unit.</param>
+	/// <param name="time">The time in the token's unit, which is truncated.</param>
 	/// <param name="letters">The token's letters.</param>
 	/// <param name="text">The text.</param>
-	private static void WriteElapsed(long total, double scaled, long divisor, int letters, ref ShownText text)
+	private static void WriteElapsed(double time, int letters, ref ShownText text)
 	{
-		// Exact in integers to 15 digits; past them, the quotient's 15 significant digits (Excel shows [h] of
-		// 1.23456789012345E+20 as 2962962936296280000000).
-		var digits = Digits.Of(total >= 0 ? total / divisor : scaled / divisor);
+		// Exact to 15 digits; past them, its 15 significant digits (Excel shows [h] of 1.23456789012345E+20 as
+		// 2962962936296280000000).
+		var digits = Digits.Of(Math.Floor(time));
 		var length = Math.Max(digits.IntegerLength, 1);
 		for (var i = length; i < letters; i++)
 		{

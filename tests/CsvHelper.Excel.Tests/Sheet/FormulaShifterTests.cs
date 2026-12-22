@@ -101,6 +101,12 @@ public class FormulaShifterTests
 		{ "A01+A$01+$A01", 1, 1, "B2+B$01+$A2" },
 		{ "01:02+$01:2+A01", 0, 1, "01:02+$01:2+B01" },
 
+		// The spill operator before a division, which starts no error literal; and error literals, which move nothing.
+		{ "A1#/B1+C1", 1, 0, "A2#/B2+C2" },
+		{ "A1#+B1", 1, 0, "A2#+B2" },
+		{ "A1+#DIV/0!+B1", 1, 0, "A2+#DIV/0!+B2" },
+		{ "A1+#N/A+B1", 1, 0, "A2+#N/A+B2" },
+
 		// A $ that starts nothing.
 		{ "$+$$A1+A$", 1, 0, "$+$$A2+A$" },
 

@@ -362,6 +362,12 @@ public sealed partial class CsvReader
 	/// <returns>The kind of the field: <see cref="CsvCellKind.Text"/> for CSV, and for a field past the record's end.</returns>
 	internal CsvCellKind GetCellKind(int index) => typedCells ? CellKind(index) : CsvCellKind.Text;
 
+	/// <summary>
+	/// Whether the fields have kinds (<see cref="GetCellKind(int)"/>): the reader is of a record source, such as a sheet, not
+	/// of CSV. For CsvHelper.Excel's conversion to a sheet, which copies a sheet's cells by their kinds.
+	/// </summary>
+	internal bool HasCellKinds => typedCells;
+
 	/// <summary>The text of a field of a record source as UTF-8, for <see cref="GetTextUtf8(int, Span{byte}, bool)"/>.</summary>
 	/// <param name="utf8">The field's stored text.</param>
 	/// <param name="column">The index of the field in the current record, for its kind (<see cref="CellKind(int)"/>).</param>

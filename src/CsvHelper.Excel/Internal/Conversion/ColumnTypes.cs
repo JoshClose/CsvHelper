@@ -78,6 +78,8 @@ internal sealed class ColumnTypes
 
 	// The CSV's culture's negative and positive signs and decimal separator, as UTF-8.
 	private readonly byte[] negative;
+	// Whether - is a negative sign too, though the culture's is another.
+	private readonly bool hyphen;
 	private readonly byte[] positive;
 	private readonly byte[] separator;
 	// Whether numbers of more than 15 significant digits match (LongNumbers isn't Text).
@@ -95,6 +97,9 @@ internal sealed class ColumnTypes
 	{
 		var format = NumberFormatInfo.GetInstance(provider);
 		negative = Encoding.UTF8.GetBytes(format.NegativeSign);
+		// ICU gives some cultures (sv-SE, nb-NO, fi-FI) the minus sign U+2212, which files rarely have: .NET's parsers then
+		// take a hyphen too, so that typed reads do, and a number matches as they read it. .NET Framework's take only the sign.
+		hyphen = format.NegativeSign != "-" && double.TryParse("-1", NumberStyles.AllowLeadingSign, format, out var one) && one == -1;
 		positive = Encoding.UTF8.GetBytes(format.PositiveSign);
 		separator = Encoding.UTF8.GetBytes(format.NumberDecimalSeparator);
 		longNumbers = options.LongNumbers != ExcelLongNumbers.Text;
@@ -264,8 +269,8 @@ internal sealed class ColumnTypes
 		}
 
 		var i = 16;
-		long seconds = 0;
-		long fraction = 0;
+		var seconds = 0L;
+		var fraction = 0L;
 		if (i < field.Length && field[i] == (byte)':')
 		{
 			if (field.Length < 19 || !TryTwoDigits(field, 17, 59, out seconds))
@@ -277,7 +282,7 @@ internal sealed class ColumnTypes
 			if (i < field.Length && field[i] == (byte)'.')
 			{
 				var start = ++i;
-				long scale = TicksPerSecond;
+				var scale = TicksPerSecond;
 				while (i < field.Length && IsDigit(field[i]) && i - start < 7)
 				{
 					scale /= 10;
@@ -340,6 +345,14 @@ internal sealed class ColumnTypes
 	/// <returns>Whether it is <c>0</c> to <c>9</c>.</returns>
 	private static bool IsDigit(byte b) => (uint)(b - '0') <= 9;
 
+	/// <summary>The length of the negative sign that text starts with: the culture's, or a hyphen where .NET's parsers take one too.</summary>
+	/// <param name="text">The text.</param>
+	/// <returns>The sign's bytes, or 0 for none.</returns>
+	private int NegativeSign(ReadOnlySpan<byte> text) =>
+		negative.Length > 0 && text.StartsWith(negative) ? negative.Length :
+		hyphen && text.Length > 0 && text[0] == (byte)'-' ? 1 :
+		0;
+
 	/// <summary>
 	/// Reads a number in the CSV's culture (see <see cref="ColumnTypes"/>) and writes its invariant text, the form the sink
 	/// reads: <c>-</c>, <c>.</c>, and <c>E</c> with <c>+</c> or <c>-</c>.
@@ -361,10 +374,10 @@ internal sealed class ColumnTypes
 
 		var i = 0;
 		var n = 0;
-		if (negative.Length > 0 && field.StartsWith(negative))
+		if (NegativeSign(field) is > 0 and var sign)
 		{
 			destination[n++] = (byte)'-';
-			i = negative.Length;
+			i = sign;
 		}
 
 		// The mantissa's digits, without its point: how many come before the point, and the first and last that aren't 0.
@@ -408,10 +421,10 @@ internal sealed class ColumnTypes
 			destination[n++] = (byte)'E';
 			i++;
 			var negativeExponent = false;
-			if (negative.Length > 0 && field.Slice(i).StartsWith(negative))
+			if (NegativeSign(field.Slice(i)) is > 0 and var exponentSign)
 			{
 				destination[n++] = (byte)'-';
-				i += negative.Length;
+				i += exponentSign;
 				negativeExponent = true;
 			}
 			else if (positive.Length > 0 && field.Slice(i).StartsWith(positive))
@@ -653,7 +666,7 @@ internal sealed class ColumnTypes
 	private int FormatDateTime(ReadOnlySpan<byte> field, bool withOffset, Span<byte> destination)
 	{
 		long ticks;
-		long offset = 0;
+		var offset = 0L;
 		var clockEnd = 0;
 		var dateAlone = false;
 		if (!withOffset && DotNetText.TryDate(field, out ticks))

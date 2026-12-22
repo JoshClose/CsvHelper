@@ -5,7 +5,7 @@ using System.Text;
 namespace CsvHelper.Excel;
 
 /// <summary>
-/// Excel's table of built-in functions (Ftab: [MS-XLS] 2.5.198.17, [MS-XLSB] 2.5.97.10), which a formula's function tokens
+/// Excel's table of built-in functions (Ftab: [MS-XLS] 2.5.198.17, [MS-XLSB] 2.5.98.10), which a formula's function tokens
 /// (<c>PtgFunc</c>, <c>PtgFuncVar</c>) name by index: each function's name as an <c>.xlsx</c> writes it, and the number of
 /// arguments a <c>PtgFunc</c> of it takes, which its token doesn't say. Both layouts number the functions alike, so one
 /// table serves BIFF8 and BIFF12: ids 0 to 379 are BIFF8's, and BIFF12 adds 380 to 484 (the cube functions, the Analysis
@@ -13,13 +13,13 @@ namespace CsvHelper.Excel;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Where the table comes from</b> (Phase 10's recommendation 27). No lane has the specifications, so the table was
-/// transcribed from memory and then checked offline against two independent lists: Apache POI 6.0.0's
-/// <c>functionMetadata.txt</c> (its pinned jar; ids 0 to 367, 282 functions with their argument counts) and LibreOffice
-/// 26.8's import filter (its BIFF8 and BIFF12 ids, read from <c>scfiltlo.dll</c>). The comparison is in lane X's step 15a
-/// notes. An entry marked <c>// memory</c> is one POI doesn't list; <c>LibreOffice</c> after it says LibreOffice's filter
-/// lists it with the same id (and, where its argument count is fixed, the same count). Session K2's catalog, every function
-/// saved by Excel in all three formats, is the arbiter of every entry.
+/// <b>Where the table comes from</b> (Phase 10's recommendation 27; <c>docs/plans/excel.md</c>, step 15a). It was written
+/// from memory and then checked against two independent lists: Apache POI 6.0.0's <c>functionMetadata.txt</c> (ids 0 to
+/// 367, 282 functions with their argument counts) and LibreOffice 26.8's import filter (its BIFF8 and BIFF12 ids, read
+/// from <c>scfiltlo.dll</c>). An entry marked <c>// memory</c> is one POI doesn't list; <c>LibreOffice</c> after it says
+/// LibreOffice's filter lists it with the same id (and, where its argument count is fixed, the same count). The corpus's
+/// function catalog, the worksheet functions saved by Excel in all three formats, confirms those entries; macro functions,
+/// which no worksheet formula calls, remain as those lists or memory have them.
 /// </para>
 /// <para>
 /// <b>Arguments.</b> A <c>PtgFuncVar</c> carries its own count; a <c>PtgFunc</c> takes the function's fixed count, so a

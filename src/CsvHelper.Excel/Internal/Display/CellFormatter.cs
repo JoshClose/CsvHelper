@@ -166,6 +166,7 @@ internal sealed class CellFormatter : CsvCellFormatter
 
 				break;
 			}
+
 			case CsvCellKind.Bool:
 			{
 				// The scanner stores a boolean as 1 or 0.
@@ -173,12 +174,14 @@ internal sealed class CellFormatter : CsvCellFormatter
 
 				break;
 			}
+
 			case CsvCellKind.Text:
 			{
 				shown = NumberText.TryWriteText(code, value, ref text);
 
 				break;
 			}
+
 			default:
 			{
 				shown = false;

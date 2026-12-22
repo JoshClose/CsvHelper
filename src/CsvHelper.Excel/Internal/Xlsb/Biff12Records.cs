@@ -72,10 +72,9 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 	private int skipType;
 	private long skipOffset;
 	// The last record handed out: its header's place (a long, since a refill subtracts what it drops, and more than 2 GB can
-	// be skipped before the next record), its type, its body's length, and its bytes with its header's.
+	// be skipped before the next record), its type, and its bytes with its header's.
 	private long recordStart;
 	private int recordType = -1;
-	private int recordLength;
 	private int recordSize;
 	// The blocks open (alternate content and future records, counted together), and the outermost one's offset.
 	private long depth;
@@ -288,7 +287,6 @@ internal sealed class Biff12Records : IDisposable, IAsyncDisposable
 
 			recordStart = start;
 			recordType = next;
-			recordLength = length;
 			recordSize = bodyStart - start + length;
 			position = bodyStart + length;
 			type = next;

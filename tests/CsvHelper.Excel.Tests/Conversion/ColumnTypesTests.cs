@@ -168,14 +168,42 @@ public class ColumnTypesTests
 	[InlineData("−1,5", "-1.5")]
 	[InlineData("1,5E−3", "1.5E-3")]
 	[InlineData("1,5E⁺3", "1.5E+3")]
+#if NETFRAMEWORK
 	[InlineData("-1,5", null)]
+	[InlineData("1,5E-3", null)]
+#else
+	[InlineData("-1,5", "-1.5")]
+	[InlineData("1,5E-3", "1.5E-3")]
+#endif
+	[InlineData("--1,5", null)]
 	public void ReadsSignsOfMoreThanOneByte(string field, string? expected)
 	{
+		// A hyphen too where the culture's sign is U+2212, as .NET's parsers take it, and .NET Framework's don't.
 		// The minus sign (U+2212), which ICU gives some cultures, and a positive sign of the superscript plus.
 		var format = new NumberFormatInfo { NegativeSign = "−", PositiveSign = "⁺", NumberDecimalSeparator = "," };
 		var types = new ColumnTypes(format, ExcelWriterOptions.Default);
 
 		Assert.Equal(expected, Form(types, field, ColumnType.Number));
+	}
+
+	/// <summary>
+	/// Each culture's numbers match with a hyphen when its parsers take one: Swedish files have <c>-2,5</c>, whatever sign
+	/// ICU gives the culture.
+	/// </summary>
+	/// <param name="culture">The culture.</param>
+	[Theory]
+	[InlineData("sv-SE")]
+	[InlineData("nb-NO")]
+	[InlineData("fi-FI")]
+	[InlineData("de-DE")]
+	[InlineData("he-IL")]
+	[InlineData("fa-IR")]
+	public void ReadsAHyphenAsTheCulturesParsersDo(string culture)
+	{
+		var provider = CultureInfo.GetCultureInfo(culture);
+		var types = new ColumnTypes(provider, ExcelWriterOptions.Default);
+
+		Assert.Equal(double.TryParse("-5", NumberStyles.Float, provider, out _) ? "-5" : null, Form(types, "-5", ColumnType.Number));
 	}
 
 	[Theory]

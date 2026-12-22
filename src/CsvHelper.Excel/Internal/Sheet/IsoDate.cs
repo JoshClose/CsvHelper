@@ -62,7 +62,7 @@ internal static class IsoDate
 			text = text.Slice(0, text.Length - 1);
 		}
 
-		long day = 0;
+		var day = 0L;
 		var position = 0;
 		if (text.Length >= 10 && text[4] == (byte)'-' && text[7] == (byte)'-')
 		{

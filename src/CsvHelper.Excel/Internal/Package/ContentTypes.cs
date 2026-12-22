@@ -36,7 +36,10 @@ internal sealed class ContentTypes
 	private readonly Dictionary<string, string> defaults = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<string, string> overrides = new(PartName.Comparer);
 
-	/// <summary>Whether a content type is the main part of a workbook this package reads: a workbook, template or add-in, macro-enabled or not.</summary>
+	/// <summary>
+	/// Whether a content type is the main part of an <c>.xlsx</c>'s or its kin's: a workbook, template or add-in,
+	/// macro-enabled or not. An <c>.xlsb</c>'s is <see cref="BinaryWorkbook"/>.
+	/// </summary>
 	/// <param name="contentType">The content type, without parameters.</param>
 	/// <returns>Whether it is a workbook's main part.</returns>
 	public static bool IsWorkbook(string contentType) =>

@@ -181,7 +181,8 @@ internal sealed class SheetScanner : ISheetScanner
 	private HeldRecord? held;
 	// The field of the cell being read.
 	private int cellField;
-	// Whether the row being read is above the area or hidden, and read only for shared formulas' definitions: nothing of it is written.
+	// Whether the row being read is above the area or hidden, and read only for shared formulas' definitions or merged
+	// ranges' top-left cells: nothing of it is written.
 	private bool unwritten;
 	// Room to decode a shared formula's definition in a cell that is no field.
 	private byte[]? unwrittenRoom;
@@ -313,9 +314,6 @@ internal sealed class SheetScanner : ISheetScanner
 	/// <summary>Holds a record to write before the rows, when they begin, such as a table's column names.</summary>
 	/// <param name="record">The record.</param>
 	public void HoldFirstRecord(HeldRecord record) => held = record;
-
-	/// <summary>The part's name.</summary>
-	public string PartName => scanner.Window.PartName;
 
 	/// <summary>
 	/// The number of times the tokenizer's path began reading a cell: with the fast path on, the cells it declined (a cell
@@ -1572,6 +1570,7 @@ internal sealed class SheetScanner : ISheetScanner
 
 				return false;
 			}
+
 			case XmlTokenKind.EndTag:
 				return false;
 			case XmlTokenKind.None:
@@ -1581,6 +1580,7 @@ internal sealed class SheetScanner : ISheetScanner
 
 				return xml.Slice(scanner.TokenStart + name).StartsWith(" r=\""u8);
 			}
+
 			default:
 				throw new SegmentMarkException(SegmentMark.Anchor);
 		}
@@ -1772,8 +1772,8 @@ internal sealed class SheetScanner : ISheetScanner
 
 		if (unwritten || rowHidden)
 		{
-			// A row that is no record: above the area or hidden, read for its shared formulas' definitions, or hidden
-			// without cells (with them, it was skipped at its start or its first cell).
+			// A row that is no record: above the area or hidden, read for its shared formulas' definitions or its merged
+			// ranges' top-left cells, or hidden without cells (with them, it was skipped at its start or its first cell).
 			unwritten = false;
 			lastRow = row;
 			cellColumn = -1;
@@ -2322,6 +2322,7 @@ internal sealed class SheetScanner : ISheetScanner
 
 				break;
 			}
+
 			case CellType.Number:
 			case CellType.Boolean:
 			{
@@ -2362,6 +2363,7 @@ internal sealed class SheetScanner : ISheetScanner
 
 				break;
 			}
+
 			default:
 			{
 				// Text and errors keep their white space where xml:space="preserve" applies.
@@ -2641,7 +2643,8 @@ internal sealed class SheetScanner : ISheetScanner
 	}
 
 	/// <summary>
-	/// Passes over a cell that is no field: outside the area's columns, or in a row above it. Its value is not decoded.
+	/// Passes over a cell that is no field: outside the area's columns, in a hidden column, covered by a merged range, or in
+	/// a row that is no record (above the area, or hidden). Its value is not decoded.
 	/// When formulas read as text, a shared formula's definition in it is read and kept, so that the group's cells in the
 	/// area read their formula; otherwise the rest of the cell is skipped unread.
 	/// </summary>
@@ -3135,6 +3138,7 @@ internal sealed class SheetScanner : ISheetScanner
 
 				break;
 			}
+
 			case CellType.Number:
 			case CellType.Boolean:
 			{
@@ -3165,6 +3169,7 @@ internal sealed class SheetScanner : ISheetScanner
 
 				break;
 			}
+
 			case CellType.IsoDate:
 			{
 				if (!HasText())
@@ -3177,6 +3182,7 @@ internal sealed class SheetScanner : ISheetScanner
 
 				break;
 			}
+
 			default:
 			{
 				// An error that reads as null is valueless, as a cell without a value is.
@@ -3211,7 +3217,7 @@ internal sealed class SheetScanner : ISheetScanner
 	/// <summary>
 	/// Writes a <c>t="d"</c> cell's value: its serial number when its text is an ISO 8601 date or duration
 	/// (<see cref="IsoDate"/>), with the kind its style gives, as Excel reads it (a date in a date style, a number in
-	/// General); else its text, as Phase 1 reads it.
+	/// General); else its text, as a text cell's.
 	/// </summary>
 	/// <typeparam name="TTarget">The target's type.</typeparam>
 	/// <param name="target">Takes the records.</param>

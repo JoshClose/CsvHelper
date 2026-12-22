@@ -760,12 +760,23 @@ internal sealed class XmlScanner : IDisposable, IAsyncDisposable
 	/// <see cref="TrySkipTo"/> found incomplete, or where <see cref="Restore"/> went back to. The current token and saved
 	/// states are gone.
 	/// </summary>
+	/// <remarks>
+	/// It reads the stream once, unless the bytes kept are <see cref="XmlWindow.DefaultSize"/> or more: then it reads until
+	/// the window holds twice as many (<see cref="NeedsMore"/>). What is kept is read again from its start after each
+	/// refill, and a stream that inflates gives a few KB a read, so that a crafted cell of many MB would take quadratic time
+	/// at a read a refill.
+	/// </remarks>
 	/// <exception cref="InvalidDataException">The bytes kept fill a window of the size limit.</exception>
 	/// <exception cref="InvalidOperationException">The part has ended.</exception>
 	public void Refill()
 	{
 		Compact();
-		window.Read();
+		var kept = window.End;
+		do
+		{
+			window.Read();
+		}
+		while (NeedsMore(kept));
 	}
 
 	/// <summary>Asynchronously reads more of the part. See <see cref="Refill"/>.</summary>
@@ -777,8 +788,30 @@ internal sealed class XmlScanner : IDisposable, IAsyncDisposable
 	{
 		Compact();
 
-		return window.ReadAsync(cancellationToken);
+		return window.End < XmlWindow.DefaultSize ? window.ReadAsync(cancellationToken) : ReadMoreAsync(window.End, cancellationToken);
 	}
+
+	/// <summary>Asynchronously reads more of the part after many bytes kept, until the window has enough (<see cref="NeedsMore"/>).</summary>
+	/// <param name="kept">The bytes the refill kept.</param>
+	/// <param name="cancellationToken">Cancels reading the part's stream; the scanner can then refill again.</param>
+	/// <returns>A task that completes when more of the part is read.</returns>
+	private async ValueTask ReadMoreAsync(int kept, CancellationToken cancellationToken)
+	{
+		do
+		{
+			await window.ReadAsync(cancellationToken).ConfigureAwait(false);
+		}
+		while (NeedsMore(kept));
+	}
+
+	/// <summary>
+	/// Whether a refill reads the stream again: when it kept <see cref="XmlWindow.DefaultSize"/> bytes or more, until the
+	/// window holds twice as many, is full, or has the part's end. So the bytes read again double from one refill to the
+	/// next or the one after, and add up to a few times the token's or the cell's.
+	/// </summary>
+	/// <param name="kept">The bytes the refill kept.</param>
+	/// <returns>Whether it reads again.</returns>
+	private bool NeedsMore(int kept) => kept >= XmlWindow.DefaultSize && !window.IsEof && window.End < window.Capacity && window.End - kept < kept;
 
 	/// <summary>Saves where the scanner is, to read the same tokens again (<see cref="Restore"/>) until the next refill.</summary>
 	/// <returns>The state.</returns>

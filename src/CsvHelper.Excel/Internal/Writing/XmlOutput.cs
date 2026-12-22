@@ -386,18 +386,11 @@ internal sealed class XmlOutput : IDisposable
 	public static byte[] ReplaceInvalidUtf8(ReadOnlySpan<byte> text) => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(text.ToArray()));
 
 	/// <summary>
-	/// Whether text starts with what Excel reads as an escape: <c>_x</c>, four hexadecimal digits of either case, and
-	/// <c>_</c>. <c>_X0041_</c> (a capital <c>X</c>) and <c>_x0041</c> (no closing <c>_</c>) are literal.
-	/// </summary>
-	/// <param name="text">The text, from an <c>_</c>.</param>
-	/// <returns>Whether it starts with an escape's form.</returns>
-	public static bool IsEscapeLike(ReadOnlySpan<byte> text) => text.Length >= 7 && HasEscapeStart(text) && text[6] == (byte)'_';
-
-	/// <summary>
 	/// Whether text, from an <c>_</c>, reads as an escape once <see cref="AppendText"/> writes it: it starts with an
-	/// escape's form (<see cref="IsEscapeLike"/>), or with <c>_x</c> and four hexadecimal digits before a character that
-	/// is written as an escape, whose own <c>_</c> would close them. <c>_x0041</c> before U+0000 would be
-	/// <c>_x0041_x0000_</c>, which reads as <c>A</c> and <c>x0000_</c>.
+	/// escape's form (<c>_x</c>, four hexadecimal digits of either case, and <c>_</c>; <c>_X0041_</c>, with a capital
+	/// <c>X</c>, and <c>_x0041</c>, without the last <c>_</c>, are literal), or with <c>_x</c> and four hexadecimal digits
+	/// before a character that is written as an escape, whose own <c>_</c> would close them. <c>_x0041</c> before U+0000
+	/// would be <c>_x0041_x0000_</c>, which reads as <c>A</c> and <c>x0000_</c>.
 	/// </summary>
 	/// <param name="text">The text, from an <c>_</c>.</param>
 	/// <param name="attribute">Whether the text is written as an attribute value, where tab and LF are escapes too.</param>

@@ -85,15 +85,14 @@ public sealed record CsvToExcelOptions
 		}
 
 		var hasHeader = records ? Excel.Csv.HasHeader : Csv.HasHeader;
-		var setting = records ? "CsvWriterOptions.HasHeader" : "CsvReaderOptions.HasHeader";
 		if (Sheet is not null)
 		{
-			if ((Sheet.Problem(Sheet.Columns) ?? Sheet.HeaderProblem(hasHeader, setting)) is { } problem)
+			if ((Sheet.Problem(Sheet.Columns) ?? Sheet.HeaderProblem(hasHeader, !records)) is { } problem)
 			{
 				throw new ArgumentException("CsvToExcelOptions.Sheet: " + problem, paramName);
 			}
 		}
-		else if (!records && Excel.Sheets.HeaderProblem(hasHeader, setting) is { } problem)
+		else if (!records && Excel.Sheets.HeaderProblem(hasHeader, true) is { } problem)
 		{
 			throw new ArgumentException("ExcelWriterOptions.Sheets: " + problem, paramName);
 		}

@@ -34,9 +34,6 @@ internal sealed class HeldRecord
 		Line = line;
 	}
 
-	/// <summary>The number of fields, those of columns that aren't read included.</summary>
-	public int FieldCount => values.Length;
-
 	/// <summary>The record's row in the sheet, or 0 when the sheet has no row for it.</summary>
 	public long Line { get; }
 

@@ -58,7 +58,7 @@ internal sealed class AgileEncryption : PackageEncryption
 	/// <summary>The bytes read from the package at a time for its HMAC.</summary>
 	private const int IntegrityReadSize = 81920;
 
-	/// <summary>The names of <c>keyData</c>'s attributes, and of the key encryptor's.</summary>
+	/// <summary>The names of <c>keyData</c>'s attributes.</summary>
 	private static readonly string[] KeyDataNames = ["saltSize", "blockSize", "keyBits", "hashSize", "cipherAlgorithm", "cipherChaining", "hashAlgorithm", "saltValue"];
 
 	/// <summary>The names of the password key encryptor's attributes.</summary>

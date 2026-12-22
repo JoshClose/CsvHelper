@@ -9,8 +9,8 @@ namespace CsvHelper.Excel;
 /// <summary>
 /// The bytes of one XML part that <see cref="XmlScanner"/> reads tokens from: a window that slides over the part's stream.
 /// Each refill first drops the bytes before the token in progress (<see cref="Compact"/>), and then reads more after the
-/// rest with one read of the stream (<see cref="Read"/>, <see cref="ReadAsync"/>). A token that fills the window doubles
-/// it, up to the part's size limit.
+/// rest with one read of the stream (<see cref="Read"/>, <see cref="ReadAsync"/>), or several after many bytes kept
+/// (<see cref="XmlScanner.Refill"/>). A token that fills the window doubles it, up to the part's size limit.
 /// </summary>
 /// <remarks>
 /// <para>

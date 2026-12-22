@@ -94,7 +94,7 @@ internal sealed class Biff8Name
 /// (<c>_xlfn.</c>), a parameter's (<c>_xlpm.</c>), an <c>_xleta.</c> name and a name with no formula are left out. A
 /// built-in name (<c>fBuiltin</c>), stored as a one-character code, is named by one rule with the <c>.xlsb</c>'s
 /// (<see cref="BuiltInNames.FromBiff8"/>), as Excel's <c>.xlsx</c> names it (sessions K1 and K2): codes 0 to 13 alone by
-/// [MS-XLS] 2.5.124's table with <c>_xlnm.</c> (<c>_xlnm.Print_Area</c> for 6, <c>_xlnm.Auto_Open</c> for 1); a longer
+/// [MS-XLS] 2.4.150's table (<c>Lbl</c>'s <c>Name</c>) with <c>_xlnm.</c> (<c>_xlnm.Print_Area</c> for 6, <c>_xlnm.Auto_Open</c> for 1); a longer
 /// name whose first character is a code 0 to 13, the code's text and the rest (<c>Print_AreaRest</c>); any other code,
 /// a longer name's first character taken for its code, <c>_Builtin0</c> and the rest of the name; and a name without
 /// the flag whose text is a built-in's, <c>_xlnm.</c> and the text. Its scope, 1-based among the <c>BoundSheet8</c>s
@@ -271,7 +271,7 @@ internal sealed class XlsWorkbook
 
 		workbook.boundIndexes = listed;
 		workbook.Externs = new ExternSheets(workbook.books, workbook.externSheets);
-		workbook.Formulas = new FormulaContext(FormulaLayout.Biff8, workbook.sheetNames, [.. workbook.names.Select(n => new FormulaName(n.Name, n.Scope - 1))], workbook.Externs);
+		workbook.Formulas = new FormulaContext(FormulaLayout.Biff8, workbook.sheetNames, [.. workbook.names.Select(n => new FormulaName(n.Name, n.Scope - 1))], workbook.Externs, null, records.Name, limits.MaxPartSize);
 		workbook.DefinedNames = workbook.ListNames(records.Name);
 		workbook.Styles = StyleTable.Create([.. workbook.formatIds], workbook.formatCodes);
 
@@ -458,7 +458,7 @@ internal sealed class XlsWorkbook
 				if (externNames is not null)
 				{
 					// An add-in's or another workbook's name: its flags, 4 bytes ([MS-XLS] AddinUdf's reserved, ExternDocName's
-					// ixals and unused, or ExternOleDdeLink's unused), then a ShortXLUnicodeString.
+					// ixals and unused, or ExternOleDdeLink's lStgName), then a ShortXLUnicodeString.
 					var name = new ContinuedReader(chain, records, "an ExternName");
 					name.ReadUInt16("flags");
 					name.Skip(4, "reserved bytes");
@@ -705,7 +705,7 @@ internal sealed class XlsWorkbook
 	/// </summary>
 	/// <param name="streamName">The stream's name, for errors.</param>
 	/// <returns>The names.</returns>
-	/// <exception cref="InvalidDataException">A name's scope is not a sheet's: at its record.</exception>
+	/// <exception cref="InvalidDataException">A name's scope is not a sheet's: at its record; or the names' texts pass the limit.</exception>
 	private List<WorkbookName> ListNames(string streamName)
 	{
 		var decompiler = new FormulaDecompiler(Formulas);
@@ -743,6 +743,7 @@ internal sealed class XlsWorkbook
 			}
 
 			var text = decompiler.Render(name.Formula, name.Extra, FormulaPlace.Name(name.Scope - 1)) ?? "";
+			Formulas.Charge(2L * text.Length);
 			defined.Add(new WorkbookName(name.Name, scope, (name.Flags & Biff8Name.HiddenFlag) != 0, text));
 		}
 

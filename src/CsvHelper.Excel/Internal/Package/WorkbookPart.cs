@@ -133,7 +133,7 @@ internal readonly struct MainPart
 /// The workbook part is the package's main part (<see cref="FindMainAsync"/>): the target of its officeDocument
 /// relationship, or <c>xl/workbook.xml</c> when the package has no relationships part. The main part's content type
 /// tells the workbook's format (<see cref="ContentTypes.FormatOf"/>): a workbook's (<see cref="ContentTypes.IsWorkbook"/>)
-/// is an <c>.xlsx</c>, whose workbook part this reads, and an <c>.xlsb</c>'s throws <see cref="NotSupportedException"/>;
+/// is an <c>.xlsx</c>, whose workbook part this reads, and an <c>.xlsb</c>'s is read by <see cref="XlsbWorkbook"/>;
 /// another package's, such as a <c>.docx</c>'s, throws <see cref="InvalidDataException"/>. Without a content type, a main
 /// part whose extension is <c>.bin</c> (ignoring case), as an <c>.xlsb</c>'s is, is an <c>.xlsb</c>'s, and any other an
 /// <c>.xlsx</c>'s.
@@ -152,9 +152,6 @@ internal readonly struct MainPart
 /// </remarks>
 internal sealed class WorkbookPart
 {
-	/// <summary>The message of the <see cref="NotSupportedException"/> an <c>.xlsb</c> throws.</summary>
-	public const string XlsbNotRead = "The workbook is an Excel binary workbook (.xlsb), which CsvHelper.Excel doesn't read.";
-
 	private readonly List<WorkbookSheet> sheets = [];
 	private readonly List<WorkbookName> names = [];
 
@@ -180,7 +177,11 @@ internal sealed class WorkbookPart
 	/// <summary>The shared strings part, or <see langword="null"/> when the workbook names none.</summary>
 	public string? SharedStringsPart { get; private set; }
 
-	/// <summary>Loads the workbook part of a package: finds its main part (<see cref="FindMainAsync"/>), and loads it when it is an <c>.xlsx</c>'s.</summary>
+	/// <summary>
+	/// Loads the workbook part of an <c>.xlsx</c>'s package, finding its main part first (<see cref="FindMainAsync"/>): for
+	/// tests and benchmarks, which read the part alone. A workbook is opened through <see cref="WorkbookSource"/>, which
+	/// reads an <c>.xlsb</c> too.
+	/// </summary>
 	/// <param name="archive">The package.</param>
 	/// <param name="limits">The limits of the call.</param>
 	/// <param name="async">Whether to read asynchronously.</param>
@@ -189,13 +190,13 @@ internal sealed class WorkbookPart
 	/// <exception cref="InvalidDataException">
 	/// The package has no workbook part or is not a spreadsheet, or a part can't be read or passes a limit.
 	/// </exception>
-	/// <exception cref="NotSupportedException">The workbook is an <c>.xlsb</c>.</exception>
+	/// <exception cref="NotSupportedException">The workbook is an <c>.xlsb</c>, whose workbook part isn't XML.</exception>
 	public static async ValueTask<WorkbookPart> LoadAsync(PackageArchive archive, PartLimits limits, bool async, CancellationToken cancellationToken)
 	{
 		var main = await FindMainAsync(archive, limits, async, cancellationToken).ConfigureAwait(false);
 		if (main.Format != ExcelFileFormat.Xlsx)
 		{
-			throw new NotSupportedException(XlsbNotRead);
+			throw new NotSupportedException("The workbook is an Excel binary workbook (.xlsb), whose workbook part isn't XML.");
 		}
 
 		return await LoadAsync(archive, main, limits, async, cancellationToken).ConfigureAwait(false);

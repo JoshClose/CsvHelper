@@ -9,7 +9,7 @@ namespace CsvHelper.Excel.Tests.Package;
 internal static class BinaryPackages
 {
 	/// <summary>The message of the <see cref="NotSupportedException"/> an <c>.xlsb</c> throws.</summary>
-	public const string Message = "The workbook is an Excel binary workbook (.xlsb), which CsvHelper.Excel doesn't read.";
+	public const string Message = "The workbook is an Excel binary workbook (.xlsb), whose workbook part isn't XML.";
 
 	/// <summary>A workbook in an <c>.xlsb</c>'s shape.</summary>
 	/// <param name="shape">

@@ -253,7 +253,7 @@ internal sealed class MergedFill
 	/// <returns>The row; 0 when no open range has a value.</returns>
 	public long LastFilledRow()
 	{
-		long last = 0;
+		var last = 0L;
 		for (var first = valued.Next(0); first >= 0; first = valued.Next(lastAt[first] + 1))
 		{
 			last = Math.Max(last, ranges[rangeAt[first]].LastRow);

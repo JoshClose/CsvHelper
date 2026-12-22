@@ -11,8 +11,8 @@ namespace CsvHelper.Excel.Tests.Xlsb;
 /// sheets: a cell's own formula, a shared group's anchor and members, an array's anchor and other cells, a data table's
 /// cells, the anchor waiting for its group's record across refills, the errors naming the cell (an anchor without its
 /// group, a member before its group, a token the decompiler refuses, a formula past its record, a group whose formula can't
-/// be read), a group whose block begins before its anchor refused as POI and LibreOffice would read it, a block past the
-/// grid the sheet's error, the groups held within the part's size limit, and a text's bytes beyond its records charged, or
+/// be read), a shared group anchored past its block's first cell read by its members, and an array's refused, a block past
+/// the grid the sheet's error, the groups held within the part's size limit, and a text's bytes beyond its records charged, or
 /// its tokens' when they are more. Each runs sync and async.
 /// </summary>
 public class XlsbFormulaScannerTests
@@ -88,24 +88,55 @@ public class XlsbFormulaScannerTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task RefusesAGroupWhoseBlockBeginsBeforeItsAnchor(bool async)
+	public async Task ReadsASharedGroupAnchoredPastItsBlocksFirstCell(bool async)
 	{
-		// POI and LibreOffice take a group's first cell from the formula record before it, and so would read C1:C3 after
-		// C2's anchor as C2's group (step 15b's review, risk 2). Excel's, LibreOffice's and POI's files begin each block at
-		// that record; this one's begins at C1, so the anchor is refused, naming it.
+		// A shared formula's anchor is the cell of the formula record its BrtShrFmla follows, anywhere in its block
+		// ([MS-XLSB]'s PtgExp), as in an .xls, where Excel's files have such blocks.
 		var anchor = Formula(2, Biff12Type.FormulaNumber, XlsbSheets.Double(1), new FormulaBuilder().Exp(1, 2));
 		var group = Raw(Biff12Type.SharedFormula, Concat(XlsbSheets.Area("C1:C3"), new FormulaBuilder().RefN(0, -2).Parsed()));
 		var member = Formula(2, Biff12Type.FormulaNumber, XlsbSheets.Double(1), new FormulaBuilder().Exp(1, 2));
-		var sheet = SheetOf(Row(1), anchor, group, Row(2), member);
-		var e = await ErrorAsync(sheet, async);
-		Assert.Equal("Data!C2", e.Location);
-		Assert.EndsWith("its formula makes it the first cell of a shared or array formula (a PtgExp to itself), and the BrtShrFmla after it begins at C1.", e.Message);
 
-		// With the anchor outside the area, its member reads no other group's formula: the group is held at C1, not C2.
-		var (_, error) = await ReadAsync(sheet, async, layout: SheetLayout.Of(ExcelRange.Parse("C3:C9")));
-		e = Assert.IsType<CsvFormatException>(error);
-		Assert.Equal("Data!C3", e.Location);
-		Assert.EndsWith("its formula is the shared or array formula at C2, which no record before it gives.", e.Message);
+		// Another group, whose block begins at the same cell: each member reads its own.
+		var other = Formula(2, Biff12Type.FormulaNumber, XlsbSheets.Double(1), new FormulaBuilder().Exp(3, 2));
+		var otherGroup = Raw(Biff12Type.SharedFormula, Concat(XlsbSheets.Area("C1:C5"), new FormulaBuilder().Int(9).Parsed()));
+		var otherMember = Formula(2, Biff12Type.FormulaNumber, XlsbSheets.Double(1), new FormulaBuilder().Exp(3, 2));
+		var sheet = SheetOf(Row(1), anchor, group, Row(2), member, Row(3), other, otherGroup, Row(4), otherMember);
+		foreach (var window in new[] { Biff12Records.MinimumSize, Biff12Records.DefaultSize })
+		{
+			var (records, error) = await ReadAsync(sheet, async, window);
+			Assert.Null(error);
+			Assert.Equal(["2: () | () | =A2", "3: () | () | =A3", "4: () | () | =9", "5: () | () | =9"], records);
+		}
+
+		// With the anchor in a row above the area, whose cells aren't decoded, its member still reads its formula.
+		var (below, none) = await ReadAsync(sheet, async, layout: SheetLayout.Of(ExcelRange.Parse("C3:C9")));
+		Assert.Null(none);
+		Assert.Equal(["3: =A3", "4: =9", "5: =9"], below);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task RefusesAGroupWhoseBlockIsNotAtItsAnchor(bool async)
+	{
+		// An array's block begins at its anchor, by the same rule, and a shared formula's holds it: each other is refused, naming
+		// where the block begins, and so is its member with the anchor outside the area.
+		var anchor = Formula(2, Biff12Type.FormulaNumber, XlsbSheets.Double(1), new FormulaBuilder().Exp(1, 2));
+		var member = Formula(2, Biff12Type.FormulaNumber, XlsbSheets.Double(1), new FormulaBuilder().Exp(1, 2));
+		var array = Raw(Biff12Type.ArrayFormula, Concat(XlsbSheets.Area("C1:C3"), [1], new FormulaBuilder().Int(1).Parsed()));
+		var shared = Raw(Biff12Type.SharedFormula, Concat(XlsbSheets.Area("C1:C1"), new FormulaBuilder().RefN(0, -2).Parsed()));
+		foreach (var (group, name) in new[] { (array, "BrtArrFmla"), (shared, "BrtShrFmla") })
+		{
+			var sheet = SheetOf(Row(1), anchor, group, Row(2), member);
+			var e = await ErrorAsync(sheet, async);
+			Assert.Equal("Data!C2", e.Location);
+			Assert.EndsWith($"its formula makes it the first cell of a shared or array formula (a PtgExp to itself), and the {name} after it begins at C1.", e.Message);
+
+			var (_, error) = await ReadAsync(sheet, async, layout: SheetLayout.Of(ExcelRange.Parse("C3:C9")));
+			e = Assert.IsType<CsvFormatException>(error);
+			Assert.Equal("Data!C3", e.Location);
+			Assert.EndsWith("its formula is the shared or array formula at C2, which no record before it gives.", e.Message);
+		}
 	}
 
 	[Theory]

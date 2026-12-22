@@ -129,7 +129,7 @@ internal static class DotNetText
 			return false;
 		}
 
-		long fraction = 0;
+		var fraction = 0L;
 		if (rest.Length != 8 && (rest.Length != 16 || rest[8] != (byte)'.' || !TryDigits(rest.Slice(9, 7), out fraction)))
 		{
 			return false;

@@ -8,7 +8,7 @@ namespace CsvHelper.Excel.Tests.Security;
 /// Phase 3's security cases whose reads of a million items in one pass are held to a time limit, so that a read in
 /// quadratic time fails rather than keep the run going for hours: a million merged ranges in the rows the file lacks,
 /// a million <c>col</c> elements, a million defined names, and a table of a million columns, built by the helpers of
-/// <see cref="SecurityTests"/>. They run alone (<see cref="TimedCollection"/>), so that the limit measures their own
+/// <see cref="SecurityTests"/>; and a cell of 32 MB, and 200,000 sheets whose files are named. They run alone (<see cref="TimedCollection"/>), so that the limit measures their own
 /// reads: beside the other tests, with the three targets' suites at once on CI's four cores, a case that takes five
 /// seconds alone on .NET Framework ran past the minute (CI's run 47143830597).
 /// </summary>
@@ -199,20 +199,74 @@ public class LinearTimeSecurityTests
 	}
 
 	/// <summary>
+	/// One cell of 32 MB, which a deflated part gives a few KB a read: the cell is read again from its start after each refill,
+	/// so a refill has to read until the window has doubled. At one read a refill it took 40 seconds on .NET 10, where it
+	/// takes a quarter of one.
+	/// </summary>
+	/// <param name="async">Whether to read asynchronously.</param>
+	/// <param name="parallel">Whether to read under <c>ParallelEnumerate</c>.</param>
+	/// <returns>A task that completes when the test is done.</returns>
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(true, false)]
+	[InlineData(false, true)]
+	public async Task ReadsACellFarPastTheWindow(bool async, bool parallel)
+	{
+		var random = new Random(1);
+		var rows = new System.Text.StringBuilder("<row r=\"1\"><c r=\"A1\">");
+		while (rows.Length < 32 * MiB)
+		{
+			rows.Append("<x a=\"").Append(random.Next().ToString("x8")).Append(random.Next().ToString("x8")).Append("\"/>");
+		}
+
+		var package = Workbooks.Data(rows.Append("<v>7</v></c></row><row r=\"2\"><c r=\"A2\"><v>8</v></c></row>").ToString());
+		using var workbook = await Workbooks.OpenAsync(package, async, NoHeader(maxPartSize: 64L * MiB));
+
+		var records = await InLinearTimeAsync(
+			async () =>
+			{
+				using var reader = await workbook.OpenReaderAsync(async);
+
+				return parallel ? [.. reader.ParallelEnumerate(r => r.GetString(0), 4)] : await reader.ReadAllAsync(async);
+			},
+			TimeSpan.FromSeconds(20));
+		Assert.Equal(["7", "8"], records);
+	}
+
+	/// <summary>
+	/// The files of 200,000 sheets, half of one name, which a workbook lists in a few KB deflated, and half of the names a
+	/// numbered copy would have, are named in one pass.
+	/// </summary>
+	/// <returns>A task that completes when the test is done.</returns>
+	[Fact]
+	public async Task NumbersManySheetsOfOneName()
+	{
+		const int Count = 200_000;
+		var sheets = Enumerable.Range(1, Count).Select(n => (n % 2 == 0 ? "a" : $"a ({n})", n)).ToList();
+		var names = await InLinearTimeAsync(() => Task.FromResult(ConversionNames.FileNames(sheets)), TimeSpan.FromSeconds(20));
+
+		// The odd numbers are the sheets' own names, so the copies take the even ones.
+		Assert.Equal(["a (1).csv", "a.csv", "a (3).csv", "a (2).csv", "a (5).csv", "a (4).csv"], names.Take(6));
+		Assert.Equal($"a ({Count - 2}).csv", names[Count - 1]);
+		Assert.Equal(Count, new HashSet<string>(names, StringComparer.OrdinalIgnoreCase).Count);
+	}
+
+	/// <summary>
 	/// Waits for work that takes linear time, failing when it takes longer than <see cref="LinearTimeLimit"/>; it then goes
 	/// on on its thread, as the fuzzer leaves an input that runs too long.
 	/// </summary>
 	/// <typeparam name="T">The work's result.</typeparam>
 	/// <param name="work">The work.</param>
+	/// <param name="limit">A shorter limit than <see cref="LinearTimeLimit"/>, for work that quadratic time takes less than it, or <see langword="null"/>.</param>
 	/// <returns>A task whose result is the work's.</returns>
-	private static async Task<T> InLinearTimeAsync<T>(Func<Task<T>> work)
+	private static async Task<T> InLinearTimeAsync<T>(Func<Task<T>> work, TimeSpan? limit = null)
 	{
 		var run = Task.Run(work);
 		using (var stop = new CancellationTokenSource())
 		{
-			var finished = await Task.WhenAny(run, Task.Delay(LinearTimeLimit, stop.Token));
+			var finished = await Task.WhenAny(run, Task.Delay(limit ?? LinearTimeLimit, stop.Token));
 			stop.Cancel();
-			Assert.True(finished == run, $"Still running after {LinearTimeLimit.TotalSeconds} s.");
+			Assert.True(finished == run, $"Still running after {(limit ?? LinearTimeLimit).TotalSeconds} s.");
 		}
 
 		return await run;

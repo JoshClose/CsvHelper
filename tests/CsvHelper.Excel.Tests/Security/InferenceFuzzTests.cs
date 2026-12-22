@@ -342,7 +342,7 @@ public class InferenceFuzzTests(ITestOutputHelper output)
 	/// <returns>The field.</returns>
 	private static string NumberEdge(Random random, NumberFormatInfo format)
 	{
-		var sign = random.Next(3) == 0 ? format.NegativeSign : "";
+		var sign = random.Next(3) == 0 ? (random.Next(4) == 0 ? "-" : format.NegativeSign) : "";
 		var point = format.NumberDecimalSeparator;
 		if (random.Next(3) == 0)
 		{
@@ -580,7 +580,9 @@ public class InferenceFuzzTests(ITestOutputHelper output)
 			negative = format.NegativeSign;
 			this.options = options;
 			this.nullValues = nullValues;
-			var sign = Regex.Escape(negative);
+			// A hyphen too, where the culture's parsers take one beside a sign of their own.
+			var hyphen = negative != "-" && double.TryParse("-1", NumberStyles.AllowLeadingSign, format, out _);
+			var sign = Regex.Escape(negative) + (hyphen ? "|-" : "");
 			number = new Regex(
 				$@"\A({sign})?(0|[1-9][0-9]*)(?:{Regex.Escape(format.NumberDecimalSeparator)}([0-9]+))?(?:[Ee]({sign}|{Regex.Escape(format.PositiveSign)})?([0-9]+))?\z",
 				RegexOptions.CultureInvariant);
@@ -747,7 +749,7 @@ public class InferenceFuzzTests(ITestOutputHelper output)
 			var (integer, fraction) = (match.Groups[2].Value, match.Groups[3].Value);
 			var mantissa = integer + fraction;
 			var exponent = match.Groups[5].Success ? BigInteger.Parse(match.Groups[5].Value, CultureInfo.InvariantCulture) : BigInteger.Zero;
-			var negativeExponent = match.Groups[4].Value == negative && match.Groups[4].Success;
+			var negativeExponent = match.Groups[4].Success && (match.Groups[4].Value == negative || match.Groups[4].Value == "-");
 			form = (match.Groups[1].Success ? "-" : "") + integer + (match.Groups[3].Success ? "." + fraction : "") +
 				(match.Groups[5].Success ? "E" + (match.Groups[4].Success ? (negativeExponent ? "-" : "+") : "") + match.Groups[5].Value : "");
 			var firstDigit = mantissa.IndexOfAny(['1', '2', '3', '4', '5', '6', '7', '8', '9']);

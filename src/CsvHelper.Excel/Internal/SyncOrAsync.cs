@@ -4,8 +4,8 @@ using System.Threading.Tasks;
 namespace CsvHelper.Excel;
 
 /// <summary>
-/// Gets the results of code written once for both reading modes, with an <c>async</c> flag: called with
-/// <see langword="false"/>, it reads only synchronously, so its task has completed when it returns.
+/// Gets the results of code written once for both modes of reading and writing, with an <c>async</c> flag: called with
+/// <see langword="false"/>, it reads and writes only synchronously, so its task has completed when it returns.
 /// </summary>
 internal static class SyncOrAsync
 {
@@ -18,7 +18,7 @@ internal static class SyncOrAsync
 	{
 		if (!task.IsCompleted)
 		{
-			throw new InvalidOperationException("A synchronous read awaited an asynchronous one.");
+			throw new InvalidOperationException("A synchronous call awaited an asynchronous one.");
 		}
 
 		return task.GetAwaiter().GetResult();
@@ -31,7 +31,7 @@ internal static class SyncOrAsync
 	{
 		if (!task.IsCompleted)
 		{
-			throw new InvalidOperationException("A synchronous read awaited an asynchronous one.");
+			throw new InvalidOperationException("A synchronous call awaited an asynchronous one.");
 		}
 
 		task.GetAwaiter().GetResult();

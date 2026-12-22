@@ -58,17 +58,9 @@ public partial class Order
 
 ## Install
 
-<!-- if:released -->
-```shell
-dotnet add package CsvHelper.Excel
-```
-
-The package depends on CsvHelper, whose source generator writes the code that reads and writes `[CsvRecord]` types,
-and on the exact version of it that it was built with, since it uses CsvHelper's internals: update the two together.
-<!-- endif -->
-<!-- if:unreleased -->
-CsvHelper.Excel is not on NuGet yet. Build CsvHelper from source and reference the project, with the source generator
-as for CsvHelper itself (see [Getting started](getting-started.html)):
+CsvHelper.Excel is not on NuGet yet: the package of that name there is another author's, for older versions of
+CsvHelper. Build CsvHelper from source and reference the project, with the source generator as an analyzer, which writes
+the code that reads and writes `[CsvRecord]` types:
 
 ```xml
 <ItemGroup>
@@ -80,7 +72,6 @@ as for CsvHelper itself (see [Getting started](getting-started.html)):
 
 CsvHelper.Excel uses CsvHelper's internals, so it needs the CsvHelper it was built with: its package will depend on that
 exact version.
-<!-- endif -->
 
 It has the same targets as CsvHelper: .NET 10, .NET 8, .NET Standard 2.1 and 2.0, and .NET Framework 4.7.
 
@@ -116,6 +107,8 @@ while (reader.Read())
 - **Empty rows** are skipped, as `SkipEmptyLines` skips empty lines. With it off, an empty row is a record of one empty
   field.
 - **Errors** name their cell, such as `Orders!C14`, in `CsvFormatException.Location`.
+- **Asynchronous reading:** `FromFileAsync` and `CreateAsync` open a workbook asynchronously, as `ExcelWorkbook`'s
+  `OpenAsync` and `OpenReaderAsync` do, and the reader then reads with `ReadAsync` and `GetRecordsAsync`.
 
 The reader's options (`ExcelReaderOptions.Csv`) are those of a CSV reader: the header, empty lines, trimming, null
 values, header matching and `OnRecordError` apply as for CSV. `FormatProvider`, `TrueValues` and `FalseValues` apply to
@@ -275,8 +268,8 @@ tab order (from 0). A sheet that isn't a worksheet, such as a chartsheet, has no
 `NotSupportedException`.
 
 To look at the sheets first, or read several, open the workbook with `ExcelWorkbook.Open`: it lists the sheets (their
-names, visibility, kinds, tables and used ranges), the tables and the defined names, and opens a reader of any
-worksheet. Its readers leave it open; disposing the workbook closes the file.
+names, visibility, kinds, tables and used ranges), the tables and the defined names (each with its scope and what it
+refers to), and opens a reader of any worksheet. Its readers leave it open; disposing the workbook closes the file.
 
 ```csharp
 using var workbook = ExcelWorkbook.Open("sales.xlsx");
@@ -294,6 +287,9 @@ using (var totals = workbook.OpenReader(2, new ExcelReaderOptions { Csv = new Cs
 {
 }
 ```
+
+`Dimension` is the used range the file states, an `ExcelRange` whose rows and columns count from 1; it is `null` when
+the file states none, as in the workbooks CsvHelper.Excel and some other libraries write.
 
 Hidden sheets are read as any other. A workbook is not thread-safe: its readers can be used in turn, not at once.
 `ParallelEnumerate` reads one sheet on several threads ([Reading on several threads](#reading-on-several-threads)).
@@ -362,10 +358,11 @@ using var query = ExcelReader.FromFile("orders.xlsx");                     // Cs
 var big = query.Query<Order>().Where(o => o.Total > 100).ToList();
 ```
 
-A dynamic record's values are the cells' text, as `GetString` gives it: under `Raw`, a date is ISO 8601 text, a
-boolean `TRUE` or `FALSE`. Writing dynamic records with a CSV writer (`WriteRecords(reader.GetRecords<dynamic>())`)
-writes each cell's stored form instead, a date as its serial number and a boolean as `1` or `0`;
-[`ExcelConvert.ToCsv`](#workbooks-to-csv) writes their text.
+A dynamic record's values are the cells' text, as `GetString` gives it: under `Raw`, a date is ISO 8601 text, a boolean
+`TRUE` or `FALSE`. Writing dynamic records (`WriteRecords(reader.GetRecords<dynamic>())`, or a workbook's `WriteSheet`)
+writes each cell's stored form instead, a date as its serial number and a boolean as `1` or `0`. To copy a sheet, use
+[`ExcelConvert.ToCsv`](#workbooks-to-csv), which writes the cells' text, or [`WriteSheet` with the
+reader](#workbooks-to-workbooks), which writes cells of the same types.
 
 ### Reading on several threads
 
@@ -425,9 +422,13 @@ three formats read alike, but for what follows. CsvHelper.Excel writes `.xlsx` o
   (`SUM(Data!$D$2:$D$4)`), `[@Qty]` outside its table as `#REF!`, and a function it can't save there, such as `LET` or
   `LAMBDA`, as `#VALUE!`. The text is the file's where Excel shows a formula otherwise, such as `[#This Row]` as `@`, or
   a deleted sheet's `#REF!` as `#REF!A1`. A formula whose tokens have no known `.xlsx` text throws `CsvFormatException`
-  naming the cell and the token: a macro command, which only a macro sheet holds; a form no file of
-  Excel's is known to hold, such as a structured reference with a space inside its brackets and no column
-  (`T[ #Data ]`, `T[  ]`); or damage.
+  naming the cell and the token: a reference to another workbook's sheet in an `.xlsb`, or to another workbook's name in
+  either format; a macro command, which only a macro sheet holds; a form no file of Excel's is known to hold, such as a
+  structured reference with a space inside its brackets and no column (`T[ #Data ]`, `T[  ]`); or damage. Its saved
+  value reads all the same, with `Formulas = CachedValue`.
+- **Order.** A sheet's rows, and a row's cells, have to be in order in the file, in every format, as Excel writes them.
+  A few older `.xls` writers don't keep it: such a sheet throws `CsvFormatException` naming the first row or cell out of
+  order. Saved again by Excel, it reads.
 - **Errors.** An `.xls` keeps `#GETTING_DATA`, which an `.xlsx` and an `.xlsb` save as `#N/A`. The newer errors
   (`#SPILL!`, `#CALC!`, `#FIELD!`, `#CONNECT!`, `#BLOCKED!` and `#UNKNOWN!`) read as `#VALUE!`: an `.xls` stores them
   so, and an `.xlsx` and an `.xlsb` store `#VALUE!` with metadata from which Excel shows the newer error. A number
@@ -585,12 +586,16 @@ sheets, and two limits bound everything else, in every format:
 
 - `MaxPartSize` (256 MiB by default): the most a part held in memory may inflate to (the workbook, styles and shared
   strings; an `.xls`'s lists of sheets, formats and names, its shared strings and merged ranges, and any one record),
-  and the largest single cell of a sheet.
+  the largest single cell of a sheet, and the most text that an `.xlsb`'s or `.xls`'s defined names and references to
+  sheets are written out to.
 - `MaxUncompressedSize` (4 GiB by default): the most the whole workbook may inflate to, across every reader of it,
   including the copy of a stream that can't seek and the fields that repeated shared strings and empty cells add.
 
-A workbook past a limit, or one whose parts can't be read, throws `InvalidDataException`. The reader's fuzz tests feed
-it mutated workbooks, which it reads or rejects with these exceptions.
+A workbook past a limit, or one whose package, workbook, styles or shared strings can't be read, throws
+`InvalidDataException`; a sheet whose content can't be read throws `CsvFormatException`, naming the place. Code that
+takes uploads catches both, with `NotSupportedException` for the files that [aren't read](#workbook-formats) and
+`ExcelPasswordException` for [a password](#password-protected-workbooks). The reader's fuzz tests feed it mutated
+workbooks, which it reads or rejects with these exceptions.
 
 - **A `<` in an attribute value,** which XML doesn't allow, throws where it is read: in a sheet, a
   `CsvFormatException` at its cell, its row or the sheet.
@@ -613,8 +618,9 @@ it mutated workbooks, which it reads or rejects with these exceptions.
 ### Writing sheets
 
 `ExcelWorkbookWriter.ToFile` creates a workbook file, and `ExcelWorkbookWriter.Create` writes one into a stream, from
-its position; the stream doesn't need to seek, so a response body works. Sheets are written one at a time, in tab
-order, and disposing the writer completes the workbook.
+its position; the stream doesn't need to seek, so a response body works. Sheets are written one at a time, in tab order,
+and disposing the writer completes the workbook, and closes the stream unless it was created with `leaveOpen: true`. A
+`MemoryStream` to read or send afterwards needs that, and holds a whole workbook only once the writer is disposed.
 
 ```csharp
 using (var workbook = ExcelWorkbookWriter.ToFile("report.xlsx"))
@@ -639,8 +645,9 @@ await using (var workbook = ExcelWorkbookWriter.Create(Response.Body))
   which disposing completes: record `n` (from 0) is row `n + 1`, and field `i` is column `i` from `A`.
   `AddSheet<T>` does the same with the formats and Excel attributes of `T`'s members.
 - A workbook with no sheet gets one empty sheet, `Sheet1`, since Excel opens no workbook without one.
-- **Sheet names** are as Excel takes them: 1 to 31 characters, none of `\ / ? * [ ] :`, no apostrophe first or last,
-  and unique ignoring case. Another name throws `ArgumentException`.
+- **Sheet names** are as Excel takes them: 1 to 31 characters, none of `\ / ? * [ ] :`, no apostrophe first or last, and
+  unique ignoring case. Another name throws `ArgumentException`. The writer's `SheetNames` lists the sheets added so
+  far, those that [`RowLimit = NewSheet`](#large-workbooks) added too.
 - **Errors.** A record that fails (a converter's exception, a cell too long for Excel, a row past the last) is
   discarded, as a CSV writer discards one: the sheet keeps the records before it, and the workbook is still one Excel
   opens.
@@ -676,8 +683,9 @@ Each value becomes the cell of its type:
   naming the cell, and so does a field past column `XFD`.
 - **Dates** are written to the millisecond, as Excel keeps them, and read back as the same values. A member's
   `[CsvFormat]` gives a date column an Excel format that shows the same text (`dd/MM/yyyy` as `dd/mm/yyyy`); a format
-  Excel can't show writes text. Dates before 1900-01-01, Excel's first, and negative durations, which Excel shows as
-  `########`, are text, or throw with `OutOfRangeDates = Throw`.
+  Excel can't show writes text. A format with a two-digit year (`dd/MM/yy`) gives the year its text reads back as, on
+  .NET one of 1950 to 2049: 1925 becomes 2025, so give birth dates four digits. Dates before 1900-01-01, Excel's first,
+  and negative durations, which Excel shows as `########`, are text, or throw with `OutOfRangeDates = Throw`.
 - **Long numbers.** Excel keeps 15 significant digits, so a 16-digit ID or card number would silently change. An integer
   or `decimal` with more is text by default; `LongNumbers = Number` writes it as a number Excel rounds, and `Throw`
   throws. Doubles are numbers whatever their digits, since the cell stores the same double.
@@ -697,8 +705,13 @@ var options = new ExcelWriterOptions
 ### Formulas, links and merged cells
 
 A formula is written as a formula cell, for Excel to compute when it opens the workbook: an `ExcelFormula` member or
-value, or `WriteFormula` by hand. The cell has no saved value, so a reader that doesn't compute formulas sees it empty.
-In CSV, the same field is the formula's text.
+value, or `WriteFormula` by hand. The cell has no saved value, so a reader that doesn't compute formulas sees it empty;
+CsvHelper.Excel reads an `ExcelFormula` member back with `Formulas = FormulaText`. In CSV, the same field is the
+formula's text.
+
+Write a formula as the file stores it, whatever the culture: references as `A1`, `,` between arguments, `.` in numbers,
+and a function newer than Excel 2007 with its prefix, `_xlfn.XLOOKUP(...)`, without which Excel shows `#NAME?`. The
+constructor refuses many formulas that would make Excel refuse the whole workbook, but not all.
 
 ```csharp
 using (var sheet = workbook.AddSheet("Totals"))
@@ -754,8 +767,9 @@ public partial class Invoice
   a cell that holds 1234.5. (`[CsvFormat]` doesn't format numbers, in a sheet or in CSV.) A code Excel can't open throws
   when the sheet is added.
 - **A table** (`ExcelTableOptions`) makes the header and the rows an Excel table, with a name formulas can use
-  (`=SUM(Sales[Total])`), one of Excel's 60 built-in styles (`TableStyleMedium2` by default), banded rows and filter
-  buttons.
+  (`=SUM(Sales[Total])`), one of Excel's 60 built-in styles (`Style`, `TableStyleMedium2` by default), banded rows
+  (`BandedRows`) and filter buttons (`FilterButtons`). On `[ExcelSheet]`, `Table = true` makes one, with `TableName` and
+  `TableStyle`.
 - **Auto-fit** holds the header and the records it measures until their widths are known, since the widths come before
   the rows in the file; a later record's wider cell isn't measured. Dates, times and formatted numbers always get the
   width they need, since Excel shows a number too wide for its column as `########`.
@@ -832,6 +846,7 @@ orders are written 6.5x to 7.1x as fast with eight workers, and 7.2x to 7.8x wit
 ## Converting
 
 `ExcelConvert` converts a sheet to CSV and CSV to a sheet, from files, from streams, or from a reader into a writer.
+Each method has an asynchronous twin: `ToCsvAsync`, `ToCsvFilesAsync` and `ToExcelAsync`.
 
 ### Workbooks to CSV
 
@@ -845,9 +860,12 @@ ExcelConvert.ToCsv(excelStream, csvStream, new ExcelToCsvOptions
 var files = ExcelConvert.ToCsvFiles("sales.xlsx", "sales");                         // every worksheet: sales/Orders.csv, ...
 
 using var reader = workbook.OpenReader("Orders");                                  // or a reader into a writer
-using var writer = CsvWriter.ToFile("orders.csv");
+using var writer = CsvWriter.ToFile("orders.csv", new CsvWriterOptions { ValidateFieldCount = false });
 ExcelConvert.ToCsv(reader, writer);
 ```
+
+A writer of your own checks that every record has as many fields as the first, unless `ValidateFieldCount` is off, and a
+sheet's row can be longer than its first; the other overloads turn the check off.
 
 The CSV is the sheet as the reader reads it (`ExcelToCsvOptions.Excel`: the sheet or block, the header, hidden rows,
 merged cells, errors, formulas and text), written as `ExcelToCsvOptions.Csv` says. Each field is the cell's text,
@@ -884,7 +902,7 @@ Excel's own "Save As" CSV writes what each cell shows, as `Text = Formatted` doe
 | Dates | ISO 8601: `2024-01-15` | as shown: `1/15/2024`, Buddhist years too (`2567`) | as shown, but Buddhist years as Gregorian ones |
 | Booleans | `TRUE`, `FALSE` | as shown: `TRUE`, `FALSE` | as shown |
 | What Excel can't show | the value: `-1` for a negative date | the value: `-1` | 255 `#` |
-| Columns | from column `A`, each row as wide as the first | the same | the used range, every row as wide as it |
+| Columns | from column `A`, each row at least as wide as the first | the same | the used range, every row as wide as it |
 | Byte order mark | none, as CsvHelper writes CSV | none | "CSV UTF-8" writes one |
 | Sheets | one, or every worksheet with `ToCsvFiles` | the same | the active sheet |
 
@@ -916,7 +934,7 @@ decide: a column is the narrowest type that every field of it there matches, or 
 
 | Type | Matches |
 | --- | --- |
-| Number | a minus or none, digits without a leading zero, then a fraction and an exponent if any (`0`, `-12`, `3.5`, `1E+5`), in the CSV's culture (`1,5` in de-DE), with at most 15 significant digits, or a double's own text |
+| Number | a minus or none, digits without a leading zero, then a fraction and an exponent if any (`0`, `-12`, `3.5`, `1E+5`), in the CSV's culture (`1,5` in de-DE), with at most 15 significant digits, or a double's own text; from 1E-307 to below 1E+308, the numbers Excel takes |
 | Date | `yyyy-MM-dd`, of a day that exists |
 | Date and time | a date, `T` or a space, then `HH:mm`, `:ss` and a fraction of up to 7 digits; a column of dates and dates and times is one of dates and times |
 | Boolean | `true` or `false`, in any case |
@@ -924,8 +942,9 @@ decide: a column is the narrowest type that every field of it there matches, or 
 
 - Each field is then written by its column's type, as `WriteSheet` writes that type; a later field that doesn't match,
   such as `N/A` in a column of numbers, is text. Empty fields, and the CSV reader's `NullValues`, are empty cells.
-- Inference keeps what a field shows: `00123`, `+5`, `1,234`, `$5`, `50%` and `1/15/2024` are text, where Excel would
-  read them as numbers and dates and drop their zeros or signs. Times alone and durations are text too.
+- Inference keeps leading zeros, signs and symbols: `00123`, `+5`, `1,234`, `$5`, `50%` and `1/15/2024` are text, where
+  Excel would read them as numbers and dates and drop them. Times alone and durations are text too. A number's value is
+  what is kept, not its form: `1.50` is a number cell, which Excel shows as `1.5`, unless the column has a `Format`.
 - **Doubles written by .NET**, Python or JavaScript have up to 17 significant digits (`4.505630514819934`), past the 15
   Excel shows. A number with a fraction or an exponent that is its double's own text, the shortest that reads back as
   that double, is a number cell holding that double, whatever `LongNumbers` says. Other numbers of more than 15
@@ -936,6 +955,28 @@ decide: a column is the narrowest type that every field of it there matches, or 
 `ToExcel<T>` reads `T`'s records and writes them as `WriteSheet<T>` does, so that every cell is typed by its member.
 From a file, the sheet is named after the CSV file as Excel names it (`orders`); from a stream, `Sheet1`, unless
 `SheetName` is set. The sheet's look is `Sheet`, else `T`'s `[ExcelSheet]` for `ToExcel<T>`, else the writer's `Sheets`.
+
+### Workbooks to workbooks
+
+`WriteSheet` takes a sheet's reader too, and copies its cells as what they are: numbers, dates, times, durations,
+booleans and text. So it saves an `.xls` or `.xlsb` as `.xlsx`, a password-protected workbook without its password, or
+the sheets of several workbooks in one:
+
+```csharp
+using var source = ExcelWorkbook.Open("orders.xls");
+using var target = ExcelWorkbookWriter.ToFile("orders.xlsx");
+foreach (var sheet in source.Sheets.Where(s => s.Kind == ExcelSheetKind.Worksheet))
+{
+    using var reader = source.OpenReader(sheet);
+    target.WriteSheet(sheet.Name, reader);
+}
+```
+
+It copies the data, not the workbook. The cells get the writer's own formats (a date is `yyyy-mm-dd`), and the sheet its
+own look; formulas are their saved values, or their text with `Formulas = FormulaText`; error cells are what
+`ErrorCells` says, their text by default; and a date or duration that Excel can't show, such as a negative one, is its
+number. Column widths, colors, merged ranges, charts and the rest are left out. Nothing is inferred, so `inferTypes` and
+`Text` have no effect: text that looks like a number stays text.
 
 ## Templates and imports
 
@@ -1082,8 +1123,12 @@ random salt. `[ExcelSheet]` has no password, since an attribute's text is in the
 gives an error for each of its cells at fault, so that users see every cell to fix at once:
 
 ```csharp
-var result = ExcelReader.Import<OrderUpload>(stream, new ExcelReaderOptions { Sheet = "Orders" }, maxErrors: 100);
+var options = new ExcelReaderOptions { Sheet = "Orders", HeaderRow = ExcelHeaderRow.Find<OrderUpload>() };
+var result = ExcelReader.Import<OrderUpload>(stream, options, maxErrors: 100);
 ```
+
+A template with a `Title`, as the one above, has its header in row 2, so its import needs a `HeaderRow`: `Find<T>()`,
+which looks for it, or `At(2)`. Without a title, the header is the first row, and needs none.
 
 `ExcelImportResult<T>` has the `Records` that read, in the sheet's order; the `Errors`, by row, then column;
 `HasErrors`; and `Complete`, which is `false` when reading stopped at `maxErrors` (1,000 by default), since an upload

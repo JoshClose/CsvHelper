@@ -190,7 +190,8 @@ internal sealed class PackageArchive : IDisposable, IAsyncDisposable
 	/// <item>an <see cref="ArgumentException"/> from inside it, such as .NET Framework's "Illegal characters in path" for an
 	/// entry's name.</item>
 	/// </list>
-	/// The stack trace's text tells where it came from, without the reflection that trimming would warn about.
+	/// The stack trace's text tells where it came from, without the reflection that trimming would warn about. The word before
+	/// a frame's method is in the language of .NET Framework's language pack (<c>at</c>, <c>bei</c>), so it isn't looked at.
 	/// </summary>
 	/// <param name="e">The exception.</param>
 	/// <returns>Whether the zip is corrupt.</returns>
@@ -200,9 +201,7 @@ internal sealed class PackageArchive : IDisposable, IAsyncDisposable
 		var trace = e.StackTrace ?? "";
 		if (e.GetType() == typeof(IOException))
 		{
-			var first = trace.Split('\n')[0].TrimStart();
-
-			return first.StartsWith("at " + Compression, StringComparison.Ordinal);
+			return trace.Split('\n')[0].Contains(" " + Compression);
 		}
 
 		return e is ArgumentException && e is not ArgumentNullException && trace.Contains(Compression);

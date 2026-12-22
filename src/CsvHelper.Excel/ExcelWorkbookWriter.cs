@@ -300,9 +300,19 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// reader's header, when its options have <see cref="CsvReaderOptions.HasHeader"/>, then the records it reads from where
 	/// it stands, as <see cref="CsvReader.GetRecords{T}"/> reads them (a record it is on has been read); then the sheet is
 	/// complete. The reader isn't disposed. For several CSV files in one workbook, or a CSV that
-	/// <see cref="ExcelConvert.ToExcel(string, string, CsvToExcelOptions?)"/> doesn't open.
+	/// <see cref="ExcelConvert.ToExcel(string, string, CsvToExcelOptions?)"/> doesn't open; and for a sheet of another
+	/// workbook, whose cells are copied as what they are.
 	/// </summary>
 	/// <remarks>
+	/// <para>
+	/// <b>A sheet's reader</b> (<see cref="ExcelReader"/>, <see cref="ExcelWorkbook.OpenReader(ExcelReaderOptions?)"/>), such
+	/// as an <c>.xls</c>'s, says what each cell is, so nothing is inferred: numbers, dates, times, durations and booleans are
+	/// written as such cells, in the formats this writer gives them rather than the sheet's own, and text stays text,
+	/// <c>00123</c> among it. <see cref="ExcelReaderOptions.Text"/> doesn't apply, since a cell keeps its value; an error cell
+	/// is what <see cref="ExcelReaderOptions.ErrorCells"/> says, its text by default; a date or a duration that Excel can't
+	/// show, such as a negative one, is its number; and a formula is its saved value, or its text, as text, with
+	/// <see cref="ExcelFormulas.FormulaText"/>. <paramref name="inferTypes"/> has no effect. The rest is about CSV.
+	/// </para>
 	/// <para>
 	/// <b>Inference.</b> The records after the header, up to <paramref name="inferTypes"/> of them, are held, and each
 	/// column's type is the narrowest that every non-null field of it among them matches:
@@ -310,7 +320,8 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// <list type="bullet">
 	/// <item><description>
 	/// a number: <c>-?(0|[1-9][0-9]*)(\.[0-9]+)?([Ee][+-]?[0-9]+)?</c>, with the signs and decimal separator of the reader's
-	/// <see cref="CsvReaderOptions.FormatProvider"/> (<c>1,5</c> in <c>de-DE</c>), from 1E-307 to below 1E+308, and of at
+	/// <see cref="CsvReaderOptions.FormatProvider"/> (<c>1,5</c> in <c>de-DE</c>), and <c>-</c> too where the culture's sign is
+	/// the minus sign U+2212 (<c>sv-SE</c> on .NET), as .NET's parsers take it, from 1E-307 to below 1E+308, and of at
 	/// most 15 significant digits when <see cref="ExcelWriterOptions.LongNumbers"/> is <see cref="ExcelLongNumbers.Text"/>,
 	/// but for a double's own text: a number with a fraction or an exponent whose 16 or 17 digits are the shortest that read
 	/// back as its double, as .NET, Python and JavaScript write doubles (<c>4.505630514819934</c>), which is a number cell
@@ -354,9 +365,9 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// </para>
 	/// </remarks>
 	/// <param name="name">The sheet's name (see <see cref="AddSheet(string, ExcelSheetOptions)"/>).</param>
-	/// <param name="csv">The reader of the CSV.</param>
+	/// <param name="csv">The reader of the CSV, or of a sheet.</param>
 	/// <param name="options">How the sheet looks, or <see langword="null"/> for <see cref="ExcelWriterOptions.Sheets"/>.</param>
-	/// <param name="inferTypes">The records that decide each column's type, 1,000 by default; 0 for text cells.</param>
+	/// <param name="inferTypes">The records that decide each column's type, 1,000 by default; 0 for text cells. No effect for a sheet's reader.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="csv"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentException">
 	/// The name is not one Excel opens, the workbook has a sheet Excel takes to be the same, or <paramref name="options"/>
@@ -389,9 +400,9 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	/// does, reading the CSV and writing to the stream asynchronously.
 	/// </summary>
 	/// <param name="name">The sheet's name (see <see cref="AddSheet(string, ExcelSheetOptions)"/>).</param>
-	/// <param name="csv">The reader of the CSV.</param>
+	/// <param name="csv">The reader of the CSV, or of a sheet.</param>
 	/// <param name="options">How the sheet looks, or <see langword="null"/> for <see cref="ExcelWriterOptions.Sheets"/>.</param>
-	/// <param name="inferTypes">The records that decide each column's type, 1,000 by default; 0 for text cells.</param>
+	/// <param name="inferTypes">The records that decide each column's type, 1,000 by default; 0 for text cells. No effect for a sheet's reader.</param>
 	/// <param name="cancellationToken">Cancels reading and writing.</param>
 	/// <returns>A task that completes when the sheet is complete.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="csv"/> is <see langword="null"/>.</exception>
@@ -637,7 +648,7 @@ public sealed class ExcelWorkbookWriter : IDisposable, IAsyncDisposable
 	internal CsvWriter AddConvertedSheet(string name, ExcelSheetOptions? options, bool hasHeader)
 	{
 		var key = CheckNewSheet(name);
-		var settings = SheetSettings.Resolve(options, null, null, Options, hasHeader, "CsvReaderOptions.HasHeader");
+		var settings = SheetSettings.Resolve(options, null, null, Options, hasHeader, true);
 		var columns = hasHeader ? null : settings.ColumnsFor(null);
 		var table = TableName(name, settings);
 		var csv = Options.Csv with { HasHeader = hasHeader, FormatProvider = CultureInfo.InvariantCulture, ValidateFieldCount = false };
