@@ -38,11 +38,14 @@ internal static class CsvSeparatorDetector
 	/// <param name="quote">The quote character, or -1 without quoting.</param>
 	/// <param name="comment">The comment prefix, or -1 without comments.</param>
 	/// <param name="escape">The escape character, or -1 without escaping.</param>
+	/// <param name="whitespace">The bytes, by value, that may come before the opening quote of a field.</param>
+	/// <param name="lineBreaksInQuotes">Whether quoted fields may contain line breaks.</param>
 	/// <returns>
 	/// The separator; the first candidate when none appears. Candidates that are the quote, the comment prefix or the
 	/// escape character are left out, and a comma is returned when that leaves none.
 	/// </returns>
-	public static byte Detect(ReadOnlySpan<byte> data, string candidateText, int quote, int comment, int escape)
+	public static byte Detect(ReadOnlySpan<byte> data, string candidateText, int quote, int comment, int escape,
+		bool[] whitespace, bool lineBreaksInQuotes)
 	{
 		// The candidates in order, once each, and the position of each by byte value, plus one (0 for other bytes).
 		Span<byte> candidates = stackalloc byte[128];
@@ -69,19 +72,26 @@ internal static class CsvSeparatorDetector
 		var lines = 0;
 		var inQuote = false;
 		var lineStart = true;
+		var fieldStart = true;
 		var commentLine = false;
 		var hasContent = false;
 
 		for (var i = 0; i < data.Length; i++)
 		{
 			var c = data[i];
-			if (inQuote)
+			var lineBreak = c == (byte)'\n' || c == (byte)'\r';
+			if (inQuote && (lineBreaksInQuotes || !lineBreak))
 			{
-				if (c == quote) inQuote = false;
+				if (c == quote)
+				{
+					if (i + 1 < data.Length && data[i + 1] == quote) i++;
+					else inQuote = false;
+				}
+
 				continue;
 			}
 
-			if (c == (byte)'\n' || c == (byte)'\r')
+			if (lineBreak)
 			{
 				if (hasContent && !commentLine)
 				{
@@ -93,6 +103,8 @@ internal static class CsvSeparatorDetector
 				hasContent = false;
 				commentLine = false;
 				lineStart = true;
+				fieldStart = true;
+				inQuote = false;
 				continue;
 			}
 
@@ -100,9 +112,10 @@ internal static class CsvSeparatorDetector
 			lineStart = false;
 			hasContent = true;
 			if (commentLine) continue;
-			if (c == quote)
+			if (c == quote && fieldStart)
 			{
 				inQuote = true;
+				fieldStart = false;
 				continue;
 			}
 
@@ -116,6 +129,7 @@ internal static class CsvSeparatorDetector
 
 			var slot = slots[c];
 			if (slot != 0) current[slot - 1]++;
+			fieldStart = slot != 0 || (fieldStart && whitespace[c]);
 		}
 
 		if (lines == 0 && hasContent && !commentLine)

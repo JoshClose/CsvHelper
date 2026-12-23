@@ -102,10 +102,29 @@ public class ReaderTests
 	[InlineData("a;b;c,d\n1;2;3,4\n1;2;3,4\n", ';')]
 	[InlineData("a;b,c\n1;2,3\n", ',')]
 	[InlineData("title line\na;b;c\n1;2;3\n4;5;6\n", ';')]
+	[InlineData("Size 10\" wide;Price\n1;2\n3;4\n", ';')]
+	[InlineData("\"Size 10\"\" wide\";Price\n1;2\n3;4\n", ';')]
+	[InlineData("\"a\"b\"c;d\n1;2\n3;4\n", ';')]
+	[InlineData("name,\"x;y\n;z\"\nb,\"q;\"\"r;s\"\n", ',')]
+	[InlineData("name, \"x;y;z\"\nb, \"q;r;s\"\n", ',')]
 	public void DetectsSeparator(string text, char expected)
 	{
 		using var reader = CsvReader.Create(Encoding.UTF8.GetBytes(text));
 		Assert.Equal(expected, reader.Separator);
+	}
+
+	[Fact]
+	public void DetectsSeparatorAfterUnclosedQuote()
+	{
+		using var reader = CsvReader.FromText("\"Name;City\nAnna;Paris\nBen;Rome\n", new CsvReaderOptions { AllowLineBreaksInQuotes = false });
+		Assert.Equal(';', reader.Separator);
+	}
+
+	[Fact]
+	public void DetectsSeparatorWithQuotesAfterCustomWhitespace()
+	{
+		using var reader = CsvReader.FromText("a,_\"x;y;z\"\nb,_\"q;r;s\"\n", new CsvReaderOptions { TrimWhitespace = true, WhitespaceCharacters = "_" });
+		Assert.Equal(',', reader.Separator);
 	}
 
 	[Fact]
