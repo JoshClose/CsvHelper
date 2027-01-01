@@ -41,21 +41,23 @@ internal static class CsvValue
 	/// <param name="provider">The format provider.</param>
 	/// <param name="hide">Whether the message of an exception leaves the value out.</param>
 	/// <param name="booleans">The true and false values of the options, or <see langword="null"/> for the built-in ones.</param>
+	/// <param name="fixedStandardSigns">Whether the provider is known to use the standard signs.</param>
 	/// <returns>The parsed value.</returns>
 	/// <exception cref="FormatException"><paramref name="s"/> is not a valid <typeparamref name="T"/>.</exception>
 	/// <exception cref="OverflowException"><paramref name="s"/> is outside the range of <typeparamref name="T"/>.</exception>
 	/// <exception cref="NotSupportedException"><typeparamref name="T"/> is not one of the built-in types.</exception>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	public static T Parse<T>(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide, CsvBooleanText? booleans)
+	public static T Parse<T>(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide, CsvBooleanText? booleans,
+		bool fixedStandardSigns = false)
 	{
 		if (typeof(T) == typeof(int))
 		{
-			return As<int, T>(CsvParse.Int32(s, provider, hide));
+			return As<int, T>(CsvParse.Int32(s, provider, fixedStandardSigns || CsvParse.HasStandardSigns(provider), hide));
 		}
 
 		if (typeof(T) == typeof(long))
 		{
-			return As<long, T>(CsvParse.Int64(s, provider, hide));
+			return As<long, T>(CsvParse.Int64(s, provider, fixedStandardSigns || CsvParse.HasStandardSigns(provider), hide));
 		}
 
 		if (typeof(T) == typeof(double))
@@ -129,20 +131,24 @@ internal static class CsvValue
 	/// <param name="provider">The format provider.</param>
 	/// <param name="booleans">The true and false values of the options, or <see langword="null"/> for the built-in ones.</param>
 	/// <param name="value">The parsed value, or the default of <typeparamref name="T"/> when parsing fails.</param>
+	/// <param name="fixedStandardSigns">Whether the provider is known to use the standard signs.</param>
 	/// <returns>Whether <paramref name="s"/> could be parsed.</returns>
 	/// <exception cref="NotSupportedException"><typeparamref name="T"/> is not one of the built-in types.</exception>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	public static bool TryParse<T>(ReadOnlySpan<byte> s, IFormatProvider provider, CsvBooleanText? booleans, out T value)
+	public static bool TryParse<T>(ReadOnlySpan<byte> s, IFormatProvider provider, CsvBooleanText? booleans, out T value,
+		bool fixedStandardSigns)
 	{
 		value = default!;
 		if (typeof(T) == typeof(int))
 		{
-			return CsvParse.TryInt32(s, provider, out Unsafe.As<T, int>(ref value));
+			return CsvParse.TryInt32(s, provider, fixedStandardSigns || CsvParse.HasStandardSigns(provider),
+				out Unsafe.As<T, int>(ref value));
 		}
 
 		if (typeof(T) == typeof(long))
 		{
-			return CsvParse.TryInt64(s, provider, out Unsafe.As<T, long>(ref value));
+			return CsvParse.TryInt64(s, provider, fixedStandardSigns || CsvParse.HasStandardSigns(provider),
+				out Unsafe.As<T, long>(ref value));
 		}
 
 		if (typeof(T) == typeof(double))

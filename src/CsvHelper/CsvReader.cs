@@ -61,6 +61,7 @@ public sealed partial class CsvReader : IDisposable, IAsyncDisposable
 
 	private readonly CsvReaderOptions options;
 	private readonly IFormatProvider provider;
+	private readonly bool fixedStandardSigns;
 	private readonly CsvStringPool? pool;
 
 	// Dialect
@@ -179,6 +180,7 @@ public sealed partial class CsvReader : IDisposable, IAsyncDisposable
 		options.Validate();
 		this.options = options;
 		provider = options.FormatProvider ?? System.Globalization.CultureInfo.InvariantCulture;
+		fixedStandardSigns = CsvParse.HasFixedStandardSigns(provider);
 		quotes = options.Mode == CsvMode.Rfc4180;
 		escapes = options.Mode == CsvMode.Escape;
 		fixedWidth = options.Mode == CsvMode.FixedWidth;
