@@ -1110,7 +1110,8 @@ public sealed partial class CsvReader
 
 		if (CsvValue.IsBuiltIn<T>())
 		{
-			return CsvValue.Parse<T>(s, provider, hideValues, booleans);
+			return CsvValue.Parse<T>(s, provider, hideValues, booleans,
+				fixedStandardSigns && ReferenceEquals(provider, this.provider));
 		}
 
 #if NET
@@ -1142,7 +1143,7 @@ public sealed partial class CsvReader
 
 		if (CsvValue.IsBuiltIn<T>())
 		{
-			return CsvValue.TryParse(s, provider, booleans, out value);
+			return CsvValue.TryParse(s, provider, booleans, out value, fixedStandardSigns);
 		}
 
 #if NET

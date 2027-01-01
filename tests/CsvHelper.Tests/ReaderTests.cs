@@ -433,6 +433,41 @@ public class ReaderTests
 	}
 
 	[Fact]
+	public void ParseUsesTheConfiguredSignsForNumbersAndExponents()
+	{
+		var format = new NumberFormatInfo { PositiveSign = "-", NegativeSign = "+" };
+		var options = new CsvReaderOptions { HasHeader = false, Separator = ';' };
+		using var reader = CsvReader.FromText("-42;-0000000042;+1.5;1e-3\n", options);
+		Assert.True(reader.Read());
+		Assert.Equal(-42, reader.Parse<int>(0));
+		Assert.Equal(42, reader.Parse<int>(0, format));
+		Assert.Equal(42, reader.Parse<int>(1, format));
+		Assert.Equal(42L, reader.Parse<long>(0, format));
+		Assert.Equal(-1.5f, reader.Parse<float>(2, format));
+		Assert.Equal(1000d, reader.Parse<double>(3, format));
+	}
+
+	[Fact]
+	public void TryParseRejectsSignsNotInTheFormatProvider()
+	{
+		var format = new NumberFormatInfo();
+		var options = new CsvReaderOptions { HasHeader = false, Separator = ';', FormatProvider = format };
+		using var reader = CsvReader.FromText("-42;+1.5;1e-3;~42\n", options);
+		Assert.True(reader.Read());
+		Assert.True(reader.TryParse(0, out int original));
+		Assert.Equal(-42, original);
+
+		format.NegativeSign = "~";
+		format.PositiveSign = "p";
+		Assert.False(reader.TryParse(0, out int _));
+		Assert.False(reader.TryParse(0, out long _));
+		Assert.False(reader.TryParse(1, out float _));
+		Assert.False(reader.TryParse(2, out double _));
+		Assert.True(reader.TryParse(3, out int value));
+		Assert.Equal(-42, value);
+	}
+
+	[Fact]
 	public void ReadHeaderReadsOnlyTheHeader()
 	{
 		using var reader = CsvReader.FromText("id;name\n1;Anna\n");

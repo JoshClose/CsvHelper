@@ -36,6 +36,7 @@ public class DecimalParseTests
 		CultureInfo.GetCultureInfo("de-DE"),
 		CultureInfo.GetCultureInfo("fr-FR"),
 		new NumberFormatInfo { NegativeSign = "~" },
+		new NumberFormatInfo { PositiveSign = "-" },
 		new NumberFormatInfo { NegativeSign = "\u2212" },
 		new NumberFormatInfo { NumberDecimalSeparator = "::" },
 		new NumberFormatInfo { NumberDecimalSeparator = " " },

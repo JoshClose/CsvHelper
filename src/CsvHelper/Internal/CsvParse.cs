@@ -19,15 +19,27 @@ internal static class CsvParse
 	private const NumberStyles FloatStyle = NumberStyles.Float | NumberStyles.AllowThousands;
 	private const NumberStyles DecimalStyle = NumberStyles.Number | NumberStyles.AllowExponent;
 
+	// A mutable format provider, or one that can return different formats on each call, must be checked per field.
+	internal static bool HasFixedStandardSigns(IFormatProvider provider) => provider switch
+	{
+		CultureInfo { IsReadOnly: true } culture when culture.GetType() == typeof(CultureInfo) => HasStandardSigns(culture.NumberFormat),
+		NumberFormatInfo { IsReadOnly: true } info => HasStandardSigns(info),
+		_ => false,
+	};
+
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private static bool IsInvariantDecimal(IFormatProvider provider) =>
-		ReferenceEquals(provider, CultureInfo.InvariantCulture) || NumberFormatInfo.GetInstance(provider).NumberDecimalSeparator == ".";
+	internal static bool HasStandardSigns(IFormatProvider provider) =>
+		ReferenceEquals(provider, CultureInfo.InvariantCulture) || HasStandardSigns(NumberFormatInfo.GetInstance(provider));
+
+	private static bool HasStandardSigns(NumberFormatInfo info) => info.NegativeSign == "-" && info.PositiveSign == "+";
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static bool IsInvariantDecimal(IFormatProvider provider) => DecimalPoint(provider) == (byte)'.';
 
 	/// <summary>
 	/// The decimal separator of <paramref name="provider"/> as the byte <see cref="TryDecimalFast"/> takes, or 0 when
-	/// <c>decimal.Parse</c> might not read the provider's <c>[-]digits[separator digits]</c> that way: a separator other
-	/// than <c>.</c> or <c>,</c> (a space or a sign would be taken for one at the start), a negative sign other than
-	/// <c>-</c>, or a positive sign that starts with the separator (<c>.5</c> would be that sign and 5).
+	/// the separator is neither <c>.</c> nor <c>,</c> or the signs differ from <c>-</c> and <c>+</c>.
+	/// A custom sign can change how the leading sign or the sign of an exponent is read.
 	/// </summary>
 	/// <param name="provider">The format provider.</param>
 	/// <returns>The separator byte, or 0 for none.</returns>
@@ -41,8 +53,7 @@ internal static class CsvParse
 
 		var info = NumberFormatInfo.GetInstance(provider);
 		var separator = info.NumberDecimalSeparator;
-		var positive = info.PositiveSign;
-		if (separator is not ("." or ",") || info.NegativeSign != "-" || (positive.Length != 0 && positive[0] == separator[0]))
+		if (separator is not ("." or ",") || !HasStandardSigns(info))
 		{
 			return 0;
 		}
@@ -126,16 +137,17 @@ internal static class CsvParse
 	/// <summary>
 	/// Parses <paramref name="s"/> as an <see cref="int"/> in <see cref="NumberStyles.Integer"/> style. Up to 9 ASCII
 	/// digits with an optional leading <c>-</c> are parsed directly; anything else (more digits, whitespace, a <c>+</c>,
-	/// the provider's signs) goes to the BCL's <c>int.Parse</c>, which parses the UTF-8 bytes.
+	/// custom signs) goes to the BCL's <c>int.Parse</c>, which parses the UTF-8 bytes.
 	/// </summary>
 	/// <param name="s">The UTF-8 text of the field.</param>
 	/// <param name="provider">The format provider of the BCL fallback.</param>
+	/// <param name="standardSigns">Whether the provider uses the standard signs.</param>
 	/// <param name="hide">Whether the message of an exception leaves the value out.</param>
 	/// <returns>The parsed value.</returns>
 	/// <exception cref="FormatException"><paramref name="s"/> is not an integer.</exception>
 	/// <exception cref="OverflowException"><paramref name="s"/> is outside the range of <see cref="int"/>.</exception>
-	public static int Int32(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide) =>
-		TryInt32Fast(s, out var v) ? v : Int32Slow(s, provider, hide);
+	public static int Int32(ReadOnlySpan<byte> s, IFormatProvider provider, bool standardSigns, bool hide) =>
+		standardSigns && TryInt32Fast(s, out var v) ? v : Int32Slow(s, provider, hide);
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static int Int32Slow(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide)
@@ -151,29 +163,31 @@ internal static class CsvParse
 	}
 
 	/// <summary>
-	/// Tries to parse <paramref name="s"/> as an <see cref="int"/>, as <see cref="Int32(ReadOnlySpan{byte}, IFormatProvider, bool)"/>
+	/// Tries to parse <paramref name="s"/> as an <see cref="int"/>, as <see cref="Int32(ReadOnlySpan{byte}, IFormatProvider, bool, bool)"/>
 	/// parses it.
 	/// </summary>
 	/// <param name="s">The UTF-8 text of the field.</param>
 	/// <param name="provider">The format provider of the BCL fallback.</param>
+	/// <param name="standardSigns">Whether the provider uses the standard signs.</param>
 	/// <param name="value">The parsed value, or 0 when <paramref name="s"/> is not a valid <see cref="int"/>.</param>
 	/// <returns>Whether <paramref name="s"/> could be parsed.</returns>
-	public static bool TryInt32(ReadOnlySpan<byte> s, IFormatProvider provider, out int value) =>
-		TryInt32Fast(s, out value) || int.TryParse(s, IntegerStyle, provider, out value);
+	public static bool TryInt32(ReadOnlySpan<byte> s, IFormatProvider provider, bool standardSigns, out int value) =>
+		standardSigns && TryInt32Fast(s, out value) || int.TryParse(s, IntegerStyle, provider, out value);
 
 	/// <summary>
 	/// Parses <paramref name="s"/> as a <see cref="long"/> in <see cref="NumberStyles.Integer"/> style. Up to 18 ASCII
 	/// digits with an optional leading <c>-</c> are parsed directly; anything else (more digits, whitespace, a <c>+</c>,
-	/// the provider's signs) goes to the BCL's <c>long.Parse</c>, which parses the UTF-8 bytes.
+	/// custom signs) goes to the BCL's <c>long.Parse</c>, which parses the UTF-8 bytes.
 	/// </summary>
 	/// <param name="s">The UTF-8 text of the field.</param>
 	/// <param name="provider">The format provider of the BCL fallback.</param>
+	/// <param name="standardSigns">Whether the provider uses the standard signs.</param>
 	/// <param name="hide">Whether the message of an exception leaves the value out.</param>
 	/// <returns>The parsed value.</returns>
 	/// <exception cref="FormatException"><paramref name="s"/> is not an integer.</exception>
 	/// <exception cref="OverflowException"><paramref name="s"/> is outside the range of <see cref="long"/>.</exception>
-	public static long Int64(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide) =>
-		TryInt64Fast(s, out var v) ? v : Int64Slow(s, provider, hide);
+	public static long Int64(ReadOnlySpan<byte> s, IFormatProvider provider, bool standardSigns, bool hide) =>
+		standardSigns && TryInt64Fast(s, out var v) ? v : Int64Slow(s, provider, hide);
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static long Int64Slow(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide)
@@ -189,19 +203,20 @@ internal static class CsvParse
 	}
 
 	/// <summary>
-	/// Tries to parse <paramref name="s"/> as a <see cref="long"/>, as <see cref="Int64(ReadOnlySpan{byte}, IFormatProvider, bool)"/>
+	/// Tries to parse <paramref name="s"/> as a <see cref="long"/>, as <see cref="Int64(ReadOnlySpan{byte}, IFormatProvider, bool, bool)"/>
 	/// parses it.
 	/// </summary>
 	/// <param name="s">The UTF-8 text of the field.</param>
 	/// <param name="provider">The format provider of the BCL fallback.</param>
+	/// <param name="standardSigns">Whether the provider uses the standard signs.</param>
 	/// <param name="value">The parsed value, or 0 when <paramref name="s"/> is not a valid <see cref="long"/>.</param>
 	/// <returns>Whether <paramref name="s"/> could be parsed.</returns>
-	public static bool TryInt64(ReadOnlySpan<byte> s, IFormatProvider provider, out long value) =>
-		TryInt64Fast(s, out value) || long.TryParse(s, IntegerStyle, provider, out value);
+	public static bool TryInt64(ReadOnlySpan<byte> s, IFormatProvider provider, bool standardSigns, out long value) =>
+		standardSigns && TryInt64Fast(s, out value) || long.TryParse(s, IntegerStyle, provider, out value);
 
 	/// <summary>
 	/// Parses <paramref name="s"/> as a <see cref="double"/>, exactly rounded, in <see cref="NumberStyles.Float"/> style
-	/// with thousands separators allowed. When the provider's decimal separator is <c>.</c>,
+	/// with thousands separators allowed. With standard signs and <c>.</c> as the decimal separator,
 	/// <see cref="FastFloat.TryParseDouble"/> parses plain decimal and exponent notation; anything else goes to the BCL's
 	/// <c>double.Parse</c>, which parses the UTF-8 bytes.
 	/// </summary>
@@ -234,7 +249,7 @@ internal static class CsvParse
 
 	/// <summary>
 	/// Parses <paramref name="s"/> as a <see cref="float"/>, exactly rounded, in <see cref="NumberStyles.Float"/> style
-	/// with thousands separators allowed. When the provider's decimal separator is <c>.</c>,
+	/// with thousands separators allowed. With standard signs and <c>.</c> as the decimal separator,
 	/// <see cref="FastFloat.TryParseSingle"/> parses plain decimal and exponent notation; anything else goes to the BCL's
 	/// <c>float.Parse</c>, which parses the UTF-8 bytes.
 	/// </summary>
@@ -307,16 +322,17 @@ internal static class CsvParse
 	/// <summary>
 	/// Parses <paramref name="s"/> as an <see cref="int"/> in <see cref="NumberStyles.Integer"/> style. Up to 9 ASCII
 	/// digits with an optional leading <c>-</c> are parsed directly; anything else (more digits, whitespace, a <c>+</c>,
-	/// the provider's signs) is decoded to a string for the BCL's <c>int.Parse</c>.
+	/// custom signs) is decoded to a string for the BCL's <c>int.Parse</c>.
 	/// </summary>
 	/// <param name="s">The UTF-8 text of the field.</param>
 	/// <param name="provider">The format provider of the BCL fallback.</param>
+	/// <param name="standardSigns">Whether the provider uses the standard signs.</param>
 	/// <param name="hide">Whether the message of an exception leaves the value out.</param>
 	/// <returns>The parsed value.</returns>
 	/// <exception cref="FormatException"><paramref name="s"/> is not an integer.</exception>
 	/// <exception cref="OverflowException"><paramref name="s"/> is outside the range of <see cref="int"/>.</exception>
-	public static int Int32(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide) =>
-		TryInt32Fast(s, out var v) ? v : Int32Slow(s, provider, hide);
+	public static int Int32(ReadOnlySpan<byte> s, IFormatProvider provider, bool standardSigns, bool hide) =>
+		standardSigns && TryInt32Fast(s, out var v) ? v : Int32Slow(s, provider, hide);
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static int Int32Slow(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide)
@@ -332,29 +348,31 @@ internal static class CsvParse
 	}
 
 	/// <summary>
-	/// Tries to parse <paramref name="s"/> as an <see cref="int"/>, as <see cref="Int32(ReadOnlySpan{byte}, IFormatProvider, bool)"/>
+	/// Tries to parse <paramref name="s"/> as an <see cref="int"/>, as <see cref="Int32(ReadOnlySpan{byte}, IFormatProvider, bool, bool)"/>
 	/// parses it.
 	/// </summary>
 	/// <param name="s">The UTF-8 text of the field.</param>
 	/// <param name="provider">The format provider of the BCL fallback.</param>
+	/// <param name="standardSigns">Whether the provider uses the standard signs.</param>
 	/// <param name="value">The parsed value, or 0 when <paramref name="s"/> is not a valid <see cref="int"/>.</param>
 	/// <returns>Whether <paramref name="s"/> could be parsed.</returns>
-	public static bool TryInt32(ReadOnlySpan<byte> s, IFormatProvider provider, out int value) =>
-		TryInt32Fast(s, out value) || int.TryParse(Text(s), IntegerStyle, provider, out value);
+	public static bool TryInt32(ReadOnlySpan<byte> s, IFormatProvider provider, bool standardSigns, out int value) =>
+		standardSigns && TryInt32Fast(s, out value) || int.TryParse(Text(s), IntegerStyle, provider, out value);
 
 	/// <summary>
 	/// Parses <paramref name="s"/> as a <see cref="long"/> in <see cref="NumberStyles.Integer"/> style. Up to 18 ASCII
 	/// digits with an optional leading <c>-</c> are parsed directly; anything else (more digits, whitespace, a <c>+</c>,
-	/// the provider's signs) is decoded to a string for the BCL's <c>long.Parse</c>.
+	/// custom signs) is decoded to a string for the BCL's <c>long.Parse</c>.
 	/// </summary>
 	/// <param name="s">The UTF-8 text of the field.</param>
 	/// <param name="provider">The format provider of the BCL fallback.</param>
+	/// <param name="standardSigns">Whether the provider uses the standard signs.</param>
 	/// <param name="hide">Whether the message of an exception leaves the value out.</param>
 	/// <returns>The parsed value.</returns>
 	/// <exception cref="FormatException"><paramref name="s"/> is not an integer.</exception>
 	/// <exception cref="OverflowException"><paramref name="s"/> is outside the range of <see cref="long"/>.</exception>
-	public static long Int64(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide) =>
-		TryInt64Fast(s, out var v) ? v : Int64Slow(s, provider, hide);
+	public static long Int64(ReadOnlySpan<byte> s, IFormatProvider provider, bool standardSigns, bool hide) =>
+		standardSigns && TryInt64Fast(s, out var v) ? v : Int64Slow(s, provider, hide);
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static long Int64Slow(ReadOnlySpan<byte> s, IFormatProvider provider, bool hide)
@@ -370,19 +388,20 @@ internal static class CsvParse
 	}
 
 	/// <summary>
-	/// Tries to parse <paramref name="s"/> as a <see cref="long"/>, as <see cref="Int64(ReadOnlySpan{byte}, IFormatProvider, bool)"/>
+	/// Tries to parse <paramref name="s"/> as a <see cref="long"/>, as <see cref="Int64(ReadOnlySpan{byte}, IFormatProvider, bool, bool)"/>
 	/// parses it.
 	/// </summary>
 	/// <param name="s">The UTF-8 text of the field.</param>
 	/// <param name="provider">The format provider of the BCL fallback.</param>
+	/// <param name="standardSigns">Whether the provider uses the standard signs.</param>
 	/// <param name="value">The parsed value, or 0 when <paramref name="s"/> is not a valid <see cref="long"/>.</param>
 	/// <returns>Whether <paramref name="s"/> could be parsed.</returns>
-	public static bool TryInt64(ReadOnlySpan<byte> s, IFormatProvider provider, out long value) =>
-		TryInt64Fast(s, out value) || long.TryParse(Text(s), IntegerStyle, provider, out value);
+	public static bool TryInt64(ReadOnlySpan<byte> s, IFormatProvider provider, bool standardSigns, out long value) =>
+		standardSigns && TryInt64Fast(s, out value) || long.TryParse(Text(s), IntegerStyle, provider, out value);
 
 	/// <summary>
 	/// Parses <paramref name="s"/> as a <see cref="double"/>, exactly rounded, in <see cref="NumberStyles.Float"/> style
-	/// with thousands separators allowed. When the provider's decimal separator is <c>.</c>,
+	/// with thousands separators allowed. With standard signs and <c>.</c> as the decimal separator,
 	/// <see cref="FastFloat.TryParseDouble"/> parses plain decimal and exponent notation; anything else is decoded to a
 	/// string for the BCL's <c>double.Parse</c>.
 	/// </summary>
@@ -422,7 +441,7 @@ internal static class CsvParse
 
 	/// <summary>
 	/// Parses <paramref name="s"/> as a <see cref="float"/>, exactly rounded, in <see cref="NumberStyles.Float"/> style
-	/// with thousands separators allowed. When the provider's decimal separator is <c>.</c>,
+	/// with thousands separators allowed. With standard signs and <c>.</c> as the decimal separator,
 	/// <see cref="FastFloat.TryParseSingle"/> parses plain decimal and exponent notation; anything else is decoded to a
 	/// string for the BCL's <c>float.Parse</c>.
 	/// </summary>
